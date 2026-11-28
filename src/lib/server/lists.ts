@@ -1,6 +1,7 @@
 // Custom lists (lists, list_items). A list is seen by its owner, or by anyone when it is
 // public and its owner's profile is not private. Every change checks ownership.
 import { and, asc, desc, eq, max, ne, or, sql } from 'drizzle-orm';
+import { messages, type Locale } from '../i18n';
 import type { Db } from './db';
 import { libraryEntries, listItems, lists, media, users } from './db/schema';
 
@@ -15,14 +16,14 @@ const visibleList = (viewerId: string) =>
 		and(eq(lists.visibility, 'public'), ne(users.profileVisibility, 'private'))
 	);
 
-/** Trimmed fields, or a French error message. */
-export function parseListInput(form: FormData): ListInput | string {
+/** Trimmed fields, or an error message in `locale`. */
+export function parseListInput(form: FormData, locale: Locale): ListInput | string {
+	const m = messages(locale).lists;
 	const name = String(form.get('name') ?? '').trim();
 	const description = String(form.get('description') ?? '').trim();
-	if (!name) return 'Donne un nom à la liste.';
-	if (name.length > LIST_NAME_MAX) return `Le nom fait au plus ${LIST_NAME_MAX} caractères.`;
-	if (description.length > LIST_DESCRIPTION_MAX)
-		return `La description fait au plus ${LIST_DESCRIPTION_MAX} caractères.`;
+	if (!name) return m.nameRequired;
+	if (name.length > LIST_NAME_MAX) return m.nameTooLong(LIST_NAME_MAX);
+	if (description.length > LIST_DESCRIPTION_MAX) return m.descriptionTooLong(LIST_DESCRIPTION_MAX);
 	return { name, description, isPublic: form.get('public') === 'on' };
 }
 

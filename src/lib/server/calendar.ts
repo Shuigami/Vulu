@@ -2,6 +2,7 @@
 import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import type { Db } from './db';
 import { episodes, libraryEntries, media, seasons } from './db/schema';
+import { intlLocale, messages, type Locale } from '../i18n';
 
 // shortcut: one timezone for everyone (French audience in V1); add users.timezone when needed.
 export const TIMEZONE = 'Europe/Paris';
@@ -69,49 +70,48 @@ export function startOfToday(now = new Date()): Date {
 	return new Date(now.getTime() - (now.getTime() % 1000) - sinceMidnight);
 }
 
-const dayFormat = new Intl.DateTimeFormat('fr-FR', {
-	timeZone: TIMEZONE,
-	weekday: 'long',
-	day: 'numeric',
-	month: 'long'
-});
 const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE });
-const weekdayFormat = new Intl.DateTimeFormat('fr-FR', { timeZone: TIMEZONE, weekday: 'short' });
-const dayNumberFormat = new Intl.DateTimeFormat('fr-FR', { timeZone: TIMEZONE, day: 'numeric' });
-const timeFormat = new Intl.DateTimeFormat('fr-FR', {
-	timeZone: TIMEZONE,
-	hour: '2-digit',
-	minute: '2-digit'
-});
 
-const fullDateFormat = new Intl.DateTimeFormat('fr-FR', {
-	timeZone: TIMEZONE,
-	day: 'numeric',
-	month: 'short',
-	year: 'numeric'
-});
-/** "12 mars 2024", in TIMEZONE. */
-export const shortDate = (d: Date) => fullDateFormat.format(d);
+const formatters = new Map<string, Intl.DateTimeFormat>();
+/** A formatter in the locale's language and TIMEZONE (unless `options` says otherwise), cached. */
+export function dateFormat(locale: Locale, options: Intl.DateTimeFormatOptions) {
+	const key = locale + JSON.stringify(options);
+	let f = formatters.get(key);
+	if (!f) {
+		f = new Intl.DateTimeFormat(intlLocale[locale], { timeZone: TIMEZONE, ...options });
+		formatters.set(key, f);
+	}
+	return f;
+}
+const dayLabel = (d: Date, locale: Locale) =>
+	dateFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+
+/** "12 Mar 2024" / "12 mars 2024", in TIMEZONE. */
+export const shortDate = (d: Date, locale: Locale) =>
+	dateFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
 
 /** TMDB only gives a date (stored at 00:00 UTC); AniList gives the exact airing time. */
 const hasTime = (d: Date) => d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0;
 
 /** Formats dates on the server, so the page does not depend on the browser's timezone. */
-export function describeAirDate(d: Date) {
+export function describeAirDate(d: Date, locale: Locale) {
 	return {
 		dayKey: dayKeyFormat.format(d),
-		day: dayFormat.format(d),
-		weekday: weekdayFormat.format(d),
-		dayNumber: dayNumberFormat.format(d),
-		time: hasTime(d) ? timeFormat.format(d) : null
+		day: dayLabel(d, locale),
+		weekday: dateFormat(locale, { weekday: 'short' }).format(d),
+		dayNumber: dateFormat(locale, { day: 'numeric' }).format(d),
+		time: hasTime(d)
+			? dateFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+			: null
 	};
 }
 
-/** "S2E3" for seasons, "Ép. 12" for anime, "Spécial 1" for season 0. */
-export function episodeLabel(e: { seasonNumber: number | null; number: number }) {
-	if (e.seasonNumber === null) return `Ép. ${e.number}`;
-	if (e.seasonNumber === 0) return `Spécial ${e.number}`;
-	return `S${e.seasonNumber}E${e.number}`;
+/** "S2E3" for seasons, "Ep. 12" for anime, "Special 1" for season 0. */
+export function episodeLabel(e: { seasonNumber: number | null; number: number }, locale: Locale) {
+	const m = messages(locale).episode;
+	if (e.seasonNumber === null) return m.absolute(e.number);
+	if (e.seasonNumber === 0) return m.special(e.number);
+	return m.season(e.seasonNumber, e.number);
 }
 
 /** "2026-11" for the current month in TIMEZONE. */
@@ -134,7 +134,7 @@ export function monthRange(month: string) {
 }
 
 /** Weeks of the month, Monday first, padded with the neighbouring months' days. */
-export function monthGrid(month: string) {
+export function monthGrid(month: string, locale: Locale) {
 	const [y, m] = month.split('-').map(Number);
 	const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
 	const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -144,32 +144,25 @@ export function monthGrid(month: string) {
 			key: d.toISOString().slice(0, 10),
 			day: d.getUTCDate(),
 			inMonth: i >= lead && i < lead + days,
-			label: dayFormat.format(d)
+			label: dayLabel(d, locale)
 		};
 	});
 }
 
-const monthFormat = new Intl.DateTimeFormat('fr-FR', {
-	timeZone: 'UTC',
-	month: 'long',
-	year: 'numeric'
-});
-export const monthLabel = (month: string) => monthFormat.format(new Date(`${month}-15T12:00:00Z`));
+export const monthLabel = (month: string, locale: Locale) =>
+	dateFormat(locale, { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(
+		new Date(`${month}-15T12:00:00Z`)
+	);
 
-const shortDateFormat = new Intl.DateTimeFormat('fr-FR', {
-	timeZone: TIMEZONE,
-	day: 'numeric',
-	month: 'short'
-});
-
-/** "à l’instant", "il y a 3 h", "hier", "il y a 4 j", then "12 nov." (activity feeds). */
-export function timeAgo(d: Date, now = new Date()) {
+/** "just now", "3 h ago", "yesterday", "4 d ago", then "12 Nov" (activity feeds). */
+export function timeAgo(d: Date, locale: Locale, now = new Date()) {
+	const m = messages(locale).time;
 	const minutes = Math.floor((now.getTime() - d.getTime()) / 60_000);
-	if (minutes < 1) return 'à l’instant';
-	if (minutes < 60) return `il y a ${minutes} min`;
-	if (minutes < 24 * 60) return `il y a ${Math.floor(minutes / 60)} h`;
+	if (minutes < 1) return m.now;
+	if (minutes < 60) return m.minutes(minutes);
+	if (minutes < 24 * 60) return m.hours(Math.floor(minutes / 60));
 	const days = Math.round((startOfToday(now).getTime() - startOfToday(d).getTime()) / 86_400_000);
-	if (days <= 1) return 'hier';
-	if (days < 7) return `il y a ${days} j`;
-	return shortDateFormat.format(d);
+	if (days <= 1) return m.yesterday;
+	if (days < 7) return m.days(days);
+	return dateFormat(locale, { day: 'numeric', month: 'short' }).format(d);
 }

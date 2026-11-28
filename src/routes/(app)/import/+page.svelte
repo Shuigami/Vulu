@@ -3,8 +3,11 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Progress from '#lib/components/Progress.svelte';
-	import { typeLabel } from '#lib/labels.ts';
+	import { intlLocale } from '#lib/i18n/index.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data, form }: PageProps = $props();
 	let sending = $state<string | null>(null);
@@ -16,25 +19,17 @@
 		mal: 'MyAnimeList',
 		trakt: 'Trakt'
 	};
-	const statusText: Record<string, string> = {
-		pending: 'En attente',
-		running: 'En cours…',
-		done: 'Terminé',
-		failed: 'Échec'
-	};
-	const errorText: Record<string, string> = {
-		anilist_user_not_found: 'Profil AniList introuvable ou privé.',
-		trakt_user_not_found: 'Profil Trakt introuvable ou privé.',
-		trakt_not_configured: 'L’import Trakt n’est pas configuré sur ce serveur.',
-		trakt_auth_failed: 'La connexion à Trakt a échoué ou expiré, réessaie.'
-	};
-	// Back from the Trakt sign-in (import/trakt callback)
-	const traktText: Record<string, string> = {
-		denied: 'Connexion à Trakt annulée.',
-		busy: 'Un import est déjà en cours, attends qu’il se termine.',
-		unavailable: 'Le service d’import est indisponible, réessaie plus tard.'
-	};
-	const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+	// Job statuses, worker errors, and the outcome of the Trakt sign-in (import/trakt callback)
+	const statusText = $derived(m.imports.status);
+	const errorText = $derived(m.imports.jobErrors);
+	const traktText = $derived(m.imports.trakt);
+	const dateFormat = $derived(
+		new Intl.DateTimeFormat(intlLocale[i18n.locale], {
+			dateStyle: 'medium',
+			timeStyle: 'short',
+			timeZone: 'Europe/Paris'
+		})
+	);
 
 	// Refresh while an import is running, so its result shows up without reloading
 	const active = $derived(data.jobs.some((j) => j.status === 'pending' || j.status === 'running'));
@@ -55,17 +50,17 @@
 		`${resolve('search')}?${new URLSearchParams({ q: label.split(' — ')[0], type })}`;
 </script>
 
-<svelte:head><title>Importer · Vulu</title></svelte:head>
+<svelte:head><title>{m.nav.import} · Vulu</title></svelte:head>
 
-<h1 class="sr-only">Importer ma bibliothèque</h1>
-<p class="text-muted">Les œuvres déjà présentes dans ta bibliothèque Vulu ne sont pas modifiées.</p>
+<h1 class="sr-only">{m.startHere.import}</h1>
+<p class="text-muted">{m.imports.intro}</p>
 
 {#if form?.error}<p role="alert" class="mt-3 text-sm text-danger">{form.error}</p>{/if}
 {#if data.traktResult && traktText[data.traktResult]}
 	<p role="alert" class="mt-3 text-sm text-danger">{traktText[data.traktResult]}</p>
 {/if}
 {#if form?.started || data.traktResult === 'started'}
-	<p role="status" class="mt-3 text-sm text-success">Import lancé.</p>
+	<p role="status" class="mt-3 text-sm text-success">{m.imports.started}</p>
 {/if}
 
 <div class="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -76,13 +71,13 @@
 		class="flex min-w-0 flex-col gap-3 card p-5"
 	>
 		<h2 class="h2">AniList</h2>
-		<p class="text-sm text-muted">Anime et mangas de ton profil public.</p>
+		<p class="text-sm text-muted">{m.imports.anilistHelp}</p>
 		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			Pseudo AniList
+			{m.imports.anilistUser}
 			<input name="userName" required autocomplete="off" class="field" />
 		</label>
 		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			Importer depuis AniList
+			{m.imports.from('AniList')}
 		</button>
 	</form>
 
@@ -95,11 +90,10 @@
 	>
 		<h2 class="h2">Goodreads</h2>
 		<p class="text-sm text-muted">
-			Sur Goodreads : Mes livres, puis Import and export, puis Export Library. Envoie le fichier CSV
-			obtenu.
+			{m.imports.goodreadsHelp}
 		</p>
 		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			Fichier CSV
+			{m.imports.csvFile}
 			<input
 				name="file"
 				type="file"
@@ -109,7 +103,7 @@
 			/>
 		</label>
 		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			Importer depuis Goodreads
+			{m.imports.from('Goodreads')}
 		</button>
 	</form>
 
@@ -122,11 +116,10 @@
 	>
 		<h2 class="h2">Letterboxd</h2>
 		<p class="text-sm text-muted">
-			Sur Letterboxd : Settings, puis Import &amp; Export, puis Export your data. Envoie le fichier
-			ZIP obtenu (ou ses fichiers CSV). Films vus, notes, journal et watchlist.
+			{m.imports.letterboxdHelp}
 		</p>
 		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			Fichier d’export
+			{m.imports.exportFile}
 			<input
 				name="file"
 				type="file"
@@ -137,7 +130,7 @@
 			/>
 		</label>
 		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			Importer depuis Letterboxd
+			{m.imports.from('Letterboxd')}
 		</button>
 	</form>
 
@@ -150,11 +143,10 @@
 	>
 		<h2 class="h2">MyAnimeList</h2>
 		<p class="text-sm text-muted">
-			Sur MyAnimeList : profil, puis Export. Envoie le fichier .xml.gz (anime ou manga, un à la
-			fois).
+			{m.imports.malHelp}
 		</p>
 		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			Fichier d’export
+			{m.imports.exportFile}
 			<input
 				name="file"
 				type="file"
@@ -164,13 +156,13 @@
 			/>
 		</label>
 		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			Importer depuis MyAnimeList
+			{m.imports.from('MyAnimeList')}
 		</button>
 	</form>
 
 	<div class="flex min-w-0 flex-col gap-3 card p-5">
 		<h2 class="h2">Trakt</h2>
-		<p class="text-sm text-muted">Films et séries vus, notes et watchlist.</p>
+		<p class="text-sm text-muted">{m.imports.traktHelp}</p>
 		{#if data.traktEnabled}
 			<form
 				method="post"
@@ -179,32 +171,32 @@
 				class="flex flex-col gap-3"
 			>
 				<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-					Pseudo Trakt (profil public)
+					{m.imports.traktUser}
 					<input name="userName" required autocomplete="off" class="field" />
 				</label>
 				<button disabled={sending !== null || active} class="btn-accent">
-					Importer depuis Trakt
+					{m.imports.from('Trakt')}
 				</button>
 			</form>
 			<!-- No enhance: the action redirects to trakt.tv -->
 			<form method="post" action="?/traktConnect" class="mt-auto flex flex-col gap-2">
-				<p class="text-sm text-muted">Profil privé : connecte-toi à Trakt pour l’importer.</p>
-				<button disabled={sending !== null || active} class="btn">Se connecter à Trakt</button>
+				<p class="text-sm text-muted">{m.imports.traktPrivate}</p>
+				<button disabled={sending !== null || active} class="btn">{m.imports.traktConnect}</button>
 			</form>
 		{:else}
-			<p class="text-sm text-accent-ink">Pas encore disponible sur ce serveur.</p>
+			<p class="text-sm text-accent-ink">{m.imports.notHere}</p>
 		{/if}
 	</div>
 </div>
 
 {#if data.jobs.length}
-	<h2 class="mt-10 h2">Imports récents</h2>
+	<h2 class="mt-10 h2">{m.imports.recent}</h2>
 	<ul class="mt-3 divide-y divide-line">
 		{#each data.jobs as job (job.id)}
 			<li class="py-3 text-sm">
 				<p>
 					<span class="font-medium">{sourceLabel[job.source] ?? job.source}</span>
-					· {dateFormat.format(new Date(job.createdAt))} · {statusText[job.status]}
+					· {dateFormat.format(new Date(job.createdAt))} · {statusText[job.status] ?? job.status}
 				</p>
 				{#if job.status === 'running' && job.stats.anime && !job.stats.total}
 					<div class="mt-2 flex max-w-md items-center gap-3">
@@ -212,11 +204,11 @@
 							<Progress
 								value={job.stats.anime.done}
 								max={job.stats.anime.total}
-								label="Animes rattachés à AniList"
+								label={m.imports.animeMatched}
 							/>
 						</div>
 						<span class="text-[13px] text-muted tabular-nums">
-							Animes : {job.stats.anime.done} / {job.stats.anime.total}
+							{m.imports.animeCount(job.stats.anime.done, job.stats.anime.total)}
 						</span>
 					</div>
 				{:else if job.status === 'running' && job.stats.total}
@@ -224,32 +216,36 @@
 						(job.stats.imported ?? 0) + (job.stats.kept ?? 0) + (job.stats.unmatched ?? 0)}
 					<div class="mt-2 flex max-w-md items-center gap-3">
 						<div class="flex-1">
-							<Progress value={done} max={job.stats.total} label="Avancement de l’import" />
+							<Progress value={done} max={job.stats.total} label={m.imports.progress} />
 						</div>
 						<span class="text-[13px] text-muted tabular-nums">{done} / {job.stats.total}</span>
 					</div>
 				{:else if job.status === 'done'}
 					<p class="text-muted">
-						{job.stats.imported ?? 0} ajoutée(s), {job.stats.kept ?? 0} déjà présente(s), {job.stats
-							.unmatched ?? 0} non retrouvée(s) sur {job.stats.total ?? 0}.
+						{m.imports.summary(
+							job.stats.imported ?? 0,
+							job.stats.kept ?? 0,
+							job.stats.unmatched ?? 0,
+							job.stats.total ?? 0
+						)}
 					</p>
 				{:else if job.status === 'failed'}
 					<p class="text-danger">
-						{errorText[job.error ?? ''] ?? 'L’import a échoué. Réessaie plus tard.'}
+						{errorText[job.error ?? ''] ?? m.imports.failed}
 					</p>
 				{/if}
 				{#if job.unmatched.length}
 					<details class="mt-1">
 						<summary class="cursor-pointer text-muted">
-							Œuvres non retrouvées ({job.unmatched.length}) : à ajouter à la main
+							{m.imports.unmatched(job.unmatched.length)}
 						</summary>
 						<ul class="mt-1 ml-4 list-disc">
 							{#each job.unmatched as u, i (i)}
 								<li>
-									{u.label} ({typeLabel[u.type]}) ·
+									{u.label} ({m.type[u.type]}) ·
 									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref uses resolve() -->
 									<a href={searchHref(u.label, u.type)} class="cursor-pointer text-ink underline"
-										>chercher</a
+										>{m.imports.search}</a
 									>
 								</li>
 							{/each}

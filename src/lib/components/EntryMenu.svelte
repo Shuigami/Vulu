@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { statusLabel, type EntryStatus } from '#lib/labels.ts';
+	import type { EntryStatus } from '#lib/labels.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	type Rect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
 	type Props = {
@@ -119,7 +122,7 @@
      card (above it near the bottom of the screen). Escape and a press outside close it. -->
 <dialog
 	bind:this={dialog}
-	aria-label="Statut de {title}"
+	aria-label={m.entryMenu.label(title)}
 	class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
 	class:shown
 	class:closing
@@ -155,7 +158,7 @@
 		{#if confirming}
 			<div class="flex flex-col gap-3.5 px-2.5 pt-2.5 pb-1">
 				<div class="entry-menu-item flex flex-col gap-1.5">
-					<p class="text-base font-bold">Marquer comme terminé ?</p>
+					<p class="text-base font-bold">{m.entryMenu.confirm}</p>
 					<p class="text-sm/snug text-muted">{confirmComplete}</p>
 				</div>
 				<div class="entry-menu-item flex gap-2" style:--i={1}>
@@ -163,13 +166,13 @@
 						type="button"
 						data-item
 						class="h-11 flex-1 cursor-pointer rounded-xl border border-line text-[15px] font-semibold hover:bg-surface-2"
-						onclick={() => confirm(false)}>Retour</button
+						onclick={() => confirm(false)}>{m.entryMenu.back}</button
 					>
 					<button
 						type="button"
 						data-item
 						class="h-11 flex-1 cursor-pointer rounded-xl bg-accent text-[15px] font-bold text-on-accent"
-						onclick={() => choose('completed')}>Terminer</button
+						onclick={() => choose('completed')}>{m.entryMenu.complete}</button
 					>
 				</div>
 			</div>
@@ -194,7 +197,7 @@
 						stroke-linejoin="round"
 						class={s === 'dropped' ? '' : 'text-muted'}><path d={ICONS[s]} /></svg
 					>
-					{statusLabel[s]}
+					{m.status[s]}
 				</button>
 			{/each}
 			{#if href}
@@ -218,7 +221,7 @@
 						stroke-linecap="round"
 						stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8" /></svg
 					>
-					Ouvrir la fiche
+					{m.entryMenu.open}
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{/if}

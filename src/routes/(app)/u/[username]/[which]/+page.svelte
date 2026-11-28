@@ -2,13 +2,18 @@
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 	const name = $derived(data.user.displayName || data.user.username);
-	const title = $derived(data.which === 'followers' ? 'Abonnés' : 'Abonnements');
+	const title = $derived(
+		data.which === 'followers' ? m.profile.followersTitle : m.profile.followingTitle
+	);
 </script>
 
-<svelte:head><title>{title} de {name} · Vulu</title></svelte:head>
+<svelte:head><title>{m.profile.of(title, name)} · Vulu</title></svelte:head>
 
 <div class="flex flex-col gap-7">
 	<div>
@@ -36,6 +41,6 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="text-muted">Personne pour l’instant.</p>
+		<p class="text-muted">{m.profile.nobody}</p>
 	{/if}
 </div>

@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ locals, url }) => ({
 
 export const actions: Actions = {
 	create: async ({ request, locals, url }) => {
-		const input = parseListInput(await request.formData());
+		const input = parseListInput(await request.formData(), locals.locale);
 		if (typeof input === 'string') return fail(400, { error: input });
 		const id = await createList(db, requireUser(locals, url).id, input);
 		redirect(303, `/lists/${id}`);

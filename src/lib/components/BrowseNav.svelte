@@ -2,6 +2,9 @@
 	// Previous / next work of the row the media page was opened from (#97), for keyboards and
 	// mice: the ← / → keys, and arrows in the margins of wide screens. Phones swipe (`use:swipe`).
 	import { neighbours, preloadNeighbours, step } from '#lib/browse.svelte.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { mediaId }: { mediaId: number } = $props();
 	const around = $derived(neighbours(mediaId));
@@ -38,7 +41,7 @@
 	<button
 		type="button"
 		class="{arrow} left-4"
-		aria-label="Œuvre précédente : {around.prev.title}"
+		aria-label={m.browse.prev(around.prev.title)}
 		title={around.prev.title}
 		onclick={() => go(-1)}
 		><svg
@@ -58,7 +61,7 @@
 	<button
 		type="button"
 		class="{arrow} right-4"
-		aria-label="Œuvre suivante : {around.next.title}"
+		aria-label={m.browse.next(around.next.title)}
 		title={around.next.title}
 		onclick={() => go(1)}
 		><svg

@@ -6,11 +6,13 @@ import { loadImage, OG, pngResponse, renderPng } from '#lib/server/cards/render.
 import { libraryEntries, media, users } from '#lib/server/db/schema.ts';
 import { ANONYMOUS_ID } from '#lib/server/guard.ts';
 import { ratingSummary, visibleTo } from '#lib/server/social.ts';
-import { activityVerb, toScale } from '#lib/labels.ts';
+import { messages } from '#lib/i18n/index.ts';
+import { toScale } from '#lib/labels.ts';
 import type { RequestHandler } from './$types';
 
 /** The work's card; with `?par=<username>`, that member's entry (if public) instead of the average. */
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, url, locals }) => {
+	const t = messages(locals.locale);
 	const id = Number(params.id);
 	const [m] =
 		Number.isInteger(id) && id > 0 ? await db.select().from(media).where(eq(media.id, id)) : [];
@@ -39,15 +41,12 @@ export const GET: RequestHandler = async ({ params, url }) => {
 	const verb = !entry
 		? ''
 		: entry.status === 'completed'
-			? activityVerb(['completed'], m.type)
+			? t.activityVerb(['completed'], read)
 			: entry.status === 'planned'
-				? read
-					? 'veut lire'
-					: 'veut voir'
-				: read
-					? 'lit'
-					: 'regarde';
+				? t.cards.wants(read)
+				: t.cards.doing(read);
 	const card = mediaCard({
+		t,
 		host: url.host,
 		title: m.title,
 		type: m.type,

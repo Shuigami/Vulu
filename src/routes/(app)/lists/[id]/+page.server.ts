@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/app.ts';
 import { requireUser, viewerId } from '#lib/server/guard.ts';
 import { media } from '#lib/server/db/schema.ts';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 import { isMediaType } from '#lib/labels.ts';
 import {
 	addToList,
@@ -17,9 +18,9 @@ import {
 import { searchMedia } from '#lib/server/search.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const parseId = (raw: string) => {
+const parseId = (raw: string, locale: Locale) => {
 	const id = Number(raw);
-	if (!Number.isInteger(id) || id <= 0) error(404, 'Liste introuvable');
+	if (!Number.isInteger(id) || id <= 0) error(404, messages(locale).errors.listNotFound);
 	return id;
 };
 
@@ -28,8 +29,8 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	const sort = LIST_SORTS.includes(o as ListSort) ? (o as ListSort) : 'position';
 	const t = url.searchParams.get('type');
 	const type = isMediaType(t) ? t : null;
-	const list = await getList(db, parseId(params.id), viewerId(locals), sort);
-	if (!list) error(404, 'Liste introuvable');
+	const list = await getList(db, parseId(params.id, locals.locale), viewerId(locals), sort);
+	if (!list) error(404, messages(locals.locale).errors.listNotFound);
 	// Owner only: search the catalogue to add works without leaving the list
 	const q = (list.isOwner && url.searchParams.get('q')?.trim().slice(0, 100)) || '';
 	const results = q ? await searchMedia(db, q, { limit: 12 }) : [];
@@ -38,24 +39,33 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 
 export const actions: Actions = {
 	update: async ({ params, request, locals, url }) => {
-		const input = parseListInput(await request.formData());
+		const input = parseListInput(await request.formData(), locals.locale);
 		if (typeof input === 'string') return fail(400, { error: input });
-		if (!(await updateList(db, requireUser(locals, url).id, parseId(params.id), input))) error(404);
+		if (
+			!(await updateList(db, requireUser(locals, url).id, parseId(params.id, locals.locale), input))
+		)
+			error(404);
 		return { saved: true };
 	},
 	add: async ({ params, request, locals, url }) => {
 		const mediaId = Number((await request.formData()).get('mediaId'));
 		if (!Number.isInteger(mediaId) || mediaId <= 0) return fail(400);
 		if (!(await db.$count(media, eq(media.id, mediaId)))) return fail(404);
-		await addToList(db, requireUser(locals, url).id, parseId(params.id), mediaId);
+		await addToList(db, requireUser(locals, url).id, parseId(params.id, locals.locale), mediaId);
 	},
 	remove: async ({ params, request, locals, url }) => {
 		const mediaId = Number((await request.formData()).get('mediaId'));
 		if (!Number.isInteger(mediaId)) return fail(400);
-		await removeFromList(db, requireUser(locals, url).id, parseId(params.id), mediaId);
+		await removeFromList(
+			db,
+			requireUser(locals, url).id,
+			parseId(params.id, locals.locale),
+			mediaId
+		);
 	},
 	delete: async ({ params, locals, url }) => {
-		if (!(await deleteList(db, requireUser(locals, url).id, parseId(params.id)))) error(404);
+		if (!(await deleteList(db, requireUser(locals, url).id, parseId(params.id, locals.locale))))
+			error(404);
 		redirect(303, '/lists');
 	}
 };

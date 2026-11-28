@@ -33,33 +33,38 @@ const bear: Release = {
 
 describe('release messages', () => {
 	it('describes one work per line', () => {
-		expect(releaseLine(onePiece)).toBe('One Piece, Ép. 1120, à 17:30');
-		expect(releaseLine(bear)).toBe('The Bear, S3E1 à S3E10');
+		expect(releaseLine(onePiece, 'fr')).toBe('One Piece, Ép. 1120, à 17:30');
+		expect(releaseLine(bear, 'fr')).toBe('The Bear, S3E1 à S3E10');
+		expect(releaseLine(bear, 'en')).toBe('The Bear, S3E1 to S3E10');
 	});
 
 	it('writes the e-mail digest', () => {
-		const mail = releaseMail('a@b.c', 'Shui', [onePiece, bear], 'https://vulu.test');
+		const mail = releaseMail('a@b.c', 'Shui', [onePiece, bear], 'https://vulu.test', 'fr');
 		expect(mail.subject).toBe('Sorties du jour : One Piece et The Bear');
 		expect(mail.text).toContain('- One Piece, Ép. 1120, à 17:30\n- The Bear, S3E1 à S3E10');
 		expect(mail.text).toContain('https://vulu.test/calendar');
 		const many = [1, 2, 3, 4].map((i) => ({ ...bear, mediaId: i, title: `T${i}` }));
-		expect(releaseMail('a@b.c', 'Shui', many, '').subject).toBe(
+		expect(releaseMail('a@b.c', 'Shui', many, '', 'fr').subject).toBe(
 			'Sorties du jour : T1, T2 et 2 autres'
+		);
+		expect(releaseMail('a@b.c', 'Shui', many, '', 'en').subject).toBe(
+			'Out today: T1, T2 and 2 others'
 		);
 	});
 
 	it('links one work to its page, several to the calendar', () => {
-		expect(releasePush([onePiece], '2026-11-23')).toEqual({
+		expect(releasePush([onePiece], '2026-11-23', 'fr')).toEqual({
 			title: 'Sorties du jour',
 			body: 'One Piece, Ép. 1120, à 17:30',
 			url: 'media/1',
 			tag: 'releases-2026-11-23'
 		});
 		const many = [1, 2, 3, 4, 5, 6].map((i) => ({ ...onePiece, mediaId: i }));
-		const push = releasePush(many, '2026-11-23');
+		const push = releasePush(many, '2026-11-23', 'fr');
 		expect(push.url).toBe('calendar');
 		expect(push.body.split('\n')).toHaveLength(5);
 		expect(push.body).toMatch(/et 2 autres$/);
+		expect(releasePush(many, '2026-11-23', 'en').body).toMatch(/and 2 others$/);
 	});
 });
 
@@ -80,10 +85,10 @@ describe('release notifications in the database', () => {
 		await db.$client.end();
 	});
 
-	async function newUser(n: string) {
+	async function newUser(n: string, locale: 'en' | 'fr' = 'fr') {
 		const [{ id }] = await db
 			.insert(users)
-			.values({ email: `notif-${n}-${run}@test.vulu`, username: `notif_${n}_${run}` })
+			.values({ email: `notif-${n}-${run}@test.vulu`, username: `notif_${n}_${run}`, locale })
 			.returning({ id: users.id });
 		userIds.push(id);
 		return id;

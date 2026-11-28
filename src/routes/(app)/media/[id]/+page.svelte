@@ -16,42 +16,37 @@
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
-	import {
-		ENTRY_STATUSES,
-		releaseStatusLabel,
-		rewatchLabel,
-		secondaryUnitLabel,
-		statusLabel,
-		toScale,
-		typeLabel,
-		unitLabel
-	} from '#lib/labels.ts';
+	import { intlLocale } from '#lib/i18n/index.ts';
+	import { ENTRY_STATUSES, toScale } from '#lib/labels.ts';
 	import { neighbours, peekOf, step } from '#lib/browse.svelte.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data, form }: PageProps = $props();
 
-	const m = $derived(data.media);
+	const work = $derived(data.media);
 	// The works before and after this one in the row it was opened from (swiping, #97)
-	const around = $derived(neighbours(m.id));
+	const around = $derived(neighbours(work.id));
 	const entry = $derived(data.entry);
 	const scale = $derived(data.ratingScale);
-	const unit = $derived(unitLabel[m.type]);
-	const secondary = $derived(secondaryUnitLabel[m.type]);
-	const year = $derived(m.startDate?.slice(0, 4));
+	const unit = $derived(m.unit[work.type]);
+	const secondary = $derived(m.secondaryUnit[work.type]);
+	const year = $derived(work.startDate?.slice(0, 4));
 	const extra = $derived(
-		m.extra as { genres?: string[]; studios?: string[]; authors?: string[]; format?: string }
+		work.extra as { genres?: string[]; studios?: string[]; authors?: string[]; format?: string }
 	);
-	const makers = $derived((m.type === 'book' ? extra.authors : extra.studios) ?? []);
+	const makers = $derived((work.type === 'book' ? extra.authors : extra.studios) ?? []);
 	const sourceUrl = $derived.by(() => {
 		const id = data.externalIds[0];
 		if (!id) return null;
-		if (id.provider === 'tmdb') return `https://www.themoviedb.org/${m.type}/${id.externalId}`;
-		if (id.provider === 'anilist') return `https://anilist.co/${m.type}/${id.externalId}`;
+		if (id.provider === 'tmdb') return `https://www.themoviedb.org/${work.type}/${id.externalId}`;
+		if (id.provider === 'anilist') return `https://anilist.co/${work.type}/${id.externalId}`;
 		if (id.provider === 'openlibrary') return `https://openlibrary.org/works/${id.externalId}`;
 		return null;
 	});
@@ -62,52 +57,55 @@
 	);
 	const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
 	// Release dates are plain YYYY-MM-DD, read in UTC so server and browser agree
-	const monthYear = new Intl.DateTimeFormat('fr-FR', {
-		month: 'short',
-		year: 'numeric',
-		timeZone: 'UTC'
-	});
+	const monthYear = $derived(
+		new Intl.DateTimeFormat(intlLocale[i18n.locale], {
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
+	);
 	const releaseDates = $derived.by(() => {
-		if (!m.startDate) return null;
-		const start = monthYear.format(new Date(m.startDate));
-		return m.endDate && m.endDate !== m.startDate
-			? `${start} → ${monthYear.format(new Date(m.endDate))}`
+		if (!work.startDate) return null;
+		const start = monthYear.format(new Date(work.startDate));
+		return work.endDate && work.endDate !== work.startDate
+			? `${start} → ${monthYear.format(new Date(work.endDate))}`
 			: start;
 	});
 	const facts = $derived(
 		[
-			['Format', extra.format?.replaceAll('_', ' ') ?? typeLabel[m.type]],
-			[m.type === 'book' ? 'Auteur' : 'Studio', makers.join(', ')],
-			[m.type === 'tv' || m.type === 'anime' ? 'Diffusion' : 'Sortie', releaseDates],
+			[m.media.format, extra.format?.replaceAll('_', ' ') ?? m.type[work.type]],
+			[work.type === 'book' ? m.media.author : m.media.studio, makers.join(', ')],
+			[
+				work.type === 'tv' || work.type === 'anime' ? m.media.airing : m.media.release,
+				releaseDates
+			],
 			[
 				unit && capitalize(unit),
-				m.totalUnits && `${m.totalUnits}${m.runtimeMinutes ? ` × ${m.runtimeMinutes} min` : ''}`
+				work.totalUnits &&
+					`${work.totalUnits}${work.runtimeMinutes ? ` × ${work.runtimeMinutes} min` : ''}`
 			],
-			[m.type === 'movie' && 'Durée', m.runtimeMinutes && `${m.runtimeMinutes} min`],
-			[secondary && capitalize(secondary), m.totalUnitsSecondary],
-			['Titre original', m.originalTitle !== m.title && m.originalTitle]
+			[
+				work.type === 'movie' && m.media.runtime,
+				work.runtimeMinutes && `${work.runtimeMinutes} min`
+			],
+			[secondary && capitalize(secondary), work.totalUnitsSecondary],
+			[m.media.originalTitle, work.originalTitle !== work.title && work.originalTitle]
 		].filter(([k, v]) => k && v) as [string, string | number][]
 	);
 
 	const duration = (min: number) =>
 		min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
 	const singular = (u: string) => u.replace(/s$/, '');
-	const sourceLabel: Record<string, string | null> = {
-		manual: null,
-		jellyfin: 'via Jellyfin',
-		plex: 'via Plex',
-		import: 'import',
-		api: 'API'
-	};
+	const sourceLabel = $derived(m.media.sources);
 	function journalLabel(e: (typeof data.journal)[number]) {
 		const n = e.amount ?? 0;
 		if (['episode', 'chapter', 'pages'].includes(e.kind) && unit)
 			return `+${n} ${n > 1 ? unit : singular(unit)}`;
-		if (e.kind === 'volume') return `+${n} volume${n > 1 ? 's' : ''}`;
-		if (e.kind === 'started') return 'Commencé';
-		if (e.kind === 'completed') return 'Terminé';
-		if (e.kind === 'rated') return `Noté ${toScale(n, scale)}/${scale}`;
-		return 'Statut modifié';
+		if (e.kind === 'volume') return m.media.volumes(n);
+		if (e.kind === 'started') return m.media.started;
+		if (e.kind === 'completed') return m.status.completed;
+		if (e.kind === 'rated') return m.media.rated(`${toScale(n, scale)}/${scale}`);
+		return m.media.statusChanged;
 	}
 	const journalDot: Record<string, string> = {
 		completed: 'bg-success',
@@ -129,7 +127,7 @@
 	// Every change is saved right away: no "save" button to forget
 	const save = () => entryForm?.requestSubmit();
 	async function setProgress(n: number) {
-		progress = Math.max(0, m.totalUnits ? Math.min(m.totalUnits, n) : n);
+		progress = Math.max(0, work.totalUnits ? Math.min(work.totalUnits, n) : n);
 		await tick();
 		save();
 	}
@@ -149,15 +147,15 @@
 	};
 	const showGrid = $derived(
 		!!entry &&
-			!!m.totalUnits &&
-			m.totalUnits <= 200 &&
-			['tv', 'anime', 'manga'].includes(m.type) &&
+			!!work.totalUnits &&
+			work.totalUnits <= 200 &&
+			['tv', 'anime', 'manga'].includes(work.type) &&
 			!data.seasons.length
 	);
 	// Season shown: picked by the user, else the one holding the next episode to watch
 	let seasonPick = $state<number | null>(null);
 	$effect(() => {
-		void m.id;
+		void work.id;
 		// Back from an episode page: its season
 		seasonPick = Number(page.url.searchParams.get('saison')) || null;
 	});
@@ -174,7 +172,10 @@
 				if (e.absolute !== null && e.aired && e.absolute > progress)
 					return {
 						...e,
-						label: s.number === null ? `Ép. ${e.number}` : `S${s.number}E${e.number}`
+						label:
+							s.number === null
+								? m.episode.absolute(e.number)
+								: m.episode.season(s.number, e.number)
 					};
 		return null;
 	});
@@ -184,16 +185,16 @@
 	);
 	const episodeHref = (id: number) =>
 		resolve('/(app)/media/[id]/episodes/[episodeId]', {
-			id: String(m.id),
+			id: String(work.id),
 			episodeId: String(id)
 		});
 	type Season = (typeof data.seasons)[number];
 	const seasonName = (s: Season) =>
 		s.number === null
-			? 'Tous les épisodes'
+			? m.media.allEpisodes
 			: s.number === 0
-				? 'Épisodes spéciaux'
-				: `Saison ${s.number}${s.title && s.title !== `Saison ${s.number}` ? ` · ${s.title}` : ''}`;
+				? m.media.specials
+				: `${m.media.season(s.number)}${s.title && s.title !== m.media.season(s.number) ? ` · ${s.title}` : ''}`;
 	let marking = $state(false);
 	/** `upTo`: progress shown at once (the episode marked), put back if the save fails. */
 	async function mark(
@@ -211,7 +212,7 @@
 		if (result?.type === 'success') haptic('success');
 		else {
 			progress = before;
-			toastError('Échec, réessaie.');
+			toastError(m.quickAdd.failed);
 		}
 	}
 	// Phones: a +1 bar stays at the bottom once the tracking block has scrolled out of view
@@ -234,30 +235,32 @@
 	let previewTo = $state(0);
 	// Dates fold under the stars; the summary says what is set
 	let datesOpen = $state(false);
-	const dayFormat = new Intl.DateTimeFormat('fr-FR', {
-		day: 'numeric',
-		month: 'short',
-		year: 'numeric',
-		timeZone: 'UTC'
-	});
+	const dayFormat = $derived(
+		new Intl.DateTimeFormat(intlLocale[i18n.locale], {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
+	);
 	const datesSummary = $derived.by(() => {
 		if (!entry) return '';
 		const day = (d: string) => dayFormat.format(new Date(d));
 		const dates = entry.completedOn
-			? `Terminé le ${day(entry.completedOn)}`
+			? m.media.completedOn(day(entry.completedOn))
 			: entry.startedOn
-				? `Commencé le ${day(entry.startedOn)}`
-				: 'Dates';
+				? m.media.startedOn(day(entry.startedOn))
+				: m.media.dates;
 		return entry.repeatCount
-			? `${dates} · ${rewatchLabel[m.type].done.toLowerCase()} ${entry.repeatCount} fois`
+			? `${dates} · ${m.media.times(m.rewatch[work.type].done.toLowerCase(), entry.repeatCount)}`
 			: dates;
 	});
 </script>
 
 <Meta
-	title={year ? `${m.title} (${year})` : m.title}
-	description={m.overview}
-	card={`/media/${m.id}/card.png${data.by ? `?par=${encodeURIComponent(data.by)}` : ''}`}
+	title={year ? `${work.title} (${year})` : work.title}
+	description={work.overview}
+	card={`/media/${work.id}/card.png${data.by ? `?par=${encodeURIComponent(data.by)}` : ''}`}
 />
 
 <svelte:window
@@ -269,7 +272,7 @@
 	onkeydown={(e) => e.key === 'Escape' && closeMenu()}
 />
 
-<BrowseNav mediaId={m.id} />
+<BrowseNav mediaId={work.id} />
 
 <!-- Opened from a row of works (library, home shelves, a list, search): swiping moves along it.
 	 While swiping, the neighbours' placeholders sit right beside the page, like a carousel -->
@@ -277,7 +280,7 @@
 	class="group/swipe relative flex flex-col gap-6 sm:gap-10"
 	use:swipe={{
 		can: (dir) => !!around[dir === 1 ? 'next' : 'prev'],
-		go: (dir, slid) => step(m.id, dir, slid)
+		go: (dir, slid) => step(work.id, dir, slid)
 	}}
 >
 	{#each [around.prev, around.next] as item, i (i)}
@@ -294,14 +297,14 @@
 		{/if}
 	{/each}
 	<div class="flex flex-col">
-		{#if m.backdropUrl}
+		{#if work.backdropUrl}
 			<!-- The bottom fades into the page so the poster and title sit on it. Phones: edge to
 				 edge, right under the header (cancels the gutters and top padding of <main>) -->
 			<div
 				class="relative overflow-hidden rounded-3xl max-sm:-mx-4 max-sm:-mt-10 max-sm:rounded-none"
 			>
 				<img
-					src={m.backdropUrl}
+					src={work.backdropUrl}
 					alt=""
 					referrerpolicy="no-referrer"
 					class="h-52 w-full bg-surface-2 object-cover sm:h-80"
@@ -314,44 +317,44 @@
 		{/if}
 		<!-- Phones: title and facts on the left, a smaller poster on the right -->
 		<section
-			class="relative flex items-start gap-x-4 gap-y-6 sm:flex-wrap sm:gap-x-10 {m.backdropUrl
+			class="relative flex items-start gap-x-4 gap-y-6 sm:flex-wrap sm:gap-x-10 {work.backdropUrl
 				? '-mt-14 sm:-mt-44'
 				: ''}"
 		>
 			<Poster
-				src={m.posterUrl}
-				title={m.title}
-				type={m.type}
-				class="w-28 rounded-xl max-sm:order-last sm:w-60 sm:rounded-2xl {m.backdropUrl
+				src={work.posterUrl}
+				title={work.title}
+				type={work.type}
+				class="w-28 rounded-xl max-sm:order-last sm:w-60 sm:rounded-2xl {work.backdropUrl
 					? 'border-4 border-bg shadow-xl sm:ml-8'
 					: ''}"
 			/>
 			<div
-				class="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-[1_1_420px] sm:gap-3.5 {m.backdropUrl
+				class="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-[1_1_420px] sm:gap-3.5 {work.backdropUrl
 					? 'pt-8 sm:pt-0 md:pt-48'
 					: ''}"
 			>
 				<div class="flex flex-wrap items-center gap-2">
-					<TypeTag type={m.type} />
-					{#if m.status}<span
+					<TypeTag type={work.type} />
+					{#if work.status}<span
 							class="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted"
-							>{releaseStatusLabel[m.status]}</span
+							>{m.releaseStatus[work.status]}</span
 						>{/if}
 				</div>
 				<h1
-					class="font-display leading-[1.05] font-extrabold tracking-tight text-balance sm:text-[48px] {m
+					class="font-display leading-[1.05] font-extrabold tracking-tight text-balance sm:text-[48px] {work
 						.title.length > 28
 						? 'text-[22px]'
 						: 'text-[26px]'}"
 				>
-					{m.title}
+					{work.title}
 				</h1>
 				<Marquee class="text-muted">
 					{[
-						m.originalTitle !== m.title ? m.originalTitle : null,
+						work.originalTitle !== work.title ? work.originalTitle : null,
 						year,
-						m.totalUnits && unit ? `${m.totalUnits} ${unit}` : null,
-						m.runtimeMinutes ? `${m.runtimeMinutes} min` : null,
+						work.totalUnits && unit ? `${work.totalUnits} ${unit}` : null,
+						work.runtimeMinutes ? `${work.runtimeMinutes} min` : null,
 						makers.slice(0, 2).join(', ')
 					]
 						.filter(Boolean)
@@ -366,11 +369,11 @@
 								>/{scale}</span
 							></span
 						>
-						{data.ratings.count} note{data.ratings.count > 1 ? 's' : ''} sur Vulu
+						{m.cards.ratings(data.ratings.count)}
 					</a>
 				{/if}
 				{#if extra.genres?.length}
-					<ul class="flex flex-wrap gap-1.5" aria-label="Genres">
+					<ul class="flex flex-wrap gap-1.5" aria-label={m.media.genres}>
 						{#each extra.genres as g (g)}
 							<li class="rounded-full border border-line bg-surface px-3 py-1 text-[13px]">{g}</li>
 						{/each}
@@ -393,10 +396,8 @@
 							></path></svg
 						>
 						<span
-							>Prochaine sortie : <strong>{data.upcoming.episode}</strong>, {data.upcoming.day}{data
-								.upcoming.time
-								? ` à ${data.upcoming.time}`
-								: ''}</span
+							>{m.media.nextRelease} <strong>{data.upcoming.episode}</strong>, {data.upcoming
+								.day}{data.upcoming.time ? m.notify.at(data.upcoming.time) : ''}</span
 						>
 					</p>
 				{/if}
@@ -418,16 +419,16 @@
 			>
 			<div class="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
 				<h2 id="next-up" class="text-xs font-bold tracking-widest text-accent-ink uppercase">
-					À voir ensuite
+					{m.media.upNext}
 				</h2>
 				<a
 					href={episodeHref(nextUp.id)}
 					class="font-display text-lg leading-tight font-bold text-ink no-underline hover:underline sm:text-xl"
-					>{nextUp.label} · {nextUp.title ?? `Épisode ${nextUp.number}`}</a
+					>{nextUp.label} · {nextUp.title ?? m.media.episode(nextUp.number)}</a
 				>
 				<span class="text-[13px] text-muted"
 					>{[
-						nextUp.airDate && `Diffusé le ${nextUp.airDate}`,
+						nextUp.airDate && m.media.aired(nextUp.airDate),
 						nextUp.runtime && `${nextUp.runtime} min`
 					]
 						.filter(Boolean)
@@ -442,7 +443,7 @@
 						class="btn-ghost text-sm max-sm:flex-1"
 						disabled={marking}
 						onclick={() => mark('episode', { episodeId: lastAired.id, seen: 'true' })}
-						>Marquer toute la série comme vue</button
+						>{m.media.markAll}</button
 					>
 				{/if}
 				<button
@@ -460,7 +461,7 @@
 						stroke-width="3"
 						stroke-linecap="round"
 						stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
-					>Marquer vu</button
+					>{m.media.markSeen}</button
 				>
 			</div>
 		</section>
@@ -474,35 +475,34 @@
 				async ({ result, update }) => {
 					await update();
 					const added = data.entry;
-					if (result.type === 'success' && added)
-						toast('Ajouté à ta bibliothèque', () => undoAdd(added.id));
+					if (result.type === 'success' && added) toast(m.media.added, () => undoAdd(added.id));
 				}}
 			class="flex flex-wrap items-center gap-x-7 gap-y-4 card rounded-[22px] px-6 py-5 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom]"
 		>
 			<!-- Phones: a bar fixed above the tab bar, so the synopsis stays in view -->
 			{#if data.user}
 				<div class="flex-[1_1_260px] max-md:sr-only">
-					<h2 class="h2 text-xl">Ajouter à ma bibliothèque</h2>
-					<p class="text-sm text-muted">Choisis directement où tu en es.</p>
+					<h2 class="h2 text-xl">{m.quickAdd.addToLibrary}</h2>
+					<p class="text-sm text-muted">{m.media.pickWhere}</p>
 				</div>
 			{:else}
 				<!-- Signed out: the buttons lead to the login page, say so before -->
 				<div class="flex-[1_1_260px] max-md:-mb-2">
-					<h2 class="h2 text-xl max-md:sr-only">Ajouter à ma bibliothèque</h2>
-					<p class="text-sm text-muted">Crée un compte gratuit pour suivre cette œuvre.</p>
+					<h2 class="h2 text-xl max-md:sr-only">{m.quickAdd.addToLibrary}</h2>
+					<p class="text-sm text-muted">{m.media.freeAccount}</p>
 				</div>
 			{/if}
 			<div class="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap">
 				<button name="status" value="planned" class="btn-accent px-5 max-md:flex-[1.4]"
-					>{statusLabel.planned}</button
+					>{m.status.planned}</button
 				>
-				{#if m.type !== 'movie'}
+				{#if work.type !== 'movie'}
 					<button name="status" value="in_progress" class="btn-ghost max-md:flex-1 max-md:px-2"
-						>{statusLabel.in_progress}</button
+						>{m.status.in_progress}</button
 					>
 				{/if}
 				<button name="status" value="completed" class="btn-ghost max-md:flex-1 max-md:px-2"
-					>Déjà {m.type === 'manga' || m.type === 'book' ? 'lu' : 'vu'}</button
+					>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
 				>
 			</div>
 		</form>
@@ -515,15 +515,14 @@
 			use:enhance={({ action }) =>
 				async ({ result, update }) => {
 					await update({ reset: false });
-					if (action.search === '?/remove' && result.type === 'success')
-						toast('Retiré de ta bibliothèque');
+					if (action.search === '?/remove' && result.type === 'success') toast(m.media.removed);
 					if (action.search === '?/rewatch' && result.type === 'success')
-						toast(m.type === 'manga' || m.type === 'book' ? 'Bonne relecture' : 'Bon visionnage');
+						toast(m.media.enjoy(work.type === 'manga' || work.type === 'book'));
 				}}
 			onchange={save}
 			class="overflow-hidden card rounded-[22px]"
 		>
-			<h2 class="sr-only">Mon suivi</h2>
+			<h2 class="sr-only">{m.media.tracking}</h2>
 			<input type="hidden" name="entryId" value={entry.id} />
 			{#if !unit}<input type="hidden" name="progress" value={entry.progress} />{/if}
 			{#if !secondary}<input
@@ -536,16 +535,18 @@
 			<div class="flex flex-col gap-3.5 p-4 sm:gap-4 sm:p-5">
 				<div class="flex items-center gap-2">
 					<label class="flex min-w-0 items-center gap-2.5">
-						<span class="sr-only sm:not-sr-only sm:text-[13px] sm:text-muted">Statut</span>
+						<span class="sr-only sm:not-sr-only sm:text-[13px] sm:text-muted"
+							>{m.quickAdd.status}</span
+						>
 						<select name="status" value={entry.status} class="field min-h-10 font-semibold">
 							{#each ENTRY_STATUSES as s (s)}
-								<option value={s}>{statusLabel[s]}</option>
+								<option value={s}>{m.status[s]}</option>
 							{/each}
 						</select>
 					</label>
 					<label
 						class="ml-auto btn-ghost min-h-10 w-10 bg-surface px-0 has-checked:border-anime has-focus-visible:outline-2 has-focus-visible:outline-accent"
-						title="Favori"
+						title={m.library.favorite}
 					>
 						<input
 							name="isFavorite"
@@ -565,11 +566,11 @@
 								d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
 							></path></svg
 						>
-						<span class="sr-only">Favori</span>
+						<span class="sr-only">{m.library.favorite}</span>
 					</label>
 					<details bind:this={moreMenu}>
 						<summary
-							aria-label="Plus d’options"
+							aria-label={m.media.moreOptions}
 							class="btn-ghost min-h-10 w-10 list-none bg-surface px-0 [&::-webkit-details-marker]:hidden"
 							onclick={(e) => {
 								const r = e.currentTarget.getBoundingClientRect();
@@ -589,8 +590,8 @@
 						>
 							<!-- Shares the viewer's own card (status and score) unless the entry is private -->
 							<ShareButton
-								title={m.title}
-								path={`/media/${m.id}${!entry.isPrivate && data.user ? `?par=${encodeURIComponent(data.user.username)}` : ''}`}
+								title={work.title}
+								path={`/media/${work.id}${!entry.isPrivate && data.user ? `?par=${encodeURIComponent(data.user.username)}` : ''}`}
 								class="min-h-11 cursor-pointer rounded-lg px-2 text-left text-sm hover:bg-surface-2"
 							/>
 							{#if nextUp && lastAired && lastAired.id !== nextUp.id}
@@ -601,7 +602,7 @@
 									onclick={() => {
 										if (moreMenu) moreMenu.open = false;
 										mark('episode', { episodeId: lastAired.id, seen: 'true' });
-									}}>Marquer toute la série comme vue</button
+									}}>{m.media.markAll}</button
 								>
 							{/if}
 							<label class="flex min-h-11 items-center gap-2.5 px-2 text-sm">
@@ -611,20 +612,20 @@
 									checked={entry.isPrivate}
 									class="size-4 accent-accent"
 								/>
-								Masquer de mon profil
+								{m.media.hide}
 							</label>
 							<!-- Confirmed in the page: native confirm() is blocked in some browsers and webviews -->
 							{#if confirmRemove}
 								<div class="flex flex-col gap-2 border-t border-line p-2">
-									<p class="text-sm">Retirer cette œuvre de ta bibliothèque ?</p>
+									<p class="text-sm">{m.media.removeQ}</p>
 									<div class="flex gap-2">
 										<button formaction="?/remove" class="btn bg-danger text-sm text-bg"
-											>Retirer</button
+											>{m.lists.remove}</button
 										>
 										<button
 											type="button"
 											class="btn-ghost text-sm"
-											onclick={() => (confirmRemove = false)}>Annuler</button
+											onclick={() => (confirmRemove = false)}>{m.common.cancel}</button
 										>
 									</div>
 								</div>
@@ -632,7 +633,7 @@
 								<button
 									type="button"
 									class="min-h-11 cursor-pointer rounded-lg px-2 text-left text-sm text-danger hover:bg-surface-2"
-									onclick={() => (confirmRemove = true)}>Retirer de ma bibliothèque</button
+									onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
 								>
 							{/if}
 						</div>
@@ -652,12 +653,12 @@
 								>
 								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 									<span class="text-[11px] font-bold tracking-widest text-accent-ink uppercase"
-										>À voir ensuite</span
+										>{m.media.upNext}</span
 									>
 									<a
 										href={episodeHref(nextUp.id)}
 										class="line-clamp-2 leading-snug font-semibold text-ink no-underline hover:underline"
-										>{nextUp.label} · {nextUp.title ?? `Épisode ${nextUp.number}`}</a
+										>{nextUp.label} · {nextUp.title ?? m.media.episode(nextUp.number)}</a
 									>
 									<span class="text-xs text-muted"
 										>{[nextUp.airDate, nextUp.runtime && `${nextUp.runtime} min`]
@@ -668,7 +669,9 @@
 							</div>
 						{/if}
 						<div class="flex items-center gap-3">
-							{#if !position}<label for="progress" class="sr-only">Progression · {unit}</label>{/if}
+							{#if !position}<label for="progress" class="sr-only"
+									>{m.quickAdd.progress} · {unit}</label
+								>{/if}
 							<p
 								class="flex min-w-0 items-baseline gap-1.5 font-display text-[28px] leading-none font-extrabold tabular-nums sm:text-[34px]"
 							>
@@ -678,7 +681,7 @@
 									<span>S{position.season}</span>
 									<span class="font-sans text-[15px] font-semibold text-muted">·</span>
 									<span
-										><span class="font-sans text-[15px] font-semibold text-muted">Ép.</span>
+										><span class="font-sans text-[15px] font-semibold text-muted">{m.home.ep}</span>
 										{position.seen}</span
 									>
 									<span class="truncate font-sans text-[15px] font-semibold text-muted"
@@ -690,13 +693,13 @@
 										name="progress"
 										type="number"
 										min="0"
-										max={m.totalUnits ?? undefined}
+										max={work.totalUnits ?? undefined}
 										bind:value={progress}
 										style:width="{String(progress).length + 0.6}ch"
 										class="rounded-lg bg-transparent text-right outline-offset-4"
 									/>
 									<span class="truncate font-sans text-[15px] font-semibold text-muted"
-										>{#if m.totalUnits}/ {m.totalUnits}{/if}
+										>{#if work.totalUnits}/ {work.totalUnits}{/if}
 										{unit}</span
 									>
 								{/if}
@@ -705,7 +708,7 @@
 								<button
 									type="button"
 									class="btn-ghost w-11 px-0 text-xl"
-									aria-label="Retirer un"
+									aria-label={m.media.minusOne}
 									onclick={() => setProgress(progress - 1)}>−</button
 								>
 								{#if nextUp}
@@ -714,7 +717,7 @@
 										class="btn-accent px-3.5"
 										disabled={marking}
 										aria-busy={marking}
-										aria-label="Marquer {nextUp.label} vu"
+										aria-label={m.media.markLabel(nextUp.label)}
 										onclick={() =>
 											mark('episode', { episodeId: nextUp.id, seen: 'true' }, nextUp.absolute)}
 										><svg
@@ -727,7 +730,7 @@
 											stroke-width="3"
 											stroke-linecap="round"
 											stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
-										>Vu</button
+										>{m.media.seen}</button
 									>
 								{:else}
 									<button
@@ -743,24 +746,25 @@
 							<Progress
 								value={position.seen}
 								max={position.count}
-								label="Progression de la saison {position.season}"
+								label={m.media.seasonProgress(position.season)}
 							/>
 							<span class="text-xs text-muted tabular-nums"
-								>Saison {position.season} : {Math.round((position.seen / position.count) * 100)} % · {progress}{#if m.totalUnits}/{m.totalUnits}{/if}
-								{unit} au total{#if m.totalUnits && progress < m.totalUnits && m.runtimeMinutes}
-									{` · reste environ ${duration(
-										(m.totalUnits - progress) * m.runtimeMinutes
-									)}`}{/if}</span
+								>{m.media.seasonLine(
+									position.season,
+									Math.round((position.seen / position.count) * 100),
+									`${progress}${work.totalUnits ? `/${work.totalUnits}` : ''} ${unit}`
+								)}{#if work.totalUnits && progress < work.totalUnits && work.runtimeMinutes}
+									{` · ${m.media.leftAbout(duration((work.totalUnits - progress) * work.runtimeMinutes))}`}{/if}</span
 							>
-						{:else if m.totalUnits}
-							<Progress value={progress} max={m.totalUnits} label="Progression" />
+						{:else if work.totalUnits}
+							<Progress value={progress} max={work.totalUnits} label={m.quickAdd.progress} />
 							<span class="text-xs text-muted"
-								>{Math.round((progress / m.totalUnits) * 100)} %{#if progress < m.totalUnits}
-									· reste {m.totalUnits - progress}{#if m.runtimeMinutes}, environ {duration(
-											(m.totalUnits - progress) * m.runtimeMinutes
+								>{Math.round((progress / work.totalUnits) * 100)} %{#if progress < work.totalUnits}
+									· {m.media.left(work.totalUnits - progress)}{#if work.runtimeMinutes}, {m.media.about(
+											duration((work.totalUnits - progress) * work.runtimeMinutes)
 										)}{/if}<span class="max-sm:hidden">
-										· prochain : <strong class="text-ink">{singular(unit)} {progress + 1}</strong
-										></span
+										· {m.media.next}
+										<strong class="text-ink">{singular(unit)} {progress + 1}</strong></span
 									>{/if}</span
 							>
 						{/if}
@@ -774,7 +778,7 @@
 									value={entry.progressSecondary}
 									class="field min-h-9 w-20 px-2"
 								/>
-								{#if m.totalUnitsSecondary}sur {m.totalUnitsSecondary}{/if}
+								{#if work.totalUnitsSecondary}{m.media.outOf(work.totalUnitsSecondary)}{/if}
 							</label>
 						{/if}
 					</div>
@@ -782,7 +786,7 @@
 
 				<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
 					<div class="flex items-center">
-						<span class="sr-only">Ma note</span>
+						<span class="sr-only">{m.quickAdd.myRating}</span>
 						<StarRating {rated} onrate={rate} size={28} />
 						<!-- The stars are the only control; the score travels in the user's scale -->
 						<input type="hidden" name="score" value={score ?? ''} />
@@ -817,7 +821,7 @@
 					: 'hidden'}"
 			>
 				<label class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-					Commencé le
+					{m.media.startedLabel}
 					<input
 						name="startedOn"
 						type="date"
@@ -826,7 +830,7 @@
 					/>
 				</label>
 				<label class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-					Terminé le
+					{m.media.completedLabel}
 					<input
 						name="completedOn"
 						type="date"
@@ -835,7 +839,7 @@
 					/>
 				</label>
 				<label class="flex items-center gap-2">
-					{rewatchLabel[m.type].done}
+					{m.rewatch[work.type].done}
 					<input
 						name="repeatCount"
 						type="number"
@@ -843,11 +847,11 @@
 						value={entry.repeatCount}
 						class="field min-h-9 w-16 px-2 text-[13px]"
 					/>
-					fois
+					{m.media.timesWord}
 				</label>
 				{#if entry.status === 'completed'}
 					<button formaction="?/rewatch" class="btn-ghost min-h-9 text-[13px]"
-						>{rewatchLabel[m.type].verb}</button
+						>{m.rewatch[work.type].verb}</button
 					>
 				{/if}
 			</div>
@@ -855,56 +859,54 @@
 					{form.error}
 				</p>{/if}
 			<!-- Saving is instant and visible in the card itself: announced to screen readers only -->
-			{#if form?.saved}<p role="status" class="sr-only">Enregistré.</p>{/if}
+			{#if form?.saved}<p role="status" class="sr-only">{m.common.saved}.</p>{/if}
 		</form>
 	{/if}
 
 	<div class="flex flex-wrap items-start gap-x-12 gap-y-10">
 		<div class="flex min-w-0 flex-[999_1_560px] flex-col gap-10">
-			{#if m.overview}
+			{#if work.overview}
 				<section aria-labelledby="synopsis-title" class="flex flex-col gap-3">
-					<h2 id="synopsis-title" class="h2">Synopsis</h2>
+					<h2 id="synopsis-title" class="h2">{m.media.synopsis}</h2>
 					<p
 						id="synopsis"
 						class="max-w-[64ch] whitespace-pre-line {expanded ? '' : 'line-clamp-5'}"
 					>
-						{m.overview}
+						{work.overview}
 					</p>
-					{#if m.overview.length > 400}
+					{#if work.overview.length > 400}
 						<button
 							type="button"
 							aria-expanded={expanded}
 							aria-controls="synopsis"
 							class="min-h-8 cursor-pointer self-start text-sm font-semibold text-accent-ink"
 							onclick={() => (expanded = !expanded)}
-							>{expanded ? 'Réduire' : 'Lire la suite'}</button
+							>{expanded ? m.media.less : m.media.more}</button
 						>
 					{/if}
 				</section>
 			{/if}
 
-			{#if showGrid && m.totalUnits && unit}
+			{#if showGrid && work.totalUnits && unit}
 				<section aria-labelledby="units-title" class="flex flex-col gap-3.5">
 					<div class="flex flex-wrap items-baseline justify-between gap-3">
 						<h2 id="units-title" class="h2">{capitalize(unit)}</h2>
-						<span class="text-[13px] text-muted"
-							>Clique un {singular(unit)} pour y placer ta progression</span
-						>
+						<span class="text-[13px] text-muted">{m.media.gridHelp(singular(unit))}</span>
 					</div>
 					<ol
 						class="grid grid-cols-[repeat(auto-fill,minmax(52px,1fr))] gap-1.5"
 						onmouseleave={() => (previewTo = 0)}
 						onfocusout={() => (previewTo = 0)}
 					>
-						{#each Array.from({ length: m.totalUnits }, (_, i) => i + 1) as n (n)}
+						{#each Array.from({ length: work.totalUnits }, (_, i) => i + 1) as n (n)}
 							{@const preview = n > progress && n <= previewTo}
 							<li>
 								<button
 									type="button"
 									aria-label="{capitalize(singular(unit))} {n}{n <= progress
-										? ', vu'
+										? `, ${m.media.seenShort}`
 										: n === progress + 1
-											? ', prochain'
+											? `, ${m.media.nextShort}`
 											: ''}"
 									class="h-11 w-full cursor-pointer rounded-[10px] text-sm font-semibold tabular-nums motion-safe:transition-colors {n <=
 									progress
@@ -929,17 +931,15 @@
 				{@const left = season.episodes.filter((e) => e.aired && !e.seen)}
 				<section aria-labelledby="episodes-title" class="flex flex-col gap-3.5">
 					<div class="flex flex-wrap items-baseline justify-between gap-3">
-						<h2 id="episodes-title" class="h2">Épisodes</h2>
+						<h2 id="episodes-title" class="h2">{m.media.episodes}</h2>
 						{#if data.user}
-							<span class="text-[13px] text-muted"
-								>Coche un épisode : tout ce qui précède est vu</span
-							>
+							<span class="text-[13px] text-muted">{m.media.tickHelp}</span>
 						{/if}
 					</div>
 					<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
 						{#if data.seasons.length > 1}
 							<label class="relative flex min-w-0 items-center">
-								<span class="sr-only">Saison</span>
+								<span class="sr-only">{m.media.seasonWord}</span>
 								<select
 									value={season.id}
 									onchange={(e) => (seasonPick = Number(e.currentTarget.value))}
@@ -971,11 +971,11 @@
 									<Progress
 										value={season.seen}
 										max={season.episodes.length}
-										label="Épisodes vus de la saison"
+										label={m.media.seasonSeen}
 									/>
 								</div>
 								<span class="text-[13px] whitespace-nowrap text-muted tabular-nums"
-									>{season.seen} / {season.episodes.length} vus</span
+									>{season.seen} / {season.episodes.length} {m.home.seen}</span
 								>
 							</div>
 						{/if}
@@ -986,13 +986,7 @@
 							class="btn-ghost self-start text-sm"
 							disabled={marking}
 							onclick={() => mark('season', { seasonId: season.id })}
-							>Marquer {season.number === null
-								? 'tous les épisodes diffusés'
-								: season.number === 0
-									? 'les épisodes spéciaux'
-									: `la saison ${season.number}`} comme vu{season.number === null
-								? 's'
-								: 'e'}</button
+							>{m.media.markSeason(season.number)}</button
 						>
 					{/if}
 					<ol
@@ -1010,9 +1004,7 @@
 									<button
 										type="button"
 										aria-pressed={e.seen}
-										aria-label="Épisode {e.number}{e.title ? `, ${e.title}` : ''} : {e.seen
-											? 'vu, marquer comme pas vu'
-											: 'marquer comme vu'}"
+										aria-label={m.media.tick(e.number, e.title, e.seen)}
 										disabled={marking || !e.aired}
 										class="relative z-10 mr-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border-2 before:absolute before:-inset-2.5 before:content-[''] disabled:cursor-default motion-safe:transition-colors {e.seen
 											? 'border-accent bg-accent text-on-accent'
@@ -1040,17 +1032,19 @@
 										<a
 											href={episodeHref(e.id)}
 											class="truncate font-semibold text-ink no-underline outline-none after:absolute after:inset-0"
-											>{e.title ?? `Épisode ${e.number}`}</a
+											>{e.title ?? m.media.episode(e.number)}</a
 										>
 										{#if isNext}
 											<span
 												class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-on-accent"
-												>À voir</span
+												>{m.media.upNextShort}</span
 											>
 										{/if}
 									</span>
 									<span class="text-xs {e.seen && e.seenOn ? 'text-success' : 'text-muted'}"
-										>{#if !e.aired}Diffusion le {e.airDate}{:else if e.seen && e.seenOn}Vu le {e.seenOn}{:else}{[
+										>{#if !e.aired}{m.media.airs(
+												e.airDate ?? ''
+											)}{:else if e.seen && e.seenOn}{m.media.seenOn(e.seenOn)}{:else}{[
 												e.airDate,
 												e.runtime && `${e.runtime} min`
 											]
@@ -1061,7 +1055,7 @@
 								{#if e.average !== null}
 									<span
 										class="shrink-0 text-[13px] text-muted tabular-nums"
-										title="Note des membres">★ {toScale(e.average, scale)}</span
+										title={m.media.community}>★ {toScale(e.average, scale)}</span
 									>
 								{/if}
 								<span
@@ -1087,13 +1081,13 @@
 
 			{#if entry}
 				<section aria-labelledby="review-title" class="flex flex-col gap-3.5">
-					<h2 id="review-title" class="h2">Ma critique</h2>
+					<h2 id="review-title" class="h2">{m.media.review}</h2>
 					<textarea
 						form="entry"
 						name="review"
 						rows="4"
 						aria-labelledby="review-title"
-						placeholder="Ce que tu en as pensé. Visible sur ton profil et ici, chez les membres."
+						placeholder={m.media.reviewPlaceholder}
 						onchange={save}
 						class="field rounded-2xl px-4 py-3">{entry.review ?? ''}</textarea
 					>
@@ -1106,18 +1100,18 @@
 							onchange={save}
 							class="size-4 accent-accent"
 						/>
-						Contient des spoilers <span class="text-muted">· masquée chez les autres</span>
+						{m.media.spoilers} <span class="text-muted">· {m.media.spoilersHidden}</span>
 					</label>
 					<details class="card px-5" open={!!entry.notes}>
 						<summary class="flex min-h-13 cursor-pointer items-center font-semibold"
-							>Notes privées <span class="ml-2 font-normal text-muted">· visibles par toi seul</span
-							></summary
+							>{m.media.notes}
+							<span class="ml-2 font-normal text-muted">· {m.media.notesHelp}</span></summary
 						>
 						<textarea
 							form="entry"
 							name="notes"
 							rows="3"
-							aria-label="Notes privées"
+							aria-label={m.media.notes}
 							onchange={save}
 							class="mb-4 field w-full py-2.5">{entry.notes ?? ''}</textarea
 						>
@@ -1129,7 +1123,7 @@
 		<aside class="flex min-w-0 flex-[1_1_320px] flex-col gap-8">
 			{#if entry && data.journal.length}
 				<section aria-labelledby="journal-title" class="flex flex-col gap-3.5">
-					<h2 id="journal-title" class="h2">Mon journal</h2>
+					<h2 id="journal-title" class="h2">{m.media.journal}</h2>
 					<ol>
 						{#each data.journal as e (e.id)}
 							<li class="flex gap-3.5">
@@ -1152,7 +1146,7 @@
 
 			{#if data.user}
 				<section aria-labelledby="lists-title" class="flex flex-col gap-3.5">
-					<h2 id="lists-title" class="h2">Mes listes</h2>
+					<h2 id="lists-title" class="h2">{m.lists.mine}</h2>
 					<div class="flex flex-col gap-1 card p-2">
 						{#each data.lists as l (l.id)}
 							<form
@@ -1168,7 +1162,7 @@
 											await postAction('?/toggleList', { listId: id, has: String(has) });
 											await invalidateAll();
 										};
-										toast(has ? `Ajouté à « ${name} »` : `Retiré de « ${name} »`, undo);
+										toast(has ? m.media.addedTo(name) : m.media.removedFrom(name), undo);
 									}}
 							>
 								<input type="hidden" name="listId" value={l.id} />
@@ -1197,11 +1191,11 @@
 								name="name"
 								required
 								maxlength="80"
-								placeholder="Nouvelle liste"
-								aria-label="Nom de la nouvelle liste"
+								placeholder={m.lists.new}
+								aria-label={m.media.newListName}
 								class="field min-h-10 min-w-0 flex-1 text-sm"
 							/>
-							<button class="btn-ghost text-sm">Créer</button>
+							<button class="btn-ghost text-sm">{m.lists.create}</button>
 						</form>
 						{#if form?.listError}<p role="alert" class="px-2 pb-1 text-sm text-danger">
 								{form.listError}
@@ -1211,7 +1205,7 @@
 			{/if}
 
 			<section aria-labelledby="info-title" class="flex flex-col gap-3.5">
-				<h2 id="info-title" class="h2">Fiche</h2>
+				<h2 id="info-title" class="h2">{m.media.info}</h2>
 				<dl class="card px-4.5 py-1">
 					{#each facts as [k, v] (k)}
 						<div class="flex justify-between gap-4 border-b border-line py-2.75 text-sm">
@@ -1222,9 +1216,9 @@
 					{#if data.minutesSpent}
 						<div class="flex justify-between gap-4 border-b border-line py-2.75 text-sm">
 							<dt class="text-muted">
-								{m.type === 'manga' || m.type === 'book'
-									? 'Mon temps de lecture'
-									: 'Mon temps passé'}
+								{work.type === 'manga' || work.type === 'book'
+									? m.media.readingTime
+									: m.media.timeSpent}
 							</dt>
 							<dd class="text-right font-semibold">{duration(data.minutesSpent)}</dd>
 						</div>
@@ -1233,7 +1227,7 @@
 						<div class="py-3">
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link -->
 							<a href={sourceUrl} rel="external" class="text-sm font-semibold"
-								>Voir sur {sourceName} ↗</a
+								>{m.media.seeOn(sourceName ?? '')} ↗</a
 							>
 						</div>
 					{/if}
@@ -1244,19 +1238,19 @@
 
 	{#if data.ratings.count || data.followed.length || data.reviews.length}
 		<section aria-labelledby="members-title" class="flex flex-col gap-8 border-t border-line pt-10">
-			<h2 id="members-title" class="h2 text-[28px]">Chez les membres</h2>
+			<h2 id="members-title" class="h2 text-[28px]">{m.media.members}</h2>
 			<div class="flex flex-wrap gap-8">
 				<div class="flex flex-[1_1_280px] flex-col gap-3">
-					<h3 class="eyebrow">Notes</h3>
+					<h3 class="eyebrow">{m.media.ratings}</h3>
 					{#if data.ratings.count}
 						<RatingHistogram {...data.ratings} {scale} />
 					{:else}
-						<p class="text-sm text-muted">Pas encore de note.</p>
+						<p class="text-sm text-muted">{m.media.noRating}</p>
 					{/if}
 				</div>
 				{#if data.followed.length}
 					<div class="flex flex-[2_1_340px] flex-col gap-3">
-						<h3 class="eyebrow">Tes abonnements</h3>
+						<h3 class="eyebrow">{m.home.following}</h3>
 						<ul class="flex flex-wrap gap-2">
 							{#each data.followed as f (f.id)}
 								{@const name = f.displayName || f.username}
@@ -1264,14 +1258,14 @@
 									<a
 										href={resolve('/(app)/u/[username]', { username: f.username })}
 										class="flex items-center gap-2 card rounded-full py-1 pr-3.5 pl-1 text-sm text-ink no-underline hover:border-muted"
-										title="{name} · {statusLabel[f.status]}"
+										title="{name} · {m.status[f.status]}"
 									>
 										<Avatar src={f.avatarUrl} {name} class="size-7 text-xs" />
 										<span class="font-semibold">{name}</span>
 										<span class="text-muted"
 											>{f.score !== null
 												? `★ ${toScale(f.score, scale)}`
-												: statusLabel[f.status]}</span
+												: m.status[f.status]}</span
 										>
 									</a>
 								</li>
@@ -1283,7 +1277,7 @@
 
 			{#if data.reviews.length}
 				<div class="flex flex-col gap-3">
-					<h3 class="eyebrow">Critiques</h3>
+					<h3 class="eyebrow">{m.media.reviews}</h3>
 					<ul class="flex flex-col divide-y divide-line">
 						{#each data.reviews as r (r.id)}
 							{@const name = r.displayName || r.username}
@@ -1303,8 +1297,8 @@
 									{#if r.reviewSpoiler}
 										<details class="mt-1.5">
 											<summary class="cursor-pointer text-sm text-muted"
-												>Contient des spoilers · <span class="text-ink underline">Afficher</span
-												></summary
+												>{m.media.spoilers} ·
+												<span class="text-ink underline">{m.media.show}</span></summary
 											>
 											<p class="mt-1.5 max-w-[70ch] whitespace-pre-line">{r.review}</p>
 										</details>
@@ -1316,7 +1310,7 @@
 										<input type="hidden" name="like" value={String(!r.liked)} />
 										<button
 											aria-pressed={r.liked}
-											aria-label={r.liked ? 'Je n’aime plus' : 'J’aime'}
+											aria-label={r.liked ? m.media.unlike : m.media.like}
 											class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-2 text-sm {r.liked
 												? 'text-anime'
 												: 'text-muted hover:text-ink'}"
@@ -1344,7 +1338,7 @@
 	{/if}
 </div>
 
-{#if entry && unit && !trackingVisible && (!m.totalUnits || progress < m.totalUnits)}
+{#if entry && unit && !trackingVisible && (!work.totalUnits || progress < work.totalUnits)}
 	<div
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
 	>
@@ -1352,10 +1346,10 @@
 			<!-- Shows with episodes: the next one, by name -->
 			<div class="flex min-w-0 flex-1 flex-col">
 				<span class="text-[11px] font-bold tracking-widest text-accent-ink uppercase"
-					>À voir ensuite</span
+					>{m.media.upNext}</span
 				>
 				<span class="truncate text-sm font-semibold"
-					>{nextUp.label} · {nextUp.title ?? `Épisode ${nextUp.number}`}</span
+					>{nextUp.label} · {nextUp.title ?? m.media.episode(nextUp.number)}</span
 				>
 			</div>
 			<button
@@ -1364,15 +1358,15 @@
 				disabled={marking}
 				aria-busy={marking}
 				onclick={() => mark('episode', { episodeId: nextUp.id, seen: 'true' }, nextUp.absolute)}
-				>Marquer vu</button
+				>{m.media.markSeen}</button
 			>
 		{:else}
 			<div class="flex min-w-0 flex-1 flex-col">
-				<span class="truncate text-sm font-semibold">{m.title}</span>
+				<span class="truncate text-sm font-semibold">{work.title}</span>
 				<span class="text-[13px] text-muted tabular-nums"
 					>{position
-						? seasonLabel(position)
-						: `${progress}${m.totalUnits ? ` / ${m.totalUnits}` : ''} ${unit}`}</span
+						? seasonLabel(position, m.home.ep)
+						: `${progress}${work.totalUnits ? ` / ${work.totalUnits}` : ''} ${unit}`}</span
 				>
 			</div>
 			<button type="button" class="btn-accent shrink-0" onclick={() => setProgress(progress + 1)}

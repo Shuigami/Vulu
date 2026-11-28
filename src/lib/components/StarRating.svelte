@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 	/** Five stars counted in halves: `rated` is 0 (not rated) to 10 half-stars. */
 	let {
 		rated,
@@ -30,7 +33,7 @@
 	class="flex touch-pan-y text-line"
 	data-no-swipe
 	role="group"
-	aria-label="Note en étoiles"
+	aria-label={m.stars.group}
 	onpointerleave={(e) => e.pointerType === 'mouse' && (hovered = 0)}
 	onpointerdown={(e) => {
 		skipClick = false;
@@ -76,7 +79,7 @@
 				<button
 					type="button"
 					class="absolute -inset-y-2 w-1/2 cursor-pointer rounded {h % 2 ? 'left-0' : 'right-0'}"
-					aria-label="{String(h / 2).replace('.', ',')} étoile{h >= 4 ? 's' : ''} sur 5"
+					aria-label={m.stars.half(h / 2)}
 					aria-pressed={h === rated}
 					onpointerenter={(e) => e.pointerType === 'mouse' && (hovered = h)}
 					onclick={() => (skipClick ? (skipClick = false) : onrate(h))}

@@ -12,6 +12,7 @@ import {
 	users
 } from './db/schema';
 import { addToLibrary, updateEntry } from './library';
+import type { Locale } from '../i18n';
 import { episodeLabel, shortDate } from './calendar';
 import { visibleTo } from './social';
 import type { SeasonRange } from '../seasons';
@@ -26,7 +27,13 @@ const sinceRun = (startedOn: string | null) =>
  * Seasons (specials last) with their episodes and, for a viewer with an entry, what they saw.
  * Anime episodes have no season: they come as one group, id 0 and number null.
  */
-export async function seasonList(db: Db, mediaId: number, userId: string, entry: Entry) {
+export async function seasonList(
+	db: Db,
+	mediaId: number,
+	userId: string,
+	entry: Entry,
+	locale: Locale
+) {
 	const rows = await db
 		.select({
 			seasonId: seasons.id,
@@ -95,12 +102,12 @@ export async function seasonList(db: Db, mediaId: number, userId: string, entry:
 			number: r.number,
 			absolute: r.absolute,
 			title: r.title,
-			airDate: r.airDate && shortDate(r.airDate),
+			airDate: r.airDate && shortDate(r.airDate, locale),
 			runtime: r.runtime,
 			stillUrl: r.stillUrl,
 			aired: !r.airDate || r.airDate.getTime() <= now,
 			seen,
-			seenOn: r.seenAt && shortDate(r.seenAt),
+			seenOn: r.seenAt && shortDate(r.seenAt, locale),
 			average: averages.get(r.id) ?? null
 		});
 	}
@@ -263,7 +270,8 @@ export async function episodePage(
 	mediaId: number,
 	episodeId: number,
 	viewerId: string,
-	entry: Entry
+	entry: Entry,
+	locale: Locale
 ) {
 	const [ep] = await db
 		.select({
@@ -285,11 +293,11 @@ export async function episodePage(
 		.where(and(eq(episodes.id, episodeId), eq(episodes.mediaId, mediaId)));
 	if (!ep) return null;
 
-	const all = await seasonList(db, mediaId, viewerId, entry);
+	const all = await seasonList(db, mediaId, viewerId, entry, locale);
 	const list = all.flatMap((s) =>
 		s.episodes.map((e) => ({
 			...e,
-			label: episodeLabel({ seasonNumber: s.number, number: e.number })
+			label: episodeLabel({ seasonNumber: s.number, number: e.number }, locale)
 		}))
 	);
 	const i = list.findIndex((e) => e.id === episodeId);
@@ -319,11 +327,11 @@ export async function episodePage(
 		};
 	return {
 		...ep,
-		label: episodeLabel(ep),
-		airDate: ep.airDate && shortDate(ep.airDate),
+		label: episodeLabel(ep, locale),
+		airDate: ep.airDate && shortDate(ep.airDate, locale),
 		aired: !ep.airDate || ep.airDate.getTime() <= Date.now(),
 		seen: list[i]?.seen ?? views.length > 0,
-		seenOn: views.map((v) => shortDate(v.viewedAt)),
+		seenOn: views.map((v) => shortDate(v.viewedAt, locale)),
 		previous: i > 0 ? neighbour(list[i - 1]) : null,
 		next: i >= 0 ? neighbour(list[i + 1]) : null,
 		myScore: mine?.score ?? null,

@@ -2,14 +2,17 @@
 	import { enhance } from '$app/forms';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data, form }: PageProps = $props();
 </script>
 
-<svelte:head><title>Mes listes · Vulu</title></svelte:head>
+<svelte:head><title>{m.lists.mine} · Vulu</title></svelte:head>
 
 <div class="flex flex-col gap-9">
-	<h1 class="sr-only">Mes listes</h1>
+	<h1 class="sr-only">{m.lists.mine}</h1>
 
 	<form
 		method="post"
@@ -18,28 +21,28 @@
 		class="flex max-w-xl flex-col gap-3 card p-5"
 		aria-labelledby="new-list-title"
 	>
-		<h2 id="new-list-title" class="h2">Nouvelle liste</h2>
+		<h2 id="new-list-title" class="h2">{m.lists.new}</h2>
 		<input
 			name="name"
 			required
 			maxlength="80"
-			placeholder="Ex. : Mes films d’horreur préférés"
-			aria-label="Nom de la liste"
+			placeholder={m.lists.namePlaceholder}
+			aria-label={m.lists.name}
 			class="field"
 		/>
 		<textarea
 			name="description"
 			maxlength="500"
 			rows="2"
-			placeholder="Description (facultative)"
-			aria-label="Description"
+			placeholder={m.lists.descriptionPlaceholder}
+			aria-label={m.lists.description}
 			class="field py-2.5"></textarea>
 		<label class="flex min-h-11 items-center gap-2.5 text-sm">
 			<input type="checkbox" name="public" class="size-4 accent-accent" />
-			Visible sur mon profil
+			{m.lists.public}
 		</label>
 		<div class="flex items-center gap-3">
-			<button class="btn-ink">Créer</button>
+			<button class="btn-ink">{m.lists.create}</button>
 			{#if form?.error}<p role="alert" class="text-sm text-danger">{form.error}</p>{/if}
 		</div>
 	</form>
@@ -52,7 +55,7 @@
 		</ul>
 	{:else}
 		<p class="text-muted">
-			Pas encore de liste. Crée-en une ici, puis ajoute des œuvres depuis leur fiche.
+			{m.lists.none}
 		</p>
 	{/if}
 </div>

@@ -7,6 +7,7 @@ import { pushSubscriptions, users } from '#lib/server/db/schema.ts';
 import { QUEUES, type PushTestJob } from '#lib/server/jobs.ts';
 import { getNotificationSettings, setReleaseEmail } from '#lib/server/notifications.ts';
 import { removeAvatar, saveAvatar, setDisplayName } from '#lib/server/profile.ts';
+import { messages } from '#lib/i18n/index.ts';
 import { RATING_SCALES } from '#lib/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -50,10 +51,9 @@ export const actions: Actions = {
 				requireUser(locals, url).id,
 				new Uint8Array(await file.arrayBuffer())
 			);
-			if (result === 'invalid')
-				return fail(400, { profileError: 'Choisis une image PNG, JPEG ou WebP.' });
-			if (result === 'too_large')
-				return fail(400, { profileError: 'Cette image est trop lourde.' });
+			const m = messages(locals.locale).settings;
+			if (result === 'invalid') return fail(400, { profileError: m.badImage });
+			if (result === 'too_large') return fail(400, { profileError: m.heavyImage });
 		}
 		return { profileSaved: true };
 	},
@@ -63,7 +63,7 @@ export const actions: Actions = {
 		return { notificationsSaved: true };
 	},
 	testPush: async ({ locals, url }) => {
-		const job: PushTestJob = { userId: requireUser(locals, url).id };
+		const job: PushTestJob = { userId: requireUser(locals, url).id, locale: locals.locale };
 		await (await getBoss()).send(QUEUES.pushTest, job);
 		return { pushTestSent: true };
 	},
@@ -75,10 +75,11 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const visibility = form.get('profileVisibility');
 		const ratingScale = Number(form.get('ratingScale'));
+		const m = messages(locals.locale).settings;
 		if (visibility !== 'public' && visibility !== 'private')
-			return fail(400, { error: 'Visibilité invalide.' });
+			return fail(400, { error: m.badVisibility });
 		if (!RATING_SCALES.includes(ratingScale as (typeof RATING_SCALES)[number]))
-			return fail(400, { error: 'Échelle de notation invalide.' });
+			return fail(400, { error: m.badScale });
 		await db
 			.update(users)
 			.set({ profileVisibility: visibility, ratingScale })

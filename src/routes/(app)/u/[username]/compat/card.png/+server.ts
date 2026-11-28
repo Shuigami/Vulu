@@ -5,10 +5,11 @@ import { loadImage, OG, pngResponse, renderPng } from '#lib/server/cards/render.
 import { compatibility, compatVerdict } from '#lib/server/compat.ts';
 import { ANONYMOUS_ID } from '#lib/server/guard.ts';
 import { findUser } from '#lib/server/social.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 
 /** `?avec=<username>` is required. Always the signed-out view: the image is shared and cached. */
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const [a, b] = await Promise.all([
 		findUser(db, url.searchParams.get('avec') ?? '', ANONYMOUS_ID),
 		findUser(db, params.username, ANONYMOUS_ID)
@@ -22,11 +23,12 @@ export const GET: RequestHandler = async ({ params, url }) => {
 		...loved.map((l) => loadImage(l.posterUrl, url.origin))
 	]);
 	const card = compatCard({
+		t: messages(locals.locale),
 		host: url.host,
 		a: { name: a.displayName || a.username, avatar: avatarA },
 		b: { name: b.displayName || b.username, avatar: avatarB },
 		percent: result.percent,
-		verdict: result.percent === null ? null : compatVerdict(result.percent),
+		verdict: result.percent === null ? null : compatVerdict(result.percent, locals.locale),
 		shared: result.shared,
 		posters: loved.map((l, i) => ({ title: l.title, poster: posters[i] }))
 	});

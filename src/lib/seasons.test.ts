@@ -30,8 +30,8 @@ describe('season position', () => {
 	});
 
 	it('labels the position', () => {
-		expect(seasonLabel({ season: 3, seen: 5, count: 12 })).toBe('S3 · Ép. 5/12');
-		expect(seasonLabel({ season: 3, seen: 5, count: 12 }, false)).toBe('S3 · Ép. 5');
+		expect(seasonLabel({ season: 3, seen: 5, count: 12 }, 'Ép.')).toBe('S3 · Ép. 5/12');
+		expect(seasonLabel({ season: 3, seen: 5, count: 12 }, 'Ep.', false)).toBe('S3 · Ep. 5');
 	});
 
 	it('builds ranges from the media page seasons, without specials or the season-less group', () => {

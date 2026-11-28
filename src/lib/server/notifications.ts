@@ -1,6 +1,7 @@
 // Release notifications: each morning, the episodes of followed shows and anime airing today,
 // by e-mail (opt-in) and web push (every subscribed device). Sent by the worker.
 import { and, asc, eq, exists, gte, inArray, isNull, lt, or } from 'drizzle-orm';
+import { DEFAULT_LOCALE, isLocale, messages, type Locale } from '../i18n';
 import { describeAirDate, episodeLabel, FOLLOWED, startOfToday } from './calendar';
 import type { Db } from './db';
 import {
@@ -53,7 +54,13 @@ export type Release = {
 	title: string;
 	episodes: { label: string; time: string | null }[];
 };
-type Recipient = { userId: string; email: string; name: string; releaseEmail: boolean };
+type Recipient = {
+	userId: string;
+	email: string;
+	name: string;
+	locale: Locale;
+	releaseEmail: boolean;
+};
 
 /** Today's episodes of followed works, for users with e-mail on or a push device. */
 export async function releasesOfDay(db: Db, from: Date, to: Date) {
@@ -69,6 +76,7 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 			email: users.email,
 			username: users.username,
 			displayName: users.displayName,
+			locale: users.locale,
 			releaseEmail: notificationSettings.releaseEmail,
 			mediaId: media.id,
 			title: media.title,
@@ -102,6 +110,7 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 				userId: r.userId,
 				email: r.email,
 				name: r.displayName ?? r.username,
+				locale: isLocale(r.locale) ? r.locale : DEFAULT_LOCALE,
 				releaseEmail: r.releaseEmail ?? false
 			};
 			user = { recipient, releases: [] };
@@ -112,41 +121,54 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 			release = { mediaId: r.mediaId, title: r.title, episodes: [] };
 			user.releases.push(release);
 		}
-		release.episodes.push({ label: episodeLabel(r), time: describeAirDate(r.airDate!).time });
+		const { locale } = user.recipient;
+		release.episodes.push({
+			label: episodeLabel(r, locale),
+			time: describeAirDate(r.airDate!, locale).time
+		});
 	}
 	return [...byUser.values()];
 }
 
-/** "One Piece, Ép. 1120, à 17:30", "The Bear, S3E1 à S3E10". */
-export function releaseLine(r: Release) {
+/** "One Piece, Ep. 1120, at 17:30", "The Bear, S3E1 to S3E10". */
+export function releaseLine(r: Release, locale: Locale) {
+	const m = messages(locale);
 	const first = r.episodes[0];
 	const last = r.episodes[r.episodes.length - 1];
-	const episodes = r.episodes.length === 1 ? first.label : `${first.label} à ${last.label}`;
-	return `${r.title}, ${episodes}${first.time ? `, à ${first.time}` : ''}`;
+	const episodes =
+		r.episodes.length === 1 ? first.label : m.home.episodeRange(first.label, last.label);
+	return `${r.title}, ${episodes}${first.time ? m.notify.at(first.time) : ''}`;
 }
 
-/** "One Piece", "One Piece et The Bear", "One Piece, The Bear et 2 autres". */
-function titles(releases: Release[]) {
+/** "One Piece", "One Piece and The Bear", "One Piece, The Bear and 2 others". */
+function titles(releases: Release[], locale: Locale) {
+	const m = messages(locale).notify;
 	const names = releases.map((r) => r.title);
 	if (names.length === 1) return names[0];
-	if (names.length === 2) return `${names[0]} et ${names[1]}`;
-	const more = names.length - 2;
-	return `${names[0]}, ${names[1]} et ${more} ${more === 1 ? 'autre' : 'autres'}`;
+	if (names.length === 2) return m.two(names[0], names[1]);
+	return m.more(`${names[0]}, ${names[1]}`, names.length - 2);
 }
 
-export function releaseMail(to: string, name: string, releases: Release[], origin: string): Mail {
+export function releaseMail(
+	to: string,
+	name: string,
+	releases: Release[],
+	origin: string,
+	locale: Locale
+): Mail {
+	const m = messages(locale).notify;
 	return {
 		to,
-		subject: `Sorties du jour : ${titles(releases)}`,
+		subject: m.subject(titles(releases, locale)),
 		text: [
-			`Bonjour ${name},`,
+			m.hello(name),
 			'',
-			'Aujourd’hui sortent :',
-			...releases.map((r) => `- ${releaseLine(r)}`),
+			m.today,
+			...releases.map((r) => `- ${releaseLine(r, locale)}`),
 			'',
-			`Ton calendrier : ${origin}/calendar`,
+			m.calendar(`${origin}/calendar`),
 			'',
-			`Pour ne plus recevoir ces e-mails : ${origin}/settings`
+			m.unsubscribe(`${origin}/settings`)
 		].join('\n')
 	};
 }
@@ -156,12 +178,13 @@ export type PushMessage = { title: string; body: string; url: string; tag: strin
 
 const PUSH_LINES = 4;
 
-export function releasePush(releases: Release[], day: string): PushMessage {
-	const lines = releases.slice(0, PUSH_LINES).map(releaseLine);
+export function releasePush(releases: Release[], day: string, locale: Locale): PushMessage {
+	const m = messages(locale).notify;
+	const lines = releases.slice(0, PUSH_LINES).map((r) => releaseLine(r, locale));
 	const more = releases.length - lines.length;
-	if (more > 0) lines.push(`et ${more} ${more === 1 ? 'autre' : 'autres'}`);
+	if (more > 0) lines.push(m.andMore(more));
 	return {
-		title: 'Sorties du jour',
+		title: m.title,
 		body: lines.join('\n'),
 		url: releases.length === 1 ? `media/${releases[0].mediaId}` : 'calendar',
 		// One notification a day: a replay replaces it instead of stacking
@@ -215,7 +238,7 @@ export type NotifyOptions = {
 export async function sendReleaseNotifications(db: Db, options: NotifyOptions) {
 	const from = startOfToday(options.now);
 	const to = startOfToday(new Date(from.getTime() + 36 * 3600_000)); // next local midnight
-	const day = describeAirDate(from).dayKey;
+	const day = describeAirDate(from, DEFAULT_LOCALE).dayKey;
 	const stats = { users: 0, mails: 0, pushes: 0 };
 	for (const { recipient, releases } of await releasesOfDay(db, from, to)) {
 		if (!(await claimDay(db, recipient.userId, day))) continue;
@@ -223,7 +246,7 @@ export async function sendReleaseNotifications(db: Db, options: NotifyOptions) {
 		try {
 			if (recipient.releaseEmail) {
 				await options.sendMail(
-					releaseMail(recipient.email, recipient.name, releases, options.origin)
+					releaseMail(recipient.email, recipient.name, releases, options.origin, recipient.locale)
 				);
 				stats.mails++;
 			}
@@ -231,7 +254,7 @@ export async function sendReleaseNotifications(db: Db, options: NotifyOptions) {
 				stats.pushes += await pushToUser(
 					db,
 					recipient.userId,
-					releasePush(releases, day),
+					releasePush(releases, day, recipient.locale),
 					options.sendPush
 				);
 		} catch (err) {

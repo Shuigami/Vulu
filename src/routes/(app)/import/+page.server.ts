@@ -9,12 +9,19 @@ import { TRAKT_CLIENT_ID } from '$app/env/private';
 import { parseGoodreads } from '#lib/server/imports/goodreads.ts';
 import { parseLetterboxd, readLetterboxdFiles } from '#lib/server/imports/letterboxd.ts';
 import { parseMal, readMalFile } from '#lib/server/imports/mal.ts';
-import type { Unmatched } from '#lib/server/imports/types.ts';
+import { ImportError, type Unmatched } from '#lib/server/imports/types.ts';
+import { messages, type Messages } from '#lib/i18n/index.ts';
 import { start, TRAKT_STATE_COOKIE, traktRedirectUri } from './start';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_ROWS = 10_000;
+
+/** A parser's error in the page's language. */
+const unreadable = (err: unknown, m: Messages) =>
+	fail(400, {
+		error: err instanceof ImportError ? m.imports.errors[err.code] : m.imports.unreadable
+	});
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const jobs = await db
@@ -49,79 +56,81 @@ export const actions: Actions = {
 	anilist: async ({ request, locals, url }) => {
 		const userName = String((await request.formData()).get('userName') ?? '').trim();
 		if (!/^[A-Za-z0-9_-]{2,30}$/.test(userName)) {
-			return fail(400, { error: 'Pseudo AniList invalide.' });
+			return fail(400, { error: messages(locals.locale).imports.badAnilist });
 		}
-		return start(requireUser(locals, url).id, 'anilist', { userName });
+		return start(requireUser(locals, url).id, 'anilist', { userName }, locals.locale);
 	},
 
 	goodreads: async ({ request, locals, url }) => {
+		const m = messages(locals.locale);
 		const file = (await request.formData()).get('file');
 		if (!(file instanceof File) || file.size === 0) {
-			return fail(400, { error: 'Choisis le fichier CSV exporté depuis Goodreads.' });
+			return fail(400, { error: m.imports.pickGoodreads });
 		}
-		if (file.size > MAX_FILE_BYTES)
-			return fail(400, { error: 'Fichier trop volumineux (5 Mo max).' });
+		if (file.size > MAX_FILE_BYTES) return fail(400, { error: m.imports.tooBig });
 		let items;
 		try {
 			items = parseGoodreads(await file.text());
 		} catch (err) {
-			return fail(400, { error: (err as Error).message });
+			return unreadable(err, m);
 		}
-		if (!items.length) return fail(400, { error: 'Aucun livre trouvé dans ce fichier.' });
-		if (items.length > MAX_ROWS) return fail(400, { error: `Trop de lignes (${MAX_ROWS} max).` });
-		return start(requireUser(locals, url).id, 'goodreads', { items });
+		if (!items.length) return fail(400, { error: m.imports.noBook });
+		if (items.length > MAX_ROWS) return fail(400, { error: m.imports.tooManyRows(MAX_ROWS) });
+		return start(requireUser(locals, url).id, 'goodreads', { items }, locals.locale);
 	},
 
 	letterboxd: async ({ request, locals, url }) => {
 		const files = (await request.formData())
 			.getAll('file')
 			.filter((f): f is File => f instanceof File && f.size > 0);
-		if (!files.length) return fail(400, { error: 'Choisis l’export Letterboxd (fichier ZIP).' });
+		const m = messages(locals.locale);
+		if (!files.length) return fail(400, { error: m.imports.pickLetterboxd });
 		if (files.reduce((size, f) => size + f.size, 0) > MAX_FILE_BYTES)
-			return fail(400, { error: 'Fichier trop volumineux (5 Mo max).' });
+			return fail(400, { error: m.imports.tooBig });
 		let items;
 		try {
 			items = parseLetterboxd(await readLetterboxdFiles(files));
 		} catch (err) {
-			return fail(400, { error: (err as Error).message });
+			return unreadable(err, m);
 		}
-		if (!items.length) return fail(400, { error: 'Aucun film trouvé dans ce fichier.' });
-		if (items.length > MAX_ROWS) return fail(400, { error: `Trop de lignes (${MAX_ROWS} max).` });
-		return start(requireUser(locals, url).id, 'letterboxd', { items });
+		if (!items.length) return fail(400, { error: m.imports.noFilm });
+		if (items.length > MAX_ROWS) return fail(400, { error: m.imports.tooManyRows(MAX_ROWS) });
+		return start(requireUser(locals, url).id, 'letterboxd', { items }, locals.locale);
 	},
 
 	mal: async ({ request, locals, url }) => {
+		const m = messages(locals.locale);
 		const file = (await request.formData()).get('file');
 		if (!(file instanceof File) || file.size === 0) {
-			return fail(400, { error: 'Choisis le fichier exporté depuis MyAnimeList.' });
+			return fail(400, { error: m.imports.pickMal });
 		}
-		if (file.size > MAX_FILE_BYTES)
-			return fail(400, { error: 'Fichier trop volumineux (5 Mo max).' });
+		if (file.size > MAX_FILE_BYTES) return fail(400, { error: m.imports.tooBig });
 		let items;
 		try {
 			items = parseMal(await readMalFile(file));
 		} catch (err) {
-			return fail(400, { error: (err as Error).message });
+			return unreadable(err, m);
 		}
-		if (!items.length) return fail(400, { error: 'Aucune œuvre trouvée dans ce fichier.' });
-		if (items.length > MAX_ROWS) return fail(400, { error: `Trop de lignes (${MAX_ROWS} max).` });
-		return start(requireUser(locals, url).id, 'mal', { items });
+		if (!items.length) return fail(400, { error: m.imports.noWork });
+		if (items.length > MAX_ROWS) return fail(400, { error: m.imports.tooManyRows(MAX_ROWS) });
+		return start(requireUser(locals, url).id, 'mal', { items }, locals.locale);
 	},
 
 	trakt: async ({ request, locals, url }) => {
-		if (!TRAKT_CLIENT_ID) return fail(503, { error: 'L’import Trakt n’est pas configuré.' });
+		const m = messages(locals.locale);
+		if (!TRAKT_CLIENT_ID) return fail(503, { error: m.imports.traktOff });
 		const userName = String((await request.formData()).get('userName') ?? '').trim();
 		// Trakt slugs: letters, digits, dashes, underscores and dots
 		if (!/^[A-Za-z0-9._-]{1,50}$/.test(userName)) {
-			return fail(400, { error: 'Pseudo Trakt invalide.' });
+			return fail(400, { error: m.imports.badTrakt });
 		}
-		return start(requireUser(locals, url).id, 'trakt', { userName });
+		return start(requireUser(locals, url).id, 'trakt', { userName }, locals.locale);
 	},
 
 	/** Private profiles: sign in on Trakt, which sends the user back to import/trakt with a code. */
 	traktConnect: async ({ locals, url, cookies }) => {
 		requireUser(locals, url);
-		if (!TRAKT_CLIENT_ID) return fail(503, { error: 'L’import Trakt n’est pas configuré.' });
+		if (!TRAKT_CLIENT_ID) return fail(503, { error: messages(locals.locale).imports.traktOff });
 		const state = randomUUID();
 		// PKCE: Trakt gets the hash now, the worker proves it with the verifier when trading the code
 		const verifier = randomBytes(32).toString('base64url');

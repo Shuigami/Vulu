@@ -5,6 +5,9 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import type { MediaType } from '#lib/labels.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	type Suggestion = {
 		id: number;
@@ -104,8 +107,8 @@
 		type="search"
 		name="q"
 		autocomplete="off"
-		placeholder="Film, série, anime, manga, livre…"
-		aria-label="Rechercher"
+		placeholder={m.searchBox.placeholder}
+		aria-label={m.common.search}
 		role="combobox"
 		aria-expanded={open && suggestions.length > 0}
 		aria-controls="search-suggestions"
@@ -123,7 +126,7 @@
 	{#if !q && !focused}
 		<kbd
 			class="hidden rounded-md border border-line px-1.5 font-sans text-xs text-muted md:block"
-			title="Raccourci : /"
+			title={m.searchBox.shortcut}
 			aria-hidden="true">/</kbd
 		>
 	{/if}
@@ -133,7 +136,7 @@
 		<ul
 			id="search-suggestions"
 			role="listbox"
-			aria-label="Suggestions"
+			aria-label={m.searchBox.suggestions}
 			class="absolute inset-x-0 top-full z-40 mt-2 flex flex-col card p-1.5 shadow-xl"
 			onmousedown={(e) => e.preventDefault()}
 		>
@@ -163,7 +166,7 @@
 				<a
 					href="{resolve('search')}?{new URLSearchParams({ q: q.trim() })}"
 					class="block rounded-lg px-2.5 py-2 text-sm text-muted no-underline hover:bg-surface-2 hover:text-ink"
-					onclick={() => (open = false)}>Tous les résultats pour « {q.trim()} »</a
+					onclick={() => (open = false)}>{m.searchBox.all(q.trim())}</a
 				>
 			</li>
 		</ul>

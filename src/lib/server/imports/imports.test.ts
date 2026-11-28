@@ -64,7 +64,7 @@ describe('Goodreads export', () => {
 	});
 
 	it('rejects a file that is not a Goodreads export', () => {
-		expect(() => parseGoodreads('name,age\nbob,3')).toThrow('export Goodreads');
+		expect(() => parseGoodreads('name,age\nbob,3')).toThrow('goodreadsColumns');
 	});
 });
 

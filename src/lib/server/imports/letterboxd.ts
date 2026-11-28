@@ -2,7 +2,7 @@
 // Films carry no TMDB id (their URIs are boxd.it short links): the worker matches title and year.
 import { inflateRawSync } from 'node:zlib';
 import { parseCsv } from './goodreads';
-import type { ImportItem } from './types';
+import { ImportError, type ImportItem } from './types';
 
 const FILES = ['watchlist.csv', 'watched.csv', 'diary.csv', 'ratings.csv'] as const;
 type LetterboxdFiles = Partial<Record<(typeof FILES)[number], string>>;
@@ -16,12 +16,12 @@ const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
  */
 export function unzip(zip: Buffer, wanted: readonly string[]): Map<string, Buffer> {
 	const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-	if (eocd < 0) throw new Error('Archive ZIP illisible.');
+	if (eocd < 0) throw new ImportError('zipUnreadable');
 	const count = zip.readUInt16LE(eocd + 10);
 	let at = zip.readUInt32LE(eocd + 16);
 	const files = new Map<string, Buffer>();
 	for (let i = 0; i < count; i++) {
-		if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error('Archive ZIP illisible.');
+		if (zip.readUInt32LE(at) !== 0x02014b50) throw new ImportError('zipUnreadable');
 		const method = zip.readUInt16LE(at + 10);
 		const size = zip.readUInt32LE(at + 20);
 		const nameLength = zip.readUInt16LE(at + 28);
@@ -37,9 +37,9 @@ export function unzip(zip: Buffer, wanted: readonly string[]): Map<string, Buffe
 			try {
 				files.set(name, inflateRawSync(data, { maxOutputLength: MAX_ENTRY_BYTES }));
 			} catch {
-				throw new Error('Fichier trop volumineux une fois décompressé (20 Mo max).');
+				throw new ImportError('zipTooLarge');
 			}
-		} else throw new Error('Archive ZIP illisible.');
+		} else throw new ImportError('zipUnreadable');
 	}
 	return files;
 }
@@ -60,12 +60,10 @@ export async function readLetterboxdFiles(uploads: File[]): Promise<LetterboxdFi
 	return out;
 }
 
-/** Turns the export's CSV files into import rows; throws a French message when none is found. */
+/** Turns the export's CSV files into import rows; throws an ImportError when none is found. */
 export function parseLetterboxd(files: LetterboxdFiles): ImportItem[] {
 	if (!FILES.some((f) => files[f])) {
-		throw new Error(
-			'Aucun fichier Letterboxd reconnu (watched.csv, diary.csv, ratings.csv ou watchlist.csv).'
-		);
+		throw new ImportError('letterboxdNoFiles');
 	}
 	const items = new Map<string, ImportItem>();
 	/** One row per film, keyed by name and year (diary URIs point to the log, not the film). */

@@ -35,3 +35,18 @@ export type ImportItem = {
 export type BookLookup = { isbn13?: string; isbn?: string; title: string; author?: string };
 
 export type Unmatched = { label: string; type: MediaType; reason: string };
+
+/** Why a file cannot be imported; the page shows the message of its code (`imports.errors`). */
+export type ImportErrorCode =
+	| 'goodreadsColumns'
+	| 'malFormat'
+	| 'malTooLarge'
+	| 'zipUnreadable'
+	| 'zipTooLarge'
+	| 'letterboxdNoFiles';
+
+export class ImportError extends Error {
+	constructor(readonly code: ImportErrorCode) {
+		super(code);
+	}
+}

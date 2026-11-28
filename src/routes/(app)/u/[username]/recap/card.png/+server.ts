@@ -16,10 +16,12 @@ import {
 	releaseLabel,
 	yearRecap
 } from '#lib/server/recap.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 
 /** `?format=story` for 1080x1920. Always the signed-out view: the image is shared and cached. */
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, url, locals }) => {
+	const t = messages(locals.locale);
 	const user = await findUser(db, params.username, ANONYMOUS_ID);
 	if (!user) error(404);
 	const story = url.searchParams.get('format') === 'story';
@@ -28,7 +30,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
 	if (!recapOpen() && !(dev && url.searchParams.has('apercu')))
 		return pngResponse(
 			await renderPng(
-				recapTeaser({ year: RECAP_YEAR, release: releaseLabel(), footer, story }),
+				recapTeaser({ t, year: RECAP_YEAR, release: releaseLabel(locals.locale), footer, story }),
 				size
 			)
 		);
@@ -40,6 +42,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
 		: recap.top.slice(0, story ? 5 : 3);
 	const images = await Promise.all(shown.map((t) => loadImage(t.posterUrl, url.origin)));
 	const card = {
+		t,
 		recap,
 		name: user.displayName || user.username,
 		footer,

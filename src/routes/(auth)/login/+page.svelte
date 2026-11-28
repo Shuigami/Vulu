@@ -6,6 +6,9 @@
 	import { authErrorMessage } from '#lib/auth-errors.ts';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 
@@ -15,7 +18,7 @@
 
 	const reset = page.url.searchParams.has('reset');
 	const oauthError = page.url.searchParams.get('error');
-	let error = $state(oauthError ? authErrorMessage(oauthError) : '');
+	let error = $state(oauthError ? authErrorMessage(oauthError, i18n.m) : '');
 	let pending = $state(false);
 
 	async function submit(event: SubmitEvent) {
@@ -28,7 +31,7 @@
 		});
 		pending = false;
 		if (err) {
-			error = authErrorMessage(err.code);
+			error = authErrorMessage(err.code, m);
 			return;
 		}
 		await invalidateAll();
@@ -37,37 +40,37 @@
 	}
 </script>
 
-<svelte:head><title>Connexion · Vulu</title></svelte:head>
+<svelte:head><title>{m.login.title} · Vulu</title></svelte:head>
 
-<h1 class="font-display text-[40px] font-extrabold tracking-tight">Connexion</h1>
+<h1 class="font-display text-[40px] font-extrabold tracking-tight">{m.login.title}</h1>
 {#if redirectTo !== '/'}
 	<!-- Sent here by an action that needs an account (add, rate, follow…) -->
 	<p class="-mt-3 text-muted">
-		Connecte-toi ou crée un compte gratuit pour suivre tes films, séries et lectures.
+		{m.login.needAccount}
 	</p>
 {/if}
 
 <form class="flex flex-col gap-3.5" onsubmit={submit}>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		E-mail
+		{m.login.email}
 		<input name="email" type="email" autocomplete="email" required class="field" />
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		Mot de passe
+		{m.login.password}
 		<input name="password" type="password" autocomplete="current-password" required class="field" />
 	</label>
 	<a href={resolve('forgot-password')} class="-mt-1 self-end text-[13px] text-muted"
-		>Mot de passe oublié ?</a
+		>{m.login.forgot}</a
 	>
 	{#if reset}<p role="status" class="text-sm text-success">
-			Mot de passe changé. Connecte-toi avec le nouveau.
+			{m.login.changed}
 		</p>{/if}
 	{#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
-	<button type="submit" disabled={pending} class="mt-1 btn-accent"> Se connecter </button>
+	<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.nav.signIn}</button>
 </form>
 
 <SocialButtons providers={data.socialProviders} {redirectTo} />
 
 <p class="text-center text-sm text-muted">
-	Pas encore de compte ? <a href={resolve('signup')} class="font-semibold">S’inscrire</a>
+	{m.login.noAccount} <a href={resolve('signup')} class="font-semibold">{m.login.signUp}</a>
 </p>

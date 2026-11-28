@@ -1,0 +1,849 @@
+// French messages, same shape as en.ts.
+import type { Messages } from './index';
+
+// French: 0 and 1 are singular
+const s = (n: number, one: string, other: string) => (n > 1 ? other : one);
+
+const fr: Messages = {
+	type: { movie: 'Film', tv: 'Série', anime: 'Anime', manga: 'Manga', book: 'Livre' },
+	typePlural: { movie: 'Films', tv: 'Séries', anime: 'Anime', manga: 'Mangas', book: 'Livres' },
+	status: {
+		planned: 'À voir',
+		in_progress: 'En cours',
+		completed: 'Terminé',
+		paused: 'En pause',
+		dropped: 'Abandonné'
+	},
+	releaseStatus: {
+		announced: 'Annoncé',
+		releasing: 'En cours de sortie',
+		finished: 'Sortie terminée',
+		cancelled: 'Annulé',
+		hiatus: 'En pause'
+	},
+	unit: { movie: null, tv: 'épisodes', anime: 'épisodes', manga: 'chapitres', book: 'pages' },
+	secondaryUnit: { movie: null, tv: 'saisons', anime: null, manga: 'volumes', book: null },
+	rewatch: {
+		movie: { verb: 'Revoir', done: 'Revu' },
+		tv: { verb: 'Revoir', done: 'Revu' },
+		anime: { verb: 'Revoir', done: 'Revu' },
+		manga: { verb: 'Relire', done: 'Relu' },
+		book: { verb: 'Relire', done: 'Relu' }
+	},
+	activityVerb(kinds, read) {
+		if (kinds.includes('completed')) return read ? 'a lu' : 'a vu';
+		if (kinds.includes('started')) return read ? 'a commencé à lire' : 'a commencé';
+		return 'a noté';
+	},
+	auth: {
+		INVALID_USERNAME:
+			'Le pseudo doit faire 3 à 30 caractères : lettres, chiffres ou tiret bas (_).',
+		USERNAME_TAKEN: 'Ce pseudo est déjà pris.',
+		USER_ALREADY_EXISTS: 'Un compte existe déjà avec cette adresse e-mail.',
+		ACCOUNT_NOT_LINKED:
+			'Un compte Vulu existe déjà avec cette adresse e-mail. Connecte-toi avec ton mot de passe (ou « Mot de passe oublié ? »).',
+		USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'Un compte existe déjà avec cette adresse e-mail.',
+		INVALID_EMAIL: 'Adresse e-mail invalide.',
+		INVALID_EMAIL_OR_PASSWORD: 'E-mail ou mot de passe incorrect.',
+		PASSWORD_TOO_SHORT: 'Le mot de passe doit faire au moins 8 caractères.',
+		PASSWORD_TOO_LONG: 'Le mot de passe est trop long.',
+		INVALID_TOKEN: 'Ce lien n’est plus valable : demande un nouveau lien.',
+		TOO_MANY_REQUESTS: 'Trop de tentatives, réessaie dans un moment.',
+		unknown: 'Une erreur est survenue, réessaie.'
+	},
+	time: {
+		now: 'à l’instant',
+		minutes: (n) => `il y a ${n} min`,
+		hours: (n) => `il y a ${n} h`,
+		yesterday: 'hier',
+		days: (n) => `il y a ${n} j`
+	},
+	episode: {
+		absolute: (n) => `Ép. ${n}`,
+		special: (n) => `Spécial ${n}`,
+		season: (season, n) => `S${season}E${n}`
+	},
+	common: {
+		cancel: 'Annuler',
+		undo: 'Annuler',
+		save: 'Enregistrer',
+		saved: 'Enregistré',
+		delete: 'Supprimer',
+		close: 'Fermer',
+		share: 'Partager',
+		linkCopied: 'Lien copié',
+		or: 'ou',
+		works: (n) => `${n} ${s(n, 'œuvre', 'œuvres')}`,
+		ratings: (n) => `${n} ${s(n, 'note', 'notes')}`,
+		private: 'privée',
+		search: 'Rechercher',
+		language: 'Langue'
+	},
+	error: {
+		notFoundTitle: 'Introuvable',
+		errorTitle: 'Erreur',
+		oops: 'Oups',
+		status: (n) => `Erreur ${n}`,
+		notFound: 'Cette page n’existe pas ou a été déplacée.',
+		server: 'Une erreur est survenue de notre côté. Réessaie dans un instant.',
+		home: 'Retour à l’accueil'
+	},
+	theme: { label: 'Basculer entre thème clair et sombre', title: 'Thème clair ou sombre' },
+	social: { continueWith: (provider) => `Continuer avec ${provider}` },
+	startHere: {
+		text: 'Cherche une œuvre pour l’ajouter, ou récupère ta bibliothèque depuis AniList, MyAnimeList, Trakt ou Goodreads.',
+		search: 'Chercher une œuvre',
+		import: 'Importer ma bibliothèque'
+	},
+	histogram: {
+		range: (from, to) => `${from} à ${to}`,
+		bar: (n, range) => `${n} ${s(n, 'note', 'notes')} de ${range}`
+	},
+	browse: {
+		prev: (title) => `Œuvre précédente : ${title}`,
+		next: (title) => `Œuvre suivante : ${title}`,
+		loading: 'Chargement de l’œuvre…'
+	},
+	stars: {
+		group: 'Note en étoiles',
+		half: (n) => `${String(n).replace('.', ',')} ${n >= 2 ? 'étoiles' : 'étoile'} sur 5`
+	},
+	searchBox: {
+		placeholder: 'Film, série, anime, manga, livre…',
+		shortcut: 'Raccourci : /',
+		suggestions: 'Suggestions',
+		all: (q) => `Tous les résultats pour « ${q} »`
+	},
+	entryMenu: {
+		label: (title) => `Statut de ${title}`,
+		confirm: 'Marquer comme terminé ?',
+		back: 'Retour',
+		complete: 'Terminer',
+		open: 'Ouvrir la fiche'
+	},
+	unitOne: { movie: null, tv: 'Épisode', anime: 'Épisode', manga: 'Chapitre', book: 'Page' },
+	quickAdd: {
+		title: 'Ajouter une œuvre',
+		add: 'Ajouter',
+		placeholder: 'Quelle œuvre veux-tu ajouter ?',
+		type: 'Type d’œuvre',
+		all: 'Tout',
+		nothing: (q) => `Rien trouvé pour « ${q} ».`,
+		fullSearch: 'Ouvrir la recherche complète',
+		searching: 'Recherche…',
+		remote: 'Recherche chez TMDB, AniList et Open Library…',
+		hint: 'Tape le titre d’un film, d’une série, d’un anime, d’un manga ou d’un livre.',
+		notFound: 'Pas trouvé ?',
+		results: 'Résultats',
+		count: (n) => `${n} ${s(n, 'résultat', 'résultats')}`,
+		inLibrary: 'Dans ta bibliothèque',
+		inLibraryShort: 'Dans ta biblio',
+		status: 'Statut',
+		progress: 'Progression',
+		prevUnit: (unit) => `${unit} précédent`,
+		nextUnit: (unit) => `${unit} suivant`,
+		myRating: 'Ma note',
+		view: 'Voir la fiche',
+		adding: 'Ajout…',
+		addToLibrary: 'Ajouter à ma bibliothèque',
+		pick: 'Choisis une œuvre à gauche pour la voir ici et l’ajouter.',
+		added: (title, status) => `« ${title} » ajouté (${status})`,
+		addFailed: 'L’ajout a échoué, réessaie.',
+		failed: 'Échec, réessaie.',
+		enjoy: (title, read) => `${read ? 'Bonne relecture' : 'Bon visionnage'} de « ${title} »`
+	},
+	nav: {
+		home: 'Accueil',
+		library: 'Bibliothèque',
+		lists: 'Listes',
+		calendar: 'Calendrier',
+		activity: 'Activité',
+		stats: 'Statistiques',
+		import: 'Importer',
+		integrations: 'Intégrations',
+		settings: 'Paramètres',
+		main: 'Navigation principale',
+		openSearch: 'Ouvrir la recherche',
+		account: 'Mon compte',
+		profile: 'Voir mon profil',
+		signOut: 'Se déconnecter',
+		signIn: 'Se connecter',
+		data: 'Données : TMDB, AniList et Open Library ·',
+		sources: 'Sources et confidentialité'
+	},
+	authLayout: { tagline: 'Films, séries, anime, mangas et livres. Une seule bibliothèque.' },
+	login: {
+		title: 'Connexion',
+		needAccount:
+			'Connecte-toi ou crée un compte gratuit pour suivre tes films, séries et lectures.',
+		email: 'E-mail',
+		password: 'Mot de passe',
+		forgot: 'Mot de passe oublié ?',
+		changed: 'Mot de passe changé. Connecte-toi avec le nouveau.',
+		noAccount: 'Pas encore de compte ?',
+		signUp: 'S’inscrire'
+	},
+	signup: {
+		title: 'Inscription',
+		username: 'Pseudo',
+		usernameHint: 'Lettres, chiffres ou tiret bas (_)',
+		displayName: 'Nom affiché (facultatif)',
+		password: 'Mot de passe (8 caractères minimum)',
+		submit: 'Créer mon compte',
+		already: 'Déjà inscrit ?'
+	},
+	forgot: {
+		title: 'Mot de passe oublié',
+		sent: 'Si un compte existe avec cette adresse, un e-mail vient de partir avec un lien pour choisir un nouveau mot de passe. Il est valable une heure.',
+		intro:
+			'Indique l’adresse de ton compte : on t’envoie un lien pour choisir un nouveau mot de passe.',
+		submit: 'Envoyer le lien',
+		back: 'Retour à la connexion'
+	},
+	reset: {
+		title: 'Nouveau mot de passe',
+		mismatch: 'Les deux mots de passe ne correspondent pas.',
+		invalid: 'Ce lien n’est plus valable : il a peut-être expiré ou déjà servi.',
+		newLink: 'Demander un nouveau lien',
+		confirm: 'Confirmer',
+		submit: 'Changer le mot de passe',
+		sessions: 'Tes autres sessions seront déconnectées.'
+	},
+	errors: {
+		entryNotFound: 'Entrée introuvable',
+		workNotFound: 'Œuvre introuvable',
+		episodeNotFound: 'Épisode introuvable',
+		seasonNotFound: 'Saison introuvable',
+		profileNotFound: 'Profil introuvable',
+		pageNotFound: 'Page introuvable',
+		listNotFound: 'Liste introuvable',
+		invalidWork: 'Œuvre invalide',
+		invalidStatus: 'Statut invalide.',
+		invalidUndo: 'Annulation invalide.',
+		invalidSubscription: 'Abonnement invalide.',
+		traktLink: 'Lien de connexion Trakt invalide.'
+	},
+	home: {
+		today: 'Aujourd’hui',
+		tomorrow: 'Demain',
+		inDays: (n) => `Dans ${n} j`,
+		episodeRange: (first, last) => `${first} à ${last}`,
+		pitches: [
+			{
+				title: 'Une progression, cinq formats',
+				text: 'Épisodes, chapitres, pages : un +1 suffit, le statut et les dates suivent tout seuls.'
+			},
+			{
+				title: 'Ce qui sort, au bon moment',
+				text: 'Le calendrier réunit les prochains épisodes de tout ce que tu suis.'
+			},
+			{
+				title: 'Arrive avec ton historique',
+				text: 'Importe ta bibliothèque en quelques clics, et Jellyfin coche les épisodes pour toi.'
+			}
+		],
+		completeJump(type, first, total) {
+			const unit = { tv: 'épisode', anime: 'épisode', manga: 'chapitre', book: 'page' }[type];
+			const seen = { tv: 'vu', anime: 'vu', manga: 'lu', book: 'lue' }[type];
+			const feminine = type === 'book';
+			if (first === total) {
+				const the = { tv: 'L’', anime: 'L’', manga: 'Le ', book: 'La ' }[type];
+				return `${the}${unit} ${total} sera compté${feminine ? 'e' : ''} comme ${seen}.`;
+			}
+			return `Les ${unit}s ${first} à ${total} seront compté${feminine ? 'es' : 's'} comme ${seen}s.`;
+		},
+		statusChanged: (title, status) => `« ${title} » : ${status}`,
+		statusFailed: 'Le statut n’a pas pu être changé.',
+		undoFailed: 'L’annulation a échoué.',
+		because: (title) => `Parce que tu as aimé ${title}`,
+		types: 'Types suivis',
+		hero: 'Tout ce que tu regardes et lis,',
+		heroAccent: 'au même endroit.',
+		intro:
+			'Note tes films, avance d’un épisode ou d’un chapitre en un geste, et vois ce qui sort cette semaine pour tout ce que tu suis.',
+		explore: 'Explorer sans compte',
+		importFrom:
+			'Importe ta bibliothèque depuis Letterboxd, MyAnimeList, AniList, Trakt ou Goodreads.',
+		recapOut: 'C’est sorti',
+		recapSoon: 'Bientôt',
+		recapTitle: (year) => `Ton Récap ${year}`,
+		recapDiscover: 'Découvrir ton année',
+		recapIn: (days, release) => `Dans ${days} jours, le ${release}`,
+		resume: 'Reprendre',
+		changeStatus: (title) => `Changer le statut de ${title}`,
+		progressSeason: (title, season) => `Progression de ${title}, saison ${season}`,
+		progress: (title) => `Progression de ${title}`,
+		ep: 'Ép.',
+		progressFailed: 'La progression n’a pas pu être enregistrée.',
+		plusOne: (unit, title) => `+1 ${unit.toLowerCase()} pour ${title}`,
+		nothing: 'Rien en cours pour l’instant',
+		trending: 'Tendances de la semaine',
+		trendingType: 'Type de tendances',
+		trendingLoading: 'Chargement des tendances',
+		trendingLabel: (type) => `Tendances : ${type}`,
+		trendingDown: 'Tendances indisponibles pour le moment.',
+		discover: 'Découvertes pour toi',
+		discoverLoading: 'Chargement des découvertes',
+		popular: 'Populaire sur Vulu',
+		members: (n) => `${n} ${s(n, 'membre', 'membres')} cette semaine`,
+		week: 'Cette semaine',
+		allCalendar: 'Tout le calendrier',
+		episodes: (n) => `${n} épisodes`,
+		seen: 'vus',
+		noWeek: 'Aucun épisode prévu dans les 7 prochains jours.',
+		following: 'Tes abonnements',
+		allActivity: 'Toute l’activité',
+		noActivity:
+			'Pas encore d’activité. Cherche des membres depuis la barre de recherche et abonne-toi pour voir ce qu’ils regardent et lisent.'
+	},
+	activity: {
+		more: 'Voir plus',
+		empty:
+			'Rien ici pour l’instant. Cherche des membres depuis la barre de recherche et abonne-toi pour voir ce qu’ils regardent et lisent.'
+	},
+	calendar: {
+		intro: 'Prochains épisodes des séries et anime que tu suis · heure de Paris',
+		view: 'Affichage',
+		list: 'Liste',
+		month: 'Mois',
+		empty: (days) =>
+			`Aucun épisode prévu sur ${days} jours. Ajoute des séries ou des anime en cours de diffusion à ta bibliothèque : leurs prochains épisodes apparaîtront ici.`,
+		prev: 'Mois précédent',
+		next: 'Mois suivant',
+		weekdays: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
+		day: (label, n) => `${label}, ${n ? `${n} ${s(n, 'épisode', 'épisodes')}` : 'aucun épisode'}`,
+		nothing: 'Rien de prévu ce jour-là.'
+	},
+	library: {
+		byType: 'Filtrer par type',
+		all: 'Tous',
+		favorites: 'Favoris',
+		favorite: 'Favori',
+		tools: 'Chercher et trier',
+		byStatus: 'Filtrer par statut',
+		allStatuses: 'Tous les statuts',
+		search: 'Chercher dans ma bibliothèque',
+		sortBy: 'Trier par',
+		sorts: {
+			updated: 'Activité récente',
+			seen: 'Vu / lu récemment',
+			added: 'Date d’ajout',
+			title: 'Titre',
+			score: 'Note'
+		},
+		plusOne: (title) => `+1 pour ${title}`,
+		pages: 'Pages',
+		prev: 'Précédent',
+		next: 'Suivant',
+		page: (n, of) => `Page ${n} sur ${of}`,
+		noMatch: 'Aucune œuvre ne correspond.',
+		empty: 'Ta bibliothèque est vide'
+	},
+	lists: {
+		nameRequired: 'Donne un nom à la liste.',
+		nameTooLong: (n) => `Le nom fait au plus ${n} caractères.`,
+		descriptionTooLong: (n) => `La description fait au plus ${n} caractères.`,
+		mine: 'Mes listes',
+		new: 'Nouvelle liste',
+		namePlaceholder: 'Ex. : Mes films d’horreur préférés',
+		name: 'Nom de la liste',
+		descriptionPlaceholder: 'Description (facultative)',
+		description: 'Description',
+		public: 'Visible sur mon profil',
+		create: 'Créer',
+		none: 'Pas encore de liste. Crée-en une ici, puis ajoute des œuvres depuis leur fiche.',
+		by: (name) => `Liste de ${name}`,
+		of: 'Liste de',
+		onProfile: 'visible sur ton profil',
+		edit: 'Modifier',
+		confirmDelete: 'Supprimer la liste ? Les œuvres restent dans ta bibliothèque.',
+		addPlaceholder: 'Ajouter une œuvre : film, série, anime, manga, livre…',
+		addLabel: 'Chercher une œuvre à ajouter',
+		search: 'Chercher',
+		inList: 'Dans la liste',
+		addWork: (title) => `Ajouter ${title}`,
+		notInCatalogue: 'Rien dans le catalogue Vulu pour l’instant.',
+		searchProviders: 'Chercher chez TMDB, AniList et Open Library',
+		thenAdd: ', puis ajoute l’œuvre depuis sa fiche.',
+		sort: 'Trier',
+		sorts: {
+			position: 'Ordre de la liste',
+			recent: 'Ajout récent',
+			title: 'Titre',
+			year: 'Date de sortie',
+			score: 'Ma note'
+		},
+		remove: 'Retirer',
+		removeWork: (title) => `Retirer ${title} de la liste`,
+		emptyOwner:
+			'Liste vide. Cherche une œuvre ci-dessus, ou ajoute-la depuis sa fiche (« Mes listes »).',
+		empty: 'Cette liste est vide.'
+	},
+	cards: {
+		completed: (type, n) =>
+			`${{ movie: 'film', tv: 'série', anime: 'anime', manga: 'manga', book: 'livre' }[type]}${n > 1 && type !== 'anime' ? 's' : ''} ${type === 'tv' ? 'terminée' : 'terminé'}${n > 1 ? 's' : ''}`,
+		followers: (n) => s(n, 'abonné', 'abonnés'),
+		list: 'LISTE',
+		listBy: (owner, n) => `par @${owner} · ${n} ${s(n, 'œuvre', 'œuvres')}`,
+		ratings: (n) => `${n} ${s(n, 'note', 'notes')} sur Vulu`,
+		notEnough: 'Pas encore assez d’œuvres en commun',
+		compatible: 'compatibles',
+		soon: 'Bientôt sur Vulu',
+		recap: 'Récap',
+		on: (date) => `Le ${date}`,
+		verdict: 'VERDICT',
+		verdictLine: (title) => `Verdict : ${title}`,
+		fiveStars: (n) => `${n} notées 5/5`,
+		recapYear: (year) => `Récap ${year}`,
+		hours: 'heures',
+		top: (n) => `Top ${n}`,
+		wants: (read) => (read ? 'veut lire' : 'veut voir'),
+		doing: (read) => (read ? 'lit' : 'regarde')
+	},
+	compat: {
+		verdicts: [
+			'Âmes sœurs culturelles',
+			'Sur la même longueur d’onde',
+			'Des goûts qui se croisent',
+			'Ça va débattre',
+			'Tout vous oppose'
+		],
+		with: (name) => `Compatibilité avec ${name}`,
+		summary: (percent, shared, verdict) =>
+			`${percent} % compatibles sur ${shared} œuvres notées en commun. ${verdict}.`,
+		invite: (name) =>
+			`Compare tes goûts en films, séries, anime, mangas et livres avec ${name} sur Vulu.`,
+		you: 'Toi',
+		teaser: (name) =>
+			`À quel point tes goûts collent-ils à ceux de ${name} ? Crée ton compte, note quelques œuvres et découvre-le.`,
+		self: 'C’est toi ! Compare-toi plutôt avec quelqu’un d’autre.',
+		tooFew: (n) =>
+			`${n} ${s(n, 'œuvre notée', 'œuvres notées')} par vous deux : il en faut au moins 3.`,
+		over: (n) => `Sur ${n} œuvres notées par vous deux`,
+		profileOf: (name) => `Profil de ${name}`,
+		loved: 'Vous avez adoré tous les deux',
+		clashes: 'Là où ça coince',
+		scoreOf: (name, score) => `${name} : ★ ${score}`
+	},
+	recap: {
+		personalities: {
+			movie: { title: 'Cinéphile', text: 'La salle obscure, c’est ta deuxième maison.' },
+			tv: { title: 'Binge-watcher', text: 'Encore un épisode… et puis un autre.' },
+			anime: { title: 'Otaku assumé', text: 'Les openings, tu les connais par cœur.' },
+			manga: { title: 'Dévoreur de mangas', text: 'Un tome n’attend jamais longtemps.' },
+			book: { title: 'Rat de bibliothèque', text: 'Ta pile à lire ne fait pas peur.' },
+			night: { title: 'Oiseau de nuit', text: 'Tu vis quand les autres dorment.' },
+			all: { title: 'Touche-à-tout', text: 'Tu ne choisis pas : tu prends tout.' }
+		}
+	},
+	notify: {
+		at: (time) => `, à ${time}`,
+		two: (a, b) => `${a} et ${b}`,
+		more: (first, n) => `${first} et ${n} ${s(n, 'autre', 'autres')}`,
+		andMore: (n) => `et ${n} ${s(n, 'autre', 'autres')}`,
+		subject: (titles) => `Sorties du jour : ${titles}`,
+		title: 'Sorties du jour',
+		hello: (name) => `Bonjour ${name},`,
+		today: 'Aujourd’hui sortent :',
+		calendar: (url) => `Ton calendrier : ${url}`,
+		unsubscribe: (url) => `Pour ne plus recevoir ces e-mails : ${url}`,
+		testBody: 'Les notifications fonctionnent sur cet appareil.'
+	},
+	resetMail: {
+		you: 'toi',
+		subject: 'Réinitialiser ton mot de passe Vulu',
+		text: (name, url) =>
+			[
+				`Bonjour ${name},`,
+				'',
+				'Quelqu’un (sans doute toi) a demandé à réinitialiser ton mot de passe Vulu.',
+				'Pour en choisir un nouveau, ouvre ce lien dans l’heure :',
+				'',
+				url,
+				'',
+				'Si ce n’est pas toi, ignore cet e-mail : ton mot de passe ne change pas.'
+			].join('\n')
+	},
+	profile: {
+		followers: (n) => `${n} ${s(n, 'abonné', 'abonnés')}`,
+		completedWorks: (n) => `${n} ${s(n, 'œuvre terminée', 'œuvres terminées')}`,
+		private: 'profil privé',
+		following: (n) => s(n, 'abonnement', 'abonnements'),
+		compare: 'Comparer nos goûts',
+		followed: 'Abonné',
+		follow: 'Suivre',
+		completed: 'Œuvres terminées',
+		recent: 'Activité récente',
+		nothing: 'Rien pour l’instant.',
+		followersTitle: 'Abonnés',
+		followingTitle: 'Abonnements',
+		of: (title, name) => `${title} de ${name}`,
+		nobody: 'Personne pour l’instant.'
+	},
+	recapPage: {
+		days: 'jours',
+		stubHours: 'Heures',
+		stubStars: 'Notées 5/5',
+		stubDays: 'Jours actifs',
+		stubGenre: 'Genre fétiche',
+		episodes: (n) => `${n} épisodes vus`,
+		chapters: (n) => `${n} chapitres lus`,
+		pages: (n) => `${n} pages tournées`,
+		of: (year, name) => `Récap ${year} de ${name}`,
+		summary: (hours, n) => `${hours} heures, ${n} ${s(n, 'œuvre terminée', 'œuvres terminées')}`,
+		coming: (year, date) =>
+			`Le Récap ${year} arrive le ${date}. Ton année en films, séries, anime, mangas et livres.`,
+		teaser: (name) =>
+			`${name ? 'L’' : 'Ton '}année en films, séries, anime, mangas et livres${name ? ` de ${name}` : ''}. Les heures, le top 5, le genre préféré… et un petit verdict.`,
+		timer: 'Temps avant la sortie',
+		meet: (date) => `Rendez-vous le ${date}.`,
+		mine: 'Mon récap',
+		seeMine: 'Voir mon récap',
+		slideshow: 'diaporama',
+		slide: (n, of) => `Diapositive ${n} sur ${of}`,
+		position: (n, of) => `${n} sur ${of}`,
+		yearOf: (year) => `L’année ${year} de`,
+		opening: (n, count) =>
+			`${n} ${s(count, 'œuvre terminée', 'œuvres terminées')} en douze mois. Voici ce qu’il en reste.`,
+		nothing: 'Rien de terminé cette année, pour l’instant.',
+		screen: 'heures devant l’écran',
+		overYear: 'Bout à bout, plus d’une année entière, sans dormir.',
+		until: (date) => `Bout à bout, du 1er janvier au ${date}, sans dormir ni manger.`,
+		underDay: 'Moins d’une journée bout à bout.',
+		covered: (year, date) => `Les jours de ${year} couverts, du 1er janvier au ${date}`,
+		doneIn: (year) => `Terminés en ${year}`,
+		along: (units) => `Et en chemin : ${units}.`,
+		busiest: (month, hours) =>
+			`${month} a été le mois le plus chargé${hours ? `, avec ${hours} heures` : ''}.`,
+		monthHours: (month, hours) => `${month} : ${hours} heures`,
+		stars: (self) => `${self ? 'Mes' : 'Les'} 5 étoiles de l’année`,
+		starsLine: (n, scale, name, total, shown) =>
+			`${n} œuvres notées ${scale}/${scale}${name ? ` par ${name}` : ''}, sur ${total} terminées${shown ? ` (les ${shown} dernières ici)` : ''}.`,
+		top: (n) => `Le top ${n} de l’année`,
+		verdict: 'Le verdict',
+		next: (year) => `L’année ${year} commence bientôt.`,
+		story: 'Image pour ta story',
+		prev: 'Précédente',
+		next2: 'Suivante'
+	},
+	stats: {
+		screen: 'devant l’écran',
+		days: (n) => `soit ${n} jours`,
+		completed: 'œuvres terminées',
+		episodes: 'épisodes vus',
+		chapters: 'chapitres lus',
+		pages: (n) => `et ${n} pages`,
+		since: 'Depuis ton inscription',
+		empty:
+			'Pas encore de chiffres. Avance dans une œuvre ou importe ta bibliothèque, et tes statistiques apparaîtront ici.',
+		perMonth: 'Terminées par mois',
+		over12: (n) => `${n} sur 12 mois`,
+		monthLine: (month, n) => `${month} : ${n} ${s(n, 'terminée', 'terminées')}`,
+		byType: 'Par type',
+		type: 'Type',
+		done: 'Terminées',
+		time: 'Temps'
+	},
+	search: {
+		importFailed: 'L’ajout a échoué, réessaie dans un instant.',
+		notAtProvider: 'Cette œuvre est introuvable chez le fournisseur.',
+		hint: 'Tape un titre dans la barre de recherche, en haut.',
+		resultsFor: 'Résultats pour',
+		quoted: (q) => `« ${q} »`,
+		members: 'Membres',
+		works: 'Œuvres',
+		add: (title) => `Ajouter ${title} à ma bibliothèque`,
+		providers: 'Recherche chez les fournisseurs…',
+		failed: 'Certains fournisseurs n’ont pas répondu : des résultats peuvent manquer.',
+		none: (q) => `Aucun résultat pour « ${q} ».`
+	},
+	settings: {
+		badImage: 'Choisis une image PNG, JPEG ou WebP.',
+		heavyImage: 'Cette image est trop lourde.',
+		badVisibility: 'Visibilité invalide.',
+		badScale: 'Échelle de notation invalide.',
+		pushFailed: 'Impossible d’activer les notifications sur cet appareil.',
+		profile: 'Profil',
+		photo: 'Changer la photo',
+		displayName: 'Nom affiché',
+		handle: (username) => `Ton identifiant reste @${username}.`,
+		visibility: 'Visibilité du profil',
+		visibilities: {
+			public: {
+				label: 'Public',
+				help: 'Les membres voient ton profil, tes notes et ton activité, et peuvent s’abonner.'
+			},
+			private: { label: 'Privé', help: 'Personne d’autre ne voit ta bibliothèque.' }
+		},
+		hideOne:
+			'Une œuvre précise peut aussi être masquée depuis sa fiche (« Masquer de mon profil »).',
+		scale: 'Échelle de notation',
+		outOf: (n) => `Sur ${n}`,
+		scaleHelp: {
+			5: 'Comme des étoiles, demi-points possibles.',
+			10: 'Demi-points possibles.',
+			100: 'Comme sur AniList.'
+		},
+		converted: 'Tes notes existantes sont converties, rien n’est perdu.',
+		notifications: 'Notifications de sorties',
+		notificationsHelp:
+			'Chaque matin, les épisodes du jour des séries et anime que tu suis (à voir, en cours ou en pause).',
+		byEmail: 'Par e-mail',
+		emailHelp: (email) => `Un e-mail à ${email} les jours où quelque chose sort.`,
+		device: 'Sur cet appareil',
+		pushOn: 'Activées : tu recevras une notification les jours de sortie.',
+		pushIos:
+			'Sur iPhone et iPad, ajoute d’abord Vulu à l’écran d’accueil (bouton Partager, « Sur l’écran d’accueil »), puis ouvre Vulu depuis son icône et reviens ici.',
+		pushUnsupported: 'Ce navigateur ne gère pas les notifications.',
+		pushDenied:
+			'Les notifications sont bloquées pour Vulu : autorise-les dans les réglages du navigateur, puis recharge la page.',
+		pushOff: 'Une notification sur ton téléphone ou ton ordinateur, même quand Vulu est fermé.',
+		disable: 'Désactiver',
+		test: 'Envoyer un test',
+		enable: 'Activer les notifications',
+		testSent: 'Envoyée, elle arrive dans quelques secondes.',
+		devices: (n) => `${n} ${s(n, 'appareil reçoit', 'appareils reçoivent')} les notifications.`,
+		appearance: 'Apparence',
+		themes: { system: 'Système', light: 'Clair', dark: 'Sombre' },
+		systemHelp: '« Système » suit le réglage clair ou sombre de ton appareil.',
+		haptics: 'Vibrations',
+		hapticsHelp: 'Un léger retour quand tu touches un bouton, sur cet appareil.',
+		try: 'Tester',
+		vibrate:
+			'Si rien ne vibre, vérifie que les vibrations sont activées dans les réglages du téléphone.',
+		ios: 'Sur iPhone, active « Retour haptique système » dans Réglages › Sons et vibrations.',
+		iosOld: 'Sur iPhone, les vibrations demandent iOS 18 ou plus récent.',
+		noHaptics: 'Ce navigateur ne permet pas les vibrations.',
+		export: 'Exporter mes données',
+		exportHelp:
+			'Ta bibliothèque, avec les identifiants TMDB, AniList, MAL et Open Library pour la réimporter ailleurs. Le JSON contient aussi ton historique.',
+		exportTypes: 'Types à exporter',
+		languageHelp:
+			'Enregistrée sur ton compte : elle s’applique aussi aux e-mails et aux notifications.'
+	},
+	imports: {
+		errors: {
+			goodreadsColumns: 'Ce fichier ne ressemble pas à un export Goodreads (colonnes manquantes).',
+			malFormat: 'Ce fichier ne ressemble pas à un export MyAnimeList.',
+			malTooLarge: 'Fichier trop volumineux une fois décompressé (50 Mo max).',
+			zipUnreadable: 'Archive ZIP illisible.',
+			zipTooLarge: 'Fichier trop volumineux une fois décompressé (20 Mo max).',
+			letterboxdNoFiles:
+				'Aucun fichier Letterboxd reconnu (watched.csv, diary.csv, ratings.csv ou watchlist.csv).'
+		},
+		unreadable: 'Ce fichier n’a pas pu être lu.',
+		busy: 'Un import est déjà en cours, attends qu’il se termine.',
+		unavailable: 'Le service d’import est indisponible, réessaie plus tard.',
+		badAnilist: 'Pseudo AniList invalide.',
+		badTrakt: 'Pseudo Trakt invalide.',
+		traktOff: 'L’import Trakt n’est pas configuré.',
+		pickGoodreads: 'Choisis le fichier CSV exporté depuis Goodreads.',
+		pickLetterboxd: 'Choisis l’export Letterboxd (fichier ZIP).',
+		pickMal: 'Choisis le fichier exporté depuis MyAnimeList.',
+		tooBig: 'Fichier trop volumineux (5 Mo max).',
+		noBook: 'Aucun livre trouvé dans ce fichier.',
+		noFilm: 'Aucun film trouvé dans ce fichier.',
+		noWork: 'Aucune œuvre trouvée dans ce fichier.',
+		tooManyRows: (n) => `Trop de lignes (${n} max).`,
+		status: {
+			pending: 'En attente',
+			running: 'En cours…',
+			done: 'Terminé',
+			failed: 'Échec'
+		},
+		jobErrors: {
+			anilist_user_not_found: 'Profil AniList introuvable ou privé.',
+			trakt_user_not_found: 'Profil Trakt introuvable ou privé.',
+			trakt_not_configured: 'L’import Trakt n’est pas configuré sur ce serveur.',
+			trakt_auth_failed: 'La connexion à Trakt a échoué ou expiré, réessaie.'
+		},
+		trakt: {
+			denied: 'Connexion à Trakt annulée.',
+			busy: 'Un import est déjà en cours, attends qu’il se termine.',
+			unavailable: 'Le service d’import est indisponible, réessaie plus tard.'
+		},
+		intro: 'Les œuvres déjà présentes dans ta bibliothèque Vulu ne sont pas modifiées.',
+		started: 'Import lancé.',
+		anilistHelp: 'Anime et mangas de ton profil public.',
+		anilistUser: 'Pseudo AniList',
+		from: (source) => `Importer depuis ${source}`,
+		goodreadsHelp:
+			'Sur Goodreads : Mes livres, puis Import and export, puis Export Library. Envoie le fichier CSV obtenu.',
+		csvFile: 'Fichier CSV',
+		letterboxdHelp:
+			'Sur Letterboxd : Settings, puis Import & Export, puis Export your data. Envoie le fichier ZIP obtenu (ou ses fichiers CSV). Films vus, notes, journal et watchlist.',
+		exportFile: 'Fichier d’export',
+		malHelp:
+			'Sur MyAnimeList : profil, puis Export. Envoie le fichier .xml.gz (anime ou manga, un à la fois).',
+		traktHelp: 'Films et séries vus, notes et watchlist.',
+		traktUser: 'Pseudo Trakt (profil public)',
+		traktPrivate: 'Profil privé : connecte-toi à Trakt pour l’importer.',
+		traktConnect: 'Se connecter à Trakt',
+		notHere: 'Pas encore disponible sur ce serveur.',
+		recent: 'Imports récents',
+		animeMatched: 'Animes rattachés à AniList',
+		animeCount: (done, total) => `Animes : ${done} / ${total}`,
+		progress: 'Avancement de l’import',
+		summary: (added, kept, unmatched, total) =>
+			`${added} ajoutée(s), ${kept} déjà présente(s), ${unmatched} non retrouvée(s) sur ${total}.`,
+		failed: 'L’import a échoué. Réessaie plus tard.',
+		unmatched: (n) => `Œuvres non retrouvées (${n}) : à ajouter à la main`,
+		search: 'chercher'
+	},
+	integrations: {
+		userTooLong: 'Nom d’utilisateur trop long.',
+		notFound: 'Intégration introuvable.',
+		regenerateQ: 'L’ancienne URL cessera de fonctionner. Continuer ?',
+		generate: 'Générer',
+		removeQ: 'Supprimer l’intégration Jellyfin ?',
+		results: {
+			updated: 'progression mise à jour',
+			unchanged: 'déjà à jour',
+			duplicate: 'doublon ignoré',
+			unmatched: 'œuvre non reconnue',
+			ignored: 'pas vu en entier'
+		},
+		intro:
+			'Coche automatiquement les films et épisodes que tu finis de regarder sur ton serveur Jellyfin.',
+		enable: 'Activer Jellyfin',
+		step1: [
+			'Dans Jellyfin : Tableau de bord, Extensions, Catalogue, installe l’extension ',
+			', puis redémarre le serveur.'
+		],
+		step2: ['Dans les réglages de l’extension, ajoute une destination ', ' avec cette URL :'],
+		webhookUrl: 'URL du webhook',
+		copy: 'Copier',
+		copied: 'Copié',
+		secret:
+			'Garde cette URL secrète : elle suffit pour modifier ta bibliothèque. Si Jellyfin tourne sur une autre machine ou dans Docker, remplace « localhost » par l’adresse réseau de ce serveur (par exemple 192.168.1.x) : dans un conteneur, « localhost » désigne le conteneur lui-même.',
+		step3: ['Coche les notifications ', ' et ', ', et les types ', ' et ', ''],
+		step4: 'Colle ce modèle dans « Template » :',
+		user: 'Utilisateur Jellyfin (facultatif)',
+		allUsers: 'Tous les utilisateurs',
+		enabled: 'Activé',
+		recent: 'Derniers événements reçus',
+		none: 'Aucun pour l’instant. Regarde la fin d’un épisode sur Jellyfin pour vérifier.',
+		regenerate: 'Générer une nouvelle URL'
+	},
+	media: {
+		scoreRange: (scale) => `La note doit être comprise entre 0 et ${scale}.`,
+		badProgress: 'Progression invalide.',
+		badDate: 'Date invalide.',
+		episodes: 'Épisodes',
+		specials: 'Épisodes spéciaux',
+		allEpisodes: 'Tous les épisodes',
+		season: (n) => `Saison ${n}`,
+		seasonWord: 'Saison',
+		episode: (n) => `Épisode ${n}`,
+		seen: 'Vu',
+		seenShort: 'vu',
+		nextShort: 'prochain',
+		seenOn: (date) => `Vu le ${date}`,
+		aired: (date) => `Diffusé le ${date}`,
+		airs: (date) => `Diffusion le ${date}`,
+		breadcrumb: 'Fil d’Ariane',
+		seeShow: 'Voir la série',
+		position: (n, of) => `Épisode ${n} sur ${of}`,
+		seasonSeen: 'Épisodes vus de la saison',
+		tracking: 'Mon suivi',
+		markSeen: 'Marquer vu',
+		seenUndo: 'Vu · annuler',
+		notAired: 'Pas encore diffusé',
+		marksBefore: 'Marque aussi les épisodes d’avant',
+		notSeen: 'Pas encore vu',
+		episodeRating: 'Ma note pour cet épisode',
+		episodeRatingHelp: 'Séparée de la note de la série. Clique à nouveau pour l’effacer.',
+		signIn: 'Connecte-toi',
+		toMarkEpisode: ' pour marquer cet épisode comme vu et le noter.',
+		community: 'Note des membres',
+		noRating: 'Pas encore de note.',
+		neighbours: 'Épisodes voisins',
+		inSeason: 'Dans cette saison',
+		thisEpisode: 'cet épisode',
+		nextEpisode: 'Épisode suivant',
+		format: 'Format',
+		author: 'Auteur',
+		studio: 'Studio',
+		airing: 'Diffusion',
+		release: 'Sortie',
+		runtime: 'Durée',
+		originalTitle: 'Titre original',
+		sources: {
+			manual: null,
+			jellyfin: 'via Jellyfin',
+			plex: 'via Plex',
+			import: 'import',
+			api: 'API'
+		},
+		volumes: (n) => `+${n} ${s(n, 'volume', 'volumes')}`,
+		started: 'Commencé',
+		rated: (score) => `Noté ${score}`,
+		statusChanged: 'Statut modifié',
+		completedOn: (date) => `Terminé le ${date}`,
+		startedOn: (date) => `Commencé le ${date}`,
+		dates: 'Dates',
+		times: (done, n) => `${done} ${n} fois`,
+		genres: 'Genres',
+		nextRelease: 'Prochaine sortie :',
+		upNext: 'À voir ensuite',
+		upNextShort: 'À voir',
+		markAll: 'Marquer toute la série comme vue',
+		added: 'Ajouté à ta bibliothèque',
+		pickWhere: 'Choisis directement où tu en es.',
+		freeAccount: 'Crée un compte gratuit pour suivre cette œuvre.',
+		already: (read) => (read ? 'Déjà lu' : 'Déjà vu'),
+		removed: 'Retiré de ta bibliothèque',
+		enjoy: (read) => (read ? 'Bonne relecture' : 'Bon visionnage'),
+		moreOptions: 'Plus d’options',
+		hide: 'Masquer de mon profil',
+		removeQ: 'Retirer cette œuvre de ta bibliothèque ?',
+		removeFromLibrary: 'Retirer de ma bibliothèque',
+		minusOne: 'Retirer un',
+		markLabel: (label) => `Marquer ${label} vu`,
+		seasonProgress: (n) => `Progression de la saison ${n}`,
+		seasonLine: (season, percent, total) => `Saison ${season} : ${percent} % · ${total} au total`,
+		leftAbout: (time) => `reste environ ${time}`,
+		left: (n) => `reste ${n}`,
+		about: (time) => `environ ${time}`,
+		next: 'prochain :',
+		outOf: (n) => `sur ${n}`,
+		startedLabel: 'Commencé le',
+		completedLabel: 'Terminé le',
+		timesWord: 'fois',
+		synopsis: 'Synopsis',
+		less: 'Réduire',
+		more: 'Lire la suite',
+		gridHelp: (unit) => `Clique un ${unit} pour y placer ta progression`,
+		tickHelp: 'Coche un épisode : tout ce qui précède est vu',
+		markSeason: (n) =>
+			n === null
+				? 'Marquer tous les épisodes diffusés comme vus'
+				: n === 0
+					? 'Marquer les épisodes spéciaux comme vus'
+					: `Marquer la saison ${n} comme vue`,
+		tick: (n, title, seen) =>
+			`Épisode ${n}${title ? `, ${title}` : ''} : ${seen ? 'vu, marquer comme pas vu' : 'marquer comme vu'}`,
+		review: 'Ma critique',
+		reviewPlaceholder: 'Ce que tu en as pensé. Visible sur ton profil et ici, chez les membres.',
+		spoilers: 'Contient des spoilers',
+		spoilersHidden: 'masquée chez les autres',
+		notes: 'Notes privées',
+		notesHelp: 'visibles par toi seul',
+		journal: 'Mon journal',
+		addedTo: (name) => `Ajouté à « ${name} »`,
+		removedFrom: (name) => `Retiré de « ${name} »`,
+		newListName: 'Nom de la nouvelle liste',
+		info: 'Fiche',
+		readingTime: 'Mon temps de lecture',
+		timeSpent: 'Mon temps passé',
+		seeOn: (source) => `Voir sur ${source}`,
+		members: 'Chez les membres',
+		ratings: 'Notes',
+		reviews: 'Critiques',
+		show: 'Afficher',
+		like: 'J’aime',
+		unlike: 'Je n’aime plus'
+	}
+};
+
+export default fr;

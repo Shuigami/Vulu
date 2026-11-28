@@ -11,12 +11,13 @@ import {
 	releaseLabel,
 	yearRecap
 } from '#lib/server/recap.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const viewerId = viewerOf(locals);
 	const user = await findUser(db, params.username, viewerId);
-	if (!user) error(404, 'Profil introuvable');
+	if (!user) error(404, messages(locals.locale).errors.profileNotFound);
 	// `?apercu` opens it early in development only, to work on the page
 	const preview = dev && url.searchParams.has('apercu');
 	const open = recapOpen() || preview;
@@ -29,7 +30,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		isSelf: user.id === viewerId,
 		year: RECAP_YEAR,
 		release: RECAP_RELEASE.toISOString(),
-		releaseLabel: releaseLabel(),
+		releaseLabel: releaseLabel(locals.locale),
 		preview,
 		starsMin: RECAP_STARS_MIN,
 		// Before the release nothing is computed, so nothing can leak into the page

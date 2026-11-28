@@ -34,6 +34,7 @@ import { runImport } from '../lib/server/imports/run';
 import type { ImportItem } from '../lib/server/imports/types';
 import { purgeExpired } from '../lib/server/providers/cache';
 import { createTraktClient } from '../lib/server/providers/trakt';
+import { messages } from '../lib/i18n';
 import { createMailer } from '../lib/server/mail';
 import { pushToUser, sendReleaseNotifications } from '../lib/server/notifications';
 import { createPushSender } from '../lib/server/webpush';
@@ -246,7 +247,7 @@ await boss.work<PushTestJob>(QUEUES.pushTest, async ([job]) => {
 		job.data.userId,
 		{
 			title: 'Vulu',
-			body: 'Les notifications fonctionnent sur cet appareil.',
+			body: messages(job.data.locale ?? 'en').notify.testBody,
 			url: 'settings',
 			tag: 'test'
 		},

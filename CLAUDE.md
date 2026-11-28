@@ -38,7 +38,9 @@ src/lib/server/providers/ TMDB, AniList, Open Library clients (rate limiter, ret
 src/lib/server/catalogue.ts provider per media type, cached search, import/upsert into the catalogue
 src/lib/server/jobs.ts   pg-boss queue names, payload types, requestJob (send and wait for the output)
 src/lib/server/          other server-only code shared by the app and the worker
-src/lib/auth-client.ts   Better Auth browser client; auth-errors.ts maps error codes to French
+src/lib/auth-client.ts   Better Auth browser client; auth-errors.ts maps error codes to messages
+src/lib/i18n/            en.ts (reference) and fr.ts dictionaries, messages(locale); page.svelte.ts for components
+src/routes/locale/       language picker endpoint (cookie, users.locale), LocalePicker.svelte
 src/lib/server/library.ts library entries: add, update (applyChange rules + activity_events), list
 src/lib/server/search.ts local fuzzy search, then providers through the worker
 src/lib/server/calendar.ts upcoming episodes, Paris-time formatting (server-side)
@@ -57,7 +59,7 @@ src/lib/server/jellyfin.ts webhook payload parsing and the template to paste in 
 src/lib/server/scrobble.ts watched events -> library progress (worker side)
 src/lib/server/franchises.ts anime franchises: merge works stored per AniList season (entries, journal, lists, views)
 src/routes/hooks/        webhooks, no session: /hooks/jellyfin/[token]
-src/lib/labels.ts        French labels for enums, score scale conversions (shared client/server)
+src/lib/labels.ts        media types and statuses, score scale conversions (shared client/server)
 src/routes/(app)/        pages; browsing is public, personal pages and actions call requireUser (server/guard.ts): / (Accueil, +1),
                          /search, /media/[id], /library, /lists, /lists/[id], /calendar,
                          /stats, /import, /integrations, /activity, /u/[username], /settings
@@ -91,7 +93,8 @@ https://dev.vulu.shuii.net runs one branch at a time to try it before merging (s
 
 ## Conventions
 
-- Code, identifiers, comments and commit messages in English. The UI is in French; keep user-facing strings easy to extract for i18n later.
+- Code, identifiers, comments and commit messages in English.
+- Interface languages (#99): English (default) and French. Every user-facing string lives in `src/lib/i18n/en.ts` (the reference) and `fr.ts` (typed `Messages`, so a missing key fails `pnpm check`); messages with parameters or plurals are functions. Components read `i18n.m` (`src/lib/i18n/page.svelte.ts`, from `page.data.locale` set by the root `+layout.server.ts`); server and worker code calls the pure `messages(locale)` with `locals.locale` (hooks: account `users.locale`, else the `locale` cookie, else English) or the recipient's `users.locale` (e-mails, push). The picker posts to `/locale` (cookie, and the account when signed in; works without JavaScript); sign-up stores the cookie's language. Shared code that formats text takes the locale as a parameter; parsers throw error codes (`ImportError`) that pages translate. Accounts created before #99 kept French. Provider metadata stays as stored (TMDB is queried in French).
 - Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), small and focused commits. Work on a branch, never directly on `main`.
 - Never commit secrets or API keys. `.env` is git-ignored; document new variables in `.env.example`.
 - Shared server code must not import `$app/*` or other SvelteKit-only modules, and uses relative imports, so the worker (run with tsx) can load it. Pass config (e.g. the database URL) in as arguments. Only `src/lib/server/app.ts` and SvelteKit files read `$app/env/private`.
@@ -114,7 +117,7 @@ https://dev.vulu.shuii.net runs one branch at a time to try it before merging (s
 - Social: follows need no approval. Profiles are public by default; a `private` profile and entries with `is_private` are only visible to their owner (`visibleTo` in `social.ts`, use it in every query that shows someone else's data). Feeds show `started`, `completed` and `rated` events, never `source = 'import'`.
 - Release notifications (#37): `release-notifications` runs daily at 08:00 Europe/Paris and sends each user the episodes airing today (Paris day) of their followed works (`FOLLOWED` in `calendar.ts`): an e-mail if `notification_settings.release_email`, a push to every row of `push_subscriptions`. `last_release_day` makes a replay send nothing. Devices subscribe from `/settings` (service worker `push` / `notificationclick`, endpoint `settings/push`); a 404/410 from the push service deletes the device. Push needs `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (`pnpm vapid:keys`, generate once); without them only e-mails go out. iOS only offers push to the app added to the home screen (16.4+).
 - Home page discovery: trending and recommendations go through the `provider-discover` job (cached 1 day) and are streamed; provider suggestions not yet in the catalogue are opened with `search?/open` (import without adding).
-- Dates are formatted on the server in `Europe/Paris` (`calendar.ts`), so pages do not depend on the browser timezone.
+- Dates are formatted on the server in `Europe/Paris` and the page's language (`dateFormat` in `calendar.ts`), so pages do not depend on the browser timezone.
 - Scores are stored out of 100; progress is generic (`progress` = episodes/chapters/pages, `progress_secondary` = seasons/volumes).
 - Images are hot-linked from provider CDNs, never re-hosted. Only avatars are stored: cropped to 256 px in the browser, at most 300 KB, type checked from the bytes, kept in the `avatars` table (backed up by pg_dump).
 - RAM matters (shared small VPS): avoid adding services or heavy dependencies without asking.

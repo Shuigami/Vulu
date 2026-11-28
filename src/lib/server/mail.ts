@@ -1,5 +1,6 @@
 // Outgoing e-mail over SMTP. Without SMTP_URL (development), messages are printed to the console.
 import { createTransport } from 'nodemailer';
+import { messages, type Locale } from '../i18n';
 
 export type Mail = { to: string; subject: string; text: string };
 export type SendMail = (mail: Mail) => Promise<void>;
@@ -17,19 +18,7 @@ export function createMailer(smtpUrl?: string, from = 'Vulu <noreply@localhost>'
 	};
 }
 
-export function resetPasswordMail(to: string, name: string, url: string): Mail {
-	return {
-		to,
-		subject: 'Réinitialiser ton mot de passe Vulu',
-		text: [
-			`Bonjour ${name},`,
-			'',
-			'Quelqu’un (sans doute toi) a demandé à réinitialiser ton mot de passe Vulu.',
-			'Pour en choisir un nouveau, ouvre ce lien dans l’heure :',
-			'',
-			url,
-			'',
-			'Si ce n’est pas toi, ignore cet e-mail : ton mot de passe ne change pas.'
-		].join('\n')
-	};
+export function resetPasswordMail(to: string, name: string, url: string, locale: Locale): Mail {
+	const m = messages(locale).resetMail;
+	return { to, subject: m.subject, text: m.text(name, url) };
 }

@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { monthGrid, monthLabel, monthRange, shiftMonth } from './calendar';
+import { episodeLabel, monthGrid, monthLabel, monthRange, shiftMonth, timeAgo } from './calendar';
 
 describe('monthGrid', () => {
 	it('starts on Monday and pads with the neighbouring months', () => {
 		// 1 November 2026 is a Sunday
-		const grid = monthGrid('2026-11');
+		const grid = monthGrid('2026-11', 'fr');
 		expect(grid).toHaveLength(42);
 		expect(grid[0]).toMatchObject({ key: '2026-10-26', inMonth: false });
 		expect(grid[6]).toMatchObject({ key: '2026-11-01', day: 1, inMonth: true });
 		expect(grid[35]).toMatchObject({ key: '2026-11-30', inMonth: true });
 		expect(grid[36]).toMatchObject({ key: '2026-12-01', inMonth: false });
 		expect(grid[6].label).toBe('dimanche 1 novembre');
+		expect(monthGrid('2026-11', 'en')[6].label).toBe('Sunday 1 November');
 	});
 
 	it('uses four weeks when the month fits', () => {
 		// February 2027 starts on a Monday and has 28 days
-		const grid = monthGrid('2027-02');
+		const grid = monthGrid('2027-02', 'en');
 		expect(grid).toHaveLength(28);
 		expect(grid.every((c) => c.inMonth)).toBe(true);
 	});
@@ -33,7 +34,25 @@ describe('months', () => {
 		expect(to.toISOString()).toBe('2026-11-30T23:00:00.000Z');
 	});
 
-	it('labels the month in French', () => {
-		expect(monthLabel('2026-11')).toBe('novembre 2026');
+	it('labels the month in the page language', () => {
+		expect(monthLabel('2026-11', 'fr')).toBe('novembre 2026');
+		expect(monthLabel('2026-11', 'en')).toBe('November 2026');
+	});
+});
+
+describe('labels', () => {
+	it('names episodes', () => {
+		expect(episodeLabel({ seasonNumber: null, number: 12 }, 'en')).toBe('Ep. 12');
+		expect(episodeLabel({ seasonNumber: null, number: 12 }, 'fr')).toBe('Ép. 12');
+		expect(episodeLabel({ seasonNumber: 0, number: 1 }, 'fr')).toBe('Spécial 1');
+		expect(episodeLabel({ seasonNumber: 2, number: 3 }, 'en')).toBe('S2E3');
+	});
+
+	it('says how long ago', () => {
+		const now = new Date('2026-11-20T12:00:00Z');
+		expect(timeAgo(new Date('2026-11-20T09:00:00Z'), 'en', now)).toBe('3 h ago');
+		expect(timeAgo(new Date('2026-11-20T09:00:00Z'), 'fr', now)).toBe('il y a 3 h');
+		expect(timeAgo(new Date('2026-11-19T09:00:00Z'), 'en', now)).toBe('yesterday');
+		expect(timeAgo(new Date('2026-11-02T09:00:00Z'), 'fr', now)).toBe('2 nov.');
 	});
 });

@@ -5,6 +5,9 @@
 	import { authErrorMessage } from '#lib/auth-errors.ts';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 
@@ -25,7 +28,7 @@
 		});
 		pending = false;
 		if (err) {
-			error = authErrorMessage(err.code);
+			error = authErrorMessage(err.code, m);
 			return;
 		}
 		await invalidateAll();
@@ -33,17 +36,17 @@
 	}
 </script>
 
-<svelte:head><title>Inscription · Vulu</title></svelte:head>
+<svelte:head><title>{m.signup.title} · Vulu</title></svelte:head>
 
-<h1 class="font-display text-[40px] font-extrabold tracking-tight">Inscription</h1>
+<h1 class="font-display text-[40px] font-extrabold tracking-tight">{m.signup.title}</h1>
 
 <form class="flex flex-col gap-3.5" onsubmit={submit}>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		E-mail
+		{m.login.email}
 		<input name="email" type="email" autocomplete="email" required class="field" />
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		Pseudo
+		{m.signup.username}
 		<input
 			name="username"
 			autocomplete="username"
@@ -51,16 +54,16 @@
 			minlength="3"
 			maxlength="30"
 			pattern="[a-zA-Z0-9_]+"
-			title="Lettres, chiffres ou tiret bas (_)"
+			title={m.signup.usernameHint}
 			class="field"
 		/>
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		Nom affiché (facultatif)
+		{m.signup.displayName}
 		<input name="displayName" autocomplete="name" class="field" />
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		Mot de passe (8 caractères minimum)
+		{m.signup.password}
 		<input
 			name="password"
 			type="password"
@@ -71,11 +74,11 @@
 		/>
 	</label>
 	{#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
-	<button type="submit" disabled={pending} class="mt-1 btn-accent"> Créer mon compte </button>
+	<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.signup.submit}</button>
 </form>
 
 <SocialButtons providers={data.socialProviders} redirectTo="/" />
 
 <p class="text-center text-sm text-muted">
-	Déjà inscrit ? <a href={resolve('login')} class="font-semibold">Se connecter</a>
+	{m.signup.already} <a href={resolve('login')} class="font-semibold">{m.nav.signIn}</a>
 </p>

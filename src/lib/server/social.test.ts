@@ -20,11 +20,13 @@ import {
 describe('timeAgo', () => {
 	const now = new Date('2026-11-09T15:00:00Z');
 	it('is relative for recent dates, then a short date', () => {
-		expect(timeAgo(new Date('2026-11-09T14:59:30Z'), now)).toBe('à l’instant');
-		expect(timeAgo(new Date('2026-11-09T12:00:00Z'), now)).toBe('il y a 3 h');
-		expect(timeAgo(new Date('2026-11-08T08:00:00Z'), now)).toBe('hier');
-		expect(timeAgo(new Date('2026-11-05T08:00:00Z'), now)).toBe('il y a 4 j');
-		expect(timeAgo(new Date('2026-10-01T08:00:00Z'), now)).toBe('1 oct.');
+		expect(timeAgo(new Date('2026-11-09T14:59:30Z'), 'fr', now)).toBe('à l’instant');
+		expect(timeAgo(new Date('2026-11-09T12:00:00Z'), 'fr', now)).toBe('il y a 3 h');
+		expect(timeAgo(new Date('2026-11-08T08:00:00Z'), 'fr', now)).toBe('hier');
+		expect(timeAgo(new Date('2026-11-05T08:00:00Z'), 'fr', now)).toBe('il y a 4 j');
+		expect(timeAgo(new Date('2026-10-01T08:00:00Z'), 'fr', now)).toBe('1 oct.');
+		expect(timeAgo(new Date('2026-11-09T14:59:30Z'), 'en', now)).toBe('just now');
+		expect(timeAgo(new Date('2026-10-01T08:00:00Z'), 'en', now)).toBe('1 Oct');
 	});
 });
 

@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { toScale } from '#lib/labels.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	// Scores are stored out of 100; buckets[i] counts scores from i*10 to i*10+9 (100 in the last).
 	let {
@@ -10,7 +13,7 @@
 	}: { buckets: number[]; count: number; average: number | null; scale: number } = $props();
 	const max = $derived(Math.max(1, ...buckets));
 	const range = (i: number) =>
-		`${toScale(i * 10, scale)} à ${toScale(i === 9 ? 100 : i * 10 + 9, scale)}`;
+		m.histogram.range(toScale(i * 10, scale), toScale(i === 9 ? 100 : i * 10 + 9, scale));
 </script>
 
 <div class="flex items-end gap-5">
@@ -21,7 +24,7 @@
 					class="flex-1 rounded-t-[3px] {n ? 'bg-accent' : 'bg-surface-2'}"
 					style:height="{Math.max(4, (n / max) * 100)}%"
 					role="img"
-					aria-label="{n} note{n > 1 ? 's' : ''} de {range(i)}"
+					aria-label={m.histogram.bar(n, range(i))}
 					title="{n} · {range(i)}"
 				></div>
 			{/each}
@@ -38,7 +41,7 @@
 			>
 		</p>
 		<p class="mt-1 text-[13px] whitespace-nowrap text-muted">
-			{count} note{count > 1 ? 's' : ''}
+			{m.common.ratings(count)}
 		</p>
 	</div>
 </div>

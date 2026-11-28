@@ -2,6 +2,9 @@
 	import { resolve } from '$app/paths';
 	import { authClient } from '#lib/auth-client.ts';
 	import { authErrorMessage } from '#lib/auth-errors.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let sent = $state(false);
 	let error = $state('');
@@ -17,36 +20,35 @@
 			redirectTo: '/reset-password'
 		});
 		pending = false;
-		if (err) error = authErrorMessage(err.code);
+		if (err) error = authErrorMessage(err.code, m);
 		else sent = true;
 	}
 </script>
 
-<svelte:head><title>Mot de passe oublié · Vulu</title></svelte:head>
+<svelte:head><title>{m.forgot.title} · Vulu</title></svelte:head>
 
 <h1 class="font-display text-[40px] leading-tight font-extrabold tracking-tight">
-	Mot de passe oublié
+	{m.forgot.title}
 </h1>
 
 {#if sent}
 	<p role="status" class="text-sm">
-		Si un compte existe avec cette adresse, un e-mail vient de partir avec un lien pour choisir un
-		nouveau mot de passe. Il est valable une heure.
+		{m.forgot.sent}
 	</p>
 {:else}
 	<p class="text-sm text-muted">
-		Indique l’adresse de ton compte : on t’envoie un lien pour choisir un nouveau mot de passe.
+		{m.forgot.intro}
 	</p>
 	<form class="flex flex-col gap-3.5" onsubmit={submit}>
 		<label class="flex flex-col gap-1.5 text-sm font-medium">
-			E-mail
+			{m.login.email}
 			<input name="email" type="email" autocomplete="email" required class="field" />
 		</label>
 		{#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
-		<button type="submit" disabled={pending} class="mt-1 btn-accent">Envoyer le lien</button>
+		<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.forgot.submit}</button>
 	</form>
 {/if}
 
 <p class="text-center text-sm text-muted">
-	<a href={resolve('login')} class="font-semibold">Retour à la connexion</a>
+	<a href={resolve('login')} class="font-semibold">{m.forgot.back}</a>
 </p>

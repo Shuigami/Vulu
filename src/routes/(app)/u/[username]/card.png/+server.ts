@@ -4,10 +4,11 @@ import { profileCard } from '#lib/server/cards/cards.ts';
 import { loadImage, OG, pngResponse, renderPng } from '#lib/server/cards/render.ts';
 import { ANONYMOUS_ID } from '#lib/server/guard.ts';
 import { profileByUsername } from '#lib/server/social.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 
 // Always the signed-out view: the image is shared and cached
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const p = await profileByUsername(db, params.username, ANONYMOUS_ID);
 	if (!p) error(404);
 	const favorites = p.favorites.slice(0, 3);
@@ -17,6 +18,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
 	]);
 	const name = p.user.displayName || p.user.username;
 	const card = profileCard({
+		t: messages(locals.locale),
 		host: url.host,
 		name,
 		username: p.user.username,

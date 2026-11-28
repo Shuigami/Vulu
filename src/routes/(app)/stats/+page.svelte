@@ -1,6 +1,10 @@
 <script lang="ts">
-	import { MEDIA_TYPES, typePlural, type MediaType } from '#lib/labels.ts';
+	import { intlLocale } from '#lib/i18n/index.ts';
+	import { MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 
@@ -11,13 +15,12 @@
 		manga: 'bg-manga',
 		book: 'bg-book'
 	};
-	const nf = new Intl.NumberFormat('fr-FR');
-	const monthName = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
-	const monthLong = new Intl.DateTimeFormat('fr-FR', {
-		month: 'long',
-		year: 'numeric',
-		timeZone: 'UTC'
-	});
+	const tag = $derived(intlLocale[i18n.locale]);
+	const nf = $derived(new Intl.NumberFormat(tag));
+	const monthName = $derived(new Intl.DateTimeFormat(tag, { month: 'short', timeZone: 'UTC' }));
+	const monthLong = $derived(
+		new Intl.DateTimeFormat(tag, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+	);
 	const toDate = (m: string) => new Date(`${m}-01T00:00:00Z`);
 
 	const hours = (min: number) => nf.format(Math.round(min / 60));
@@ -33,31 +36,30 @@
 	const tiles = $derived([
 		{
 			value: `${hours(totalMinutes)} h`,
-			label: 'devant l’écran',
-			hint: totalMinutes >= 1440 ? `soit ${nf.format(Math.round(totalMinutes / 1440))} jours` : ''
+			label: m.stats.screen,
+			hint: totalMinutes >= 1440 ? m.stats.days(nf.format(Math.round(totalMinutes / 1440))) : ''
 		},
-		{ value: nf.format(totalCompleted), label: 'œuvres terminées', hint: '' },
-		{ value: nf.format(data.units.episode), label: 'épisodes vus', hint: '' },
+		{ value: nf.format(totalCompleted), label: m.stats.completed, hint: '' },
+		{ value: nf.format(data.units.episode), label: m.stats.episodes, hint: '' },
 		{
 			value: nf.format(data.units.chapter),
-			label: 'chapitres lus',
-			hint: data.units.pages ? `et ${nf.format(data.units.pages)} pages` : ''
+			label: m.stats.chapters,
+			hint: data.units.pages ? m.stats.pages(nf.format(data.units.pages)) : ''
 		}
 	]);
 </script>
 
-<svelte:head><title>Statistiques · Vulu</title></svelte:head>
+<svelte:head><title>{m.nav.stats} · Vulu</title></svelte:head>
 
 <div class="flex flex-col gap-9">
 	<div>
-		<p class="eyebrow">Depuis ton inscription</p>
-		<h1 class="sr-only">Statistiques</h1>
+		<p class="eyebrow">{m.stats.since}</p>
+		<h1 class="sr-only">{m.nav.stats}</h1>
 	</div>
 
 	{#if !totalMinutes && !totalCompleted && !data.units.chapter && !data.units.pages}
 		<p class="text-muted">
-			Pas encore de chiffres. Avance dans une œuvre ou importe ta bibliothèque, et tes statistiques
-			apparaîtront ici.
+			{m.stats.empty}
 		</p>
 	{:else}
 		<ul class="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -74,14 +76,14 @@
 
 		<section class="flex flex-col gap-4 card p-5" aria-labelledby="months-title">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 id="months-title" class="h2">Terminées par mois</h2>
-				<p class="text-sm text-muted">{nf.format(yearCompleted)} sur 12 mois</p>
+				<h2 id="months-title" class="h2">{m.stats.perMonth}</h2>
+				<p class="text-sm text-muted">{m.stats.over12(nf.format(yearCompleted))}</p>
 			</div>
 			{#if usedTypes.length}
 				<ul class="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted" aria-hidden="true">
 					{#each usedTypes as t (t)}
 						<li class="flex items-center gap-1.5">
-							<span class="size-2.5 rounded-sm {bg[t]}"></span>{typePlural[t]}
+							<span class="size-2.5 rounded-sm {bg[t]}"></span>{m.typePlural[t]}
 						</li>
 					{/each}
 				</ul>
@@ -92,14 +94,14 @@
 					{@const name = monthName.format(toDate(p.month)).replace('.', '')}
 					{@const detail = usedTypes
 						.filter((t) => p.counts[t])
-						.map((t) => `${p.counts[t]} ${typePlural[t].toLowerCase()}`)
+						.map((t) => `${p.counts[t]} ${m.typePlural[t].toLowerCase()}`)
 						.join(', ')}
 					<li
 						class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
 						title={detail || undefined}
 					>
 						<span class="sr-only"
-							>{monthLong.format(toDate(p.month))} : {total} terminée{total > 1 ? 's' : ''}{detail
+							>{m.stats.monthLine(monthLong.format(toDate(p.month)), total)}{detail
 								? ` (${detail})`
 								: ''}</span
 						>
@@ -128,20 +130,20 @@
 		</section>
 
 		<section class="flex flex-col gap-3" aria-labelledby="types-title">
-			<h2 id="types-title" class="h2">Par type</h2>
+			<h2 id="types-title" class="h2">{m.stats.byType}</h2>
 			<table class="w-full text-sm">
 				<thead class="text-left text-muted">
 					<tr class="border-b border-line">
-						<th class="py-2 font-medium">Type</th>
-						<th class="py-2 text-right font-medium">Terminées</th>
-						<th class="py-2 text-right font-medium">Temps</th>
+						<th class="py-2 font-medium">{m.stats.type}</th>
+						<th class="py-2 text-right font-medium">{m.stats.done}</th>
+						<th class="py-2 text-right font-medium">{m.stats.time}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each MEDIA_TYPES as t (t)}
 						<tr class="border-b border-line">
 							<td class="py-2.5">
-								<span class="mr-2 inline-block size-2.5 rounded-sm {bg[t]}"></span>{typePlural[t]}
+								<span class="mr-2 inline-block size-2.5 rounded-sm {bg[t]}"></span>{m.typePlural[t]}
 							</td>
 							<td class="py-2.5 text-right tabular-nums">{nf.format(data.completed[t])}</td>
 							<td class="py-2.5 text-right text-muted tabular-nums"

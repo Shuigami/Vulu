@@ -6,6 +6,7 @@ import { APIError } from 'better-auth/api';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db';
 import { accounts, sessions, users, verifications } from '../db/schema';
+import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, messages } from '../../i18n';
 import { createMailer, resetPasswordMail, type SendMail } from '../mail';
 import { availableUsername, USERNAME_RE, usernameBase } from './username';
 
@@ -41,7 +42,9 @@ export function createAuth(db: Db, config: AuthConfig) {
 			additionalFields: {
 				username: { type: 'string', required: false, input: true },
 				// Read-only here: exposed in the session to display scores in the user's scale
-				ratingScale: { type: 'number', required: false, input: false }
+				ratingScale: { type: 'number', required: false, input: false },
+				// Interface language, set from /locale (hooks.server.ts reads it from the session)
+				locale: { type: 'string', required: false, input: false }
 			}
 		},
 		session: { modelName: 'sessions' },
@@ -59,8 +62,12 @@ export function createAuth(db: Db, config: AuthConfig) {
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
-				// Not awaited: answer time must not reveal whether the address has an account
-				void sendMail(resetPasswordMail(user.email, user.name || 'toi', url)).catch((err) =>
+				// In the account's language; not awaited: answer time must not reveal whether the
+				// address has an account
+				const { locale } = user as { locale?: unknown };
+				const lang = isLocale(locale) ? locale : DEFAULT_LOCALE;
+				const name = user.name || messages(lang).resetMail.you;
+				void sendMail(resetPasswordMail(user.email, name, url, lang)).catch((err) =>
 					console.error('[auth] reset e-mail failed', err)
 				);
 			}
@@ -91,7 +98,7 @@ export function createAuth(db: Db, config: AuthConfig) {
 			user: {
 				create: {
 					// Runs for every sign-up method (password, Google, GitHub).
-					before: async (user) => {
+					before: async (user, ctx) => {
 						const requested = (user as { username?: unknown }).username;
 						let username: string;
 						if (typeof requested === 'string' && requested !== '') {
@@ -115,7 +122,10 @@ export function createAuth(db: Db, config: AuthConfig) {
 								usernameBase(user.email.toLowerCase().split('@')[0])
 							);
 						}
-						return { data: { ...user, username } };
+						// The language the visitor was browsing in (cookie set by the picker), else the default
+						const cookie = ctx?.getCookie(LOCALE_COOKIE);
+						const locale = isLocale(cookie) ? cookie : DEFAULT_LOCALE;
+						return { data: { ...user, username, locale } };
 					}
 				}
 			}

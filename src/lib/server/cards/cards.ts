@@ -1,6 +1,7 @@
 // Link preview cards (1200x630) for profiles, lists and works. Data must already be filtered
 // for a signed-out viewer: crawlers have no session.
-import { typeLabel, typePlural, type MediaType } from '../../labels';
+import type { Messages } from '../../i18n';
+import type { MediaType } from '../../labels';
 import { C, h, img, OG, type El } from './render';
 
 const NBSP = String.fromCharCode(160);
@@ -101,6 +102,7 @@ const stat = (value: number | string, label: string, color = C.ink) =>
 	);
 
 export function profileCard(p: {
+	t: Messages;
 	host: string;
 	name: string;
 	username: string;
@@ -125,14 +127,8 @@ export function profileCard(p: {
 			),
 			h(
 				{ gap: 40 },
-				...counts.map((c) =>
-					stat(
-						c.count,
-						`${typePlural[c.type].toLowerCase()} ${c.type === 'tv' ? 'terminées' : 'terminés'}`,
-						C[c.type]
-					)
-				),
-				stat(p.followers, p.followers > 1 ? 'abonnés' : 'abonné')
+				...counts.map((c) => stat(c.count, p.t.cards.completed(c.type, c.count), C[c.type])),
+				stat(p.followers, p.t.cards.followers(p.followers))
 			)
 		),
 		...(p.favorites.length
@@ -147,6 +143,7 @@ export function profileCard(p: {
 }
 
 export function listCard(l: {
+	t: Messages;
 	host: string;
 	name: string;
 	owner: string;
@@ -157,12 +154,9 @@ export function listCard(l: {
 		l.host,
 		h(
 			{ width: 720, flexDirection: 'column', justifyContent: 'center', gap: 16 },
-			h({ fontSize: 24, color: C.accent, fontWeight: 600 }, 'LISTE'),
+			h({ fontSize: 24, color: C.accent, fontWeight: 600 }, l.t.cards.list),
 			h({ fontFamily: 'Display', fontSize: 64, lineHeight: 1.05 }, clip(l.name, 50)),
-			h(
-				{ fontSize: 26, color: C.muted },
-				`par @${l.owner} · ${l.count} ${l.count > 1 ? 'œuvres' : 'œuvre'}`
-			)
+			h({ fontSize: 26, color: C.muted }, l.t.cards.listBy(l.owner, l.count))
 		),
 		h(
 			{ flexWrap: 'wrap', width: 3 * 104 + 2 * 10, gap: 10, alignContent: 'center' },
@@ -172,6 +166,7 @@ export function listCard(l: {
 }
 
 export function mediaCard(m: {
+	t: Messages;
 	host: string;
 	title: string;
 	type: MediaType;
@@ -192,10 +187,7 @@ export function mediaCard(m: {
 			h(
 				{ alignItems: 'baseline', gap: 16 },
 				scoreLine(m.average, 72),
-				h(
-					{ fontSize: 24, color: C.muted },
-					`${m.ratings} ${m.ratings > 1 ? 'notes' : 'note'} sur Vulu`
-				)
+				h({ fontSize: 24, color: C.muted }, m.t.cards.ratings(m.ratings))
 			);
 	return frame(
 		m.host,
@@ -206,7 +198,7 @@ export function mediaCard(m: {
 			h(
 				{ fontSize: 22, fontWeight: 600, color: C[m.type] },
 				// Non-breaking spaces: satori drops plain ones around the dot
-				`${typeLabel[m.type].toUpperCase()}${m.year ? `${NBSP}·${NBSP}${m.year}` : ''}`
+				`${m.t.type[m.type].toUpperCase()}${m.year ? `${NBSP}·${NBSP}${m.year}` : ''}`
 			),
 			h({ fontFamily: 'Display', fontSize: 60, lineHeight: 1.05 }, clip(m.title, 60)),
 			rating
@@ -217,6 +209,7 @@ export function mediaCard(m: {
 type Person = { name: string; avatar: string | null };
 
 export function compatCard(c: {
+	t: Messages;
 	host: string;
 	a: Person;
 	b: Person;
@@ -239,14 +232,14 @@ export function compatCard(c: {
 			),
 			h({ fontSize: 30, color: C.muted }, clip(`${c.a.name} & ${c.b.name}`, 40)),
 			c.percent === null
-				? h({ fontFamily: 'Display', fontSize: 56 }, 'Pas encore assez d’œuvres en commun')
+				? h({ fontFamily: 'Display', fontSize: 56 }, c.t.cards.notEnough)
 				: h(
 						{ alignItems: 'baseline', gap: 18 },
 						h(
 							{ fontFamily: 'Display', fontSize: 140, lineHeight: 0.9, color: C.accent },
 							`${c.percent} %`
 						),
-						h({ fontSize: 30, color: C.muted }, 'compatibles')
+						h({ fontSize: 30, color: C.muted }, c.t.cards.compatible)
 					),
 			c.verdict && h({ fontSize: 34, fontWeight: 600 }, c.verdict)
 		),

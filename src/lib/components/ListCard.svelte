@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let {
 		list
@@ -26,8 +29,7 @@
 	<div>
 		<p class="leading-snug font-semibold group-hover:underline">{list.name}</p>
 		<p class="mt-0.5 text-[13px] text-muted">
-			{list.count}
-			{list.count > 1 ? 'œuvres' : 'œuvre'}{list.visibility === 'public' ? '' : ' · privée'}
+			{m.common.works(list.count)}{list.visibility === 'public' ? '' : ` · ${m.common.private}`}
 		</p>
 	</div>
 </a>

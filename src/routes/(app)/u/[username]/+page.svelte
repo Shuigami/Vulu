@@ -7,8 +7,11 @@
 	import ListCard from '#lib/components/ListCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
-	import { toScale, typePlural } from '#lib/labels.ts';
+	import { toScale } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 	const p = $derived(data.profile);
@@ -21,7 +24,7 @@
 
 <Meta
 	title={name}
-	description={`@${p.user.username} · ${p.followers} ${p.followers > 1 ? 'abonnés' : 'abonné'} · ${completedCount} ${completedCount > 1 ? 'œuvres terminées' : 'œuvre terminée'}`}
+	description={`@${p.user.username} · ${m.profile.followers(p.followers)} · ${m.profile.completedWorks(completedCount)}`}
 	card={`/u/${p.user.username}/card.png`}
 	type="profile"
 />
@@ -32,48 +35,48 @@
 		<div class="min-w-0 flex-1">
 			<h1 class="font-display text-[36px] leading-none font-extrabold tracking-tight">{name}</h1>
 			<p class="mt-1.5 text-sm text-muted">
-				@{p.user.username}{p.user.profileVisibility === 'private' ? ' · profil privé' : ''}
+				@{p.user.username}{p.user.profileVisibility === 'private' ? ` · ${m.profile.private}` : ''}
 			</p>
 			<p class="mt-2 flex gap-4 text-sm">
 				<a href={list('followers')} class="text-muted no-underline hover:text-ink"
 					><strong class="text-ink">{p.followers}</strong>
-					{p.followers > 1 ? 'abonnés' : 'abonné'}</a
+					{m.cards.followers(p.followers)}</a
 				>
 				<a href={list('following')} class="text-muted no-underline hover:text-ink"
 					><strong class="text-ink">{p.following}</strong>
-					{p.following > 1 ? 'abonnements' : 'abonnement'}</a
+					{m.profile.following(p.following)}</a
 				>
 			</p>
 		</div>
 		<a href={resolve('/(app)/u/[username]/recap', { username: p.user.username })} class="btn-ghost"
-			>Récap {data.recapYear}</a
+			>{m.cards.recapYear(data.recapYear)}</a
 		>
 		{#if !p.isSelf}
 			<a
 				href={resolve('/(app)/u/[username]/compat', { username: p.user.username })}
-				class="btn-ghost">Comparer nos goûts</a
+				class="btn-ghost">{m.profile.compare}</a
 			>
 		{/if}
 		<ShareButton title={name} />
 		{#if p.isSelf}
-			<a href={resolve('settings')} class="btn-ghost">Réglages</a>
+			<a href={resolve('settings')} class="btn-ghost">{m.nav.settings}</a>
 		{:else}
 			<form method="post" action={p.isFollowing ? '?/unfollow' : '?/follow'} use:enhance>
 				{#if p.isFollowing}
-					<button class="btn-ghost">Abonné ✓</button>
+					<button class="btn-ghost">{m.profile.followed} ✓</button>
 				{:else}
-					<button class="btn-accent">Suivre</button>
+					<button class="btn-accent">{m.profile.follow}</button>
 				{/if}
 			</form>
 		{/if}
 	</section>
 
 	{#if p.completed.length}
-		<section aria-label="Œuvres terminées" class="flex flex-wrap gap-3">
+		<section aria-label={m.profile.completed} class="flex flex-wrap gap-3">
 			{#each p.completed as c (c.type)}
 				<div class="min-w-28 card px-4.5 py-3">
 					<p class="font-display text-[28px] font-bold">{c.count}</p>
-					<p class="text-[13px] text-muted">{typePlural[c.type]} terminés</p>
+					<p class="text-[13px] text-muted">{m.cards.completed(c.type, c.count)}</p>
 				</div>
 			{/each}
 		</section>
@@ -81,7 +84,7 @@
 
 	{#if p.favorites.length}
 		<section aria-labelledby="favorites" class="flex flex-col gap-5">
-			<h2 id="favorites" class="h2">Favoris</h2>
+			<h2 id="favorites" class="h2">{m.library.favorites}</h2>
 			<ul class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
 				{#each p.favorites as f (f.mediaId)}
 					<li>
@@ -103,7 +106,7 @@
 
 	{#if data.lists.length}
 		<section aria-labelledby="lists" class="flex flex-col gap-5">
-			<h2 id="lists" class="h2">Listes</h2>
+			<h2 id="lists" class="h2">{m.nav.lists}</h2>
 			<ul class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap-y-6">
 				{#each data.lists as list (list.id)}
 					<li><ListCard {list} /></li>
@@ -113,11 +116,11 @@
 	{/if}
 
 	<section aria-labelledby="recent" class="flex flex-col gap-3">
-		<h2 id="recent" class="h2">Activité récente</h2>
+		<h2 id="recent" class="h2">{m.profile.recent}</h2>
 		{#if data.activity.length}
 			<ActivityFeed items={data.activity} {scale} showUser={false} />
 		{:else}
-			<p class="text-muted">Rien pour l’instant.</p>
+			<p class="text-muted">{m.profile.nothing}</p>
 		{/if}
 	</section>
 </div>

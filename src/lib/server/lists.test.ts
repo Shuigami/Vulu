@@ -23,13 +23,15 @@ const form = (fields: Record<string, string>) => {
 
 describe('parseListInput', () => {
 	it('trims fields and validates the name', () => {
-		expect(parseListInput(form({ name: '  Top  ', public: 'on' }))).toEqual({
+		expect(parseListInput(form({ name: '  Top  ', public: 'on' }), 'en')).toEqual({
 			name: 'Top',
 			description: '',
 			isPublic: true
 		});
-		expect(parseListInput(form({ name: '   ' }))).toBeTypeOf('string');
-		expect(parseListInput(form({ name: 'x'.repeat(81) }))).toBeTypeOf('string');
+		expect(parseListInput(form({ name: '   ' }), 'en')).toBe('Give the list a name.');
+		expect(parseListInput(form({ name: 'x'.repeat(81) }), 'fr')).toBe(
+			'Le nom fait au plus 80 caractères.'
+		);
 	});
 });
 

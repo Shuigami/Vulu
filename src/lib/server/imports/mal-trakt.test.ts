@@ -84,7 +84,7 @@ describe('MyAnimeList export', () => {
 	});
 
 	it('rejects other files', () => {
-		expect(() => parseMal('<html></html>')).toThrow('MyAnimeList');
+		expect(() => parseMal('<html></html>')).toThrow('malFormat');
 	});
 
 	it('reads gzipped exports', async () => {

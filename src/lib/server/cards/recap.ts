@@ -1,6 +1,7 @@
 // Recap images: link preview (1200x630) and story (1080x1920), plus their teasers before the
 // release, drawn without any data.
-import { MEDIA_TYPES, typePlural } from '../../labels';
+import type { Messages } from '../../i18n';
+import { MEDIA_TYPES } from '../../labels';
 import type { YearRecap } from '../recap';
 import { clip, poster, star, wordmark } from './cards';
 import { C, h, OG, STORY, type El } from './render';
@@ -47,14 +48,20 @@ const mystery = (width: number, height: number) =>
 	);
 
 /** Before the release: the date and question marks, nothing about anyone. */
-export function recapTeaser(o: { year: number; release: string; footer: string; story: boolean }) {
+export function recapTeaser(o: {
+	t: Messages;
+	year: number;
+	release: string;
+	footer: string;
+	story: boolean;
+}) {
 	const size = o.story ? STORY : OG;
 	const title = h(
 		{ flexDirection: 'column', gap: o.story ? 28 : 16 },
-		label('Bientôt sur Vulu', o.story ? 34 : 24, C.accent),
-		big('Récap', o.story ? 200 : 120),
+		label(o.t.cards.soon, o.story ? 34 : 24, C.accent),
+		big(o.t.cards.recap, o.story ? 200 : 120),
 		big(o.year, o.story ? 200 : 120, C.accent),
-		h({ fontSize: o.story ? 44 : 30, marginTop: 12 }, `Le ${o.release}`)
+		h({ fontSize: o.story ? 44 : 30, marginTop: 12 }, o.t.cards.on(o.release))
 	);
 	const cards = o.story
 		? h(
@@ -75,7 +82,7 @@ export function recapTeaser(o: { year: number; release: string; footer: string; 
 
 type Posters = { title: string; poster: string | null }[];
 
-const completedLine = (r: YearRecap, size: number) =>
+const completedLine = (r: YearRecap, tr: Messages, size: number) =>
 	h(
 		{ gap: size * 1.4, flexWrap: 'wrap' },
 		...MEDIA_TYPES.filter((t) => r.completed[t])
@@ -84,12 +91,12 @@ const completedLine = (r: YearRecap, size: number) =>
 				h(
 					{ flexDirection: 'column' },
 					big(r.completed[t], size * 1.8, C[t]),
-					h({ fontSize: size * 0.75, color: C.muted }, typePlural[t].toLowerCase())
+					h({ fontSize: size * 0.75, color: C.muted }, tr.typePlural[t].toLowerCase())
 				)
 			)
 	);
 
-const verdict = (r: YearRecap, size: number) =>
+const verdict = (r: YearRecap, t: Messages, size: number) =>
 	r.personality &&
 	h(
 		{
@@ -100,19 +107,20 @@ const verdict = (r: YearRecap, size: number) =>
 			backgroundColor: C.accent,
 			color: C.onAccent
 		},
-		h({ fontSize: size * 0.55, fontWeight: 600, letterSpacing: 2 }, 'VERDICT'),
-		big(r.personality.title, size * 1.6, C.onAccent),
-		h({ fontSize: size * 0.7 }, r.personality.text)
+		h({ fontSize: size * 0.55, fontWeight: 600, letterSpacing: 2 }, t.cards.verdict),
+		big(t.recap.personalities[r.personality].title, size * 1.6, C.onAccent),
+		h({ fontSize: size * 0.7 }, t.recap.personalities[r.personality].text)
 	);
 
-const fiveStars = (count: number, size: number) =>
+const fiveStars = (count: number, t: Messages, size: number) =>
 	h(
 		{ alignItems: 'center', gap: size * 0.5 },
 		h({ gap: size * 0.12 }, ...Array.from({ length: 5 }, () => star(size, C.accent))),
-		label(`${count} notées 5/5`, size)
+		label(t.cards.fiveStars(count), size)
 	);
 
 export function recapCard(o: {
+	t: Messages;
 	recap: YearRecap;
 	name: string;
 	footer: string;
@@ -128,19 +136,23 @@ export function recapCard(o: {
 			{ flex: 1, justifyContent: 'space-between', gap: 40 },
 			h(
 				{ flexDirection: 'column', gap: 18, width: 640 },
-				label(`Récap ${r.year}`, 24, C.accent),
+				label(o.t.cards.recapYear(r.year), 24, C.accent),
 				big(clip(o.name, 22), 64),
 				h(
 					{ alignItems: 'baseline', gap: 14 },
 					big(r.hours, 96, C.accent),
-					h({ fontSize: 30, color: C.muted }, 'heures')
+					h({ fontSize: 30, color: C.muted }, o.t.cards.hours)
 				),
-				r.personality && h({ fontSize: 30, fontWeight: 600 }, `Verdict : ${r.personality.title}`)
+				r.personality &&
+					h(
+						{ fontSize: 30, fontWeight: 600 },
+						o.t.cards.verdictLine(o.t.recap.personalities[r.personality].title)
+					)
 			),
 			o.stars
 				? h(
 						{ flexDirection: 'column', gap: 16, width: 384 },
-						fiveStars(r.favoritesCount, 22),
+						fiveStars(r.favoritesCount, o.t, 22),
 						h(
 							{ gap: 12, flexWrap: 'wrap' },
 							...o.posters.slice(0, 6).map((p) => poster(p.poster, p.title, 120, 180))
@@ -155,6 +167,7 @@ export function recapCard(o: {
 }
 
 export function recapStory(o: {
+	t: Messages;
 	recap: YearRecap;
 	name: string;
 	footer: string;
@@ -166,7 +179,7 @@ export function recapStory(o: {
 	const posters = o.stars
 		? h(
 				{ flexDirection: 'column', gap: 24 },
-				fiveStars(r.favoritesCount, 30),
+				fiveStars(r.favoritesCount, o.t, 30),
 				// Six per row, as many rows as the posters fill (up to three)
 				h(
 					{ gap: 14, flexWrap: 'wrap' },
@@ -175,7 +188,7 @@ export function recapStory(o: {
 			)
 		: h(
 				{ flexDirection: 'column', gap: 24 },
-				label(`Top ${o.posters.length}`, 30),
+				label(o.t.cards.top(o.posters.length), 30),
 				h({ gap: 14 }, ...o.posters.slice(0, 5).map((p) => poster(p.poster, p.title, 176, 264)))
 			);
 	return page(
@@ -183,16 +196,16 @@ export function recapStory(o: {
 		o.footer,
 		h(
 			{ flexDirection: 'column', gap: 26 },
-			label(`Récap ${r.year}`, 34, C.accent),
+			label(o.t.cards.recapYear(r.year), 34, C.accent),
 			big(clip(o.name, 18), 110),
 			h(
 				{ alignItems: 'baseline', gap: 20, marginTop: 20 },
 				big(r.hours, 200, C.accent),
-				h({ fontSize: 48, color: C.muted }, 'heures')
+				h({ fontSize: 48, color: C.muted }, o.t.cards.hours)
 			),
-			completedLine(r, 34)
+			completedLine(r, o.t, 34)
 		),
 		o.posters.length ? posters : h({}),
-		verdict(r, 44) || h({})
+		verdict(r, o.t, 44) || h({})
 	);
 }

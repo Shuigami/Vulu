@@ -35,7 +35,7 @@ CREATE TABLE users (
   username      citext NOT NULL UNIQUE CHECK (username ~ '^[a-zA-Z0-9_]{3,30}$'),
   display_name  text,
   avatar_url    text,
-  locale        text NOT NULL DEFAULT 'fr',
+  locale        text NOT NULL DEFAULT 'en' CHECK (locale IN ('en', 'fr')),  -- langue de l'interface
   rating_scale  smallint NOT NULL DEFAULT 5 CHECK (rating_scale IN (5, 10, 100)),
   profile_visibility visibility NOT NULL DEFAULT 'public',
   plan          text NOT NULL DEFAULT 'free',          -- prêt pour le freemium

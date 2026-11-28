@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 	// The cookie is read by hooks.server.ts so the next page renders in the right theme.
 	function toggle() {
 		const root = document.documentElement;
@@ -13,8 +16,8 @@
 <button
 	type="button"
 	onclick={toggle}
-	aria-label="Basculer entre thème clair et sombre"
-	title="Thème clair ou sombre"
+	aria-label={m.theme.label}
+	title={m.theme.title}
 	class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-surface-2 text-ink hover:border-muted"
 >
 	<svg
