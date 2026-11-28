@@ -192,6 +192,8 @@ export async function feed(
 				visibleTo(opts.viewerId),
 				inArray(activityEvents.kind, [...FEED_KINDS]),
 				ne(activityEvents.source, 'import'),
+				// A completion with no date has no place in a timeline (#102)
+				sql`${activityEvents.precision} is distinct from 'unknown'`,
 				opts.before ? lt(activityEvents.occurredAt, opts.before) : undefined
 			)
 		)

@@ -113,6 +113,13 @@
       "when": 1795890503328,
       "tag": "0015_edition_page_count",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795890969705,
+      "tag": "0016_completion_date",
+      "breakpoints": true
     }
   ]
 }

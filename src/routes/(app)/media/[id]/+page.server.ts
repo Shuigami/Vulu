@@ -6,6 +6,7 @@ import { requireUser, viewerId as viewerOf } from '#lib/server/guard.ts';
 import {
 	describeAirDate,
 	episodeLabel,
+	eventWhen,
 	nextEpisode,
 	startOfToday,
 	timeAgo
@@ -13,6 +14,7 @@ import {
 import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/server/db/schema.ts';
 import {
 	addToLibrary,
+	completionDate,
 	removeEntry,
 	rewatchEntry,
 	updateEntry,
@@ -67,7 +69,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 				kind: activityEvents.kind,
 				amount: activityEvents.amount,
 				source: activityEvents.source,
-				occurredAt: activityEvents.occurredAt
+				occurredAt: activityEvents.occurredAt,
+				precision: activityEvents.precision
 			})
 			.from(activityEvents)
 			.where(mine)
@@ -108,9 +111,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			...r,
 			when: timeAgo(updatedAt, locals.locale)
 		})),
-		journal: journal.map(({ occurredAt, ...e }) => ({
+		journal: journal.map(({ occurredAt, precision, ...e }) => ({
 			...e,
-			when: timeAgo(occurredAt, locals.locale)
+			when: eventWhen(occurredAt, precision, locals.locale)
 		})),
 		minutesSpent: time?.minutes ?? 0,
 		lists,
@@ -151,9 +154,9 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 	// Books only (#85): the field is absent elsewhere, and left empty it falls back to the catalogue
 	const override = form.has('totalUnitsOverride') ? int('totalUnitsOverride') : undefined;
 	if (override === null) return m.media.badProgress;
+	// The completion date has its own picker (`completedDate`, #102)
 	const startedOn = date('startedOn');
-	const completedOn = date('completedOn');
-	if (startedOn === undefined || completedOn === undefined) return m.media.badDate;
+	if (startedOn === undefined) return m.media.badDate;
 
 	return {
 		status,
@@ -163,7 +166,6 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 		...(override !== undefined && { totalUnitsOverride: override || null }),
 		score: rawScore === '' ? null : fromScale(scoreValue, ratingScale),
 		startedOn,
-		completedOn,
 		notes: text('notes'),
 		review: text('review'),
 		reviewSpoiler: form.get('reviewSpoiler') === 'on',
@@ -245,6 +247,33 @@ export const actions: Actions = {
 			);
 		if (!entry || !(await rewatchEntry(db, userId, entry.id)))
 			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// When a finished work was watched or read (#102), found by media like `rewatch`
+	completedDate: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const [row] = await db
+			.select({ id: libraryEntries.id, status: libraryEntries.status, release: media.startDate })
+			.from(libraryEntries)
+			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+			.where(
+				and(
+					eq(libraryEntries.userId, userId),
+					eq(libraryEntries.mediaId, parseId(params.id, locals.locale))
+				)
+			);
+		if (!row || row.status !== 'completed')
+			error(404, messages(locals.locale).errors.entryNotFound);
+		const today = new Date().toISOString().slice(0, 10);
+		const patch = completionDate(
+			String(form.get('choice') ?? ''),
+			String(form.get('value') ?? ''),
+			today,
+			row.release
+		);
+		if (!patch) return fail(400, { error: messages(locals.locale).media.badDate });
+		await updateEntry(db, userId, row.id, patch, { today });
 	},
 
 	episode: async ({ params, request, locals, url }) => {

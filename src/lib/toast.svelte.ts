@@ -1,7 +1,9 @@
 /** Short confirmations shown at the bottom of the screen (src/lib/components/Toaster.svelte). */
 import { haptic } from './haptics';
 
-export type Toast = { id: number; message: string; undo?: () => unknown };
+/** `action`: a second button beside "Annuler", e.g. "Changer la date" (#102). */
+export type ToastAction = { label: string; run: () => unknown };
+export type Toast = { id: number; message: string; undo?: () => unknown; action?: ToastAction };
 
 export const toasts = $state<Toast[]>([]);
 let next = 0;
@@ -11,17 +13,17 @@ export function dismiss(id: number) {
 	if (i !== -1) toasts.splice(i, 1);
 }
 
-function show(message: string, undo?: Toast['undo']) {
+function show(message: string, undo?: Toast['undo'], action?: ToastAction) {
 	const id = next++;
-	toasts.push({ id, message, undo });
+	toasts.push({ id, message, undo, action });
 	if (toasts.length > 3) toasts.shift();
-	setTimeout(() => dismiss(id), undo ? 6000 : 3500);
+	setTimeout(() => dismiss(id), undo || action ? 6000 : 3500);
 }
 
 /** Shows `message` for a few seconds; `undo` adds an "Annuler" button. Phones confirm with a haptic. */
-export function toast(message: string, undo?: Toast['undo']) {
+export function toast(message: string, undo?: Toast['undo'], action?: ToastAction) {
 	haptic('success');
-	show(message, undo);
+	show(message, undo, action);
 }
 
 /** A failure: same toast, with the error haptic. */

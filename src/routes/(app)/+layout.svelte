@@ -5,6 +5,7 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import { followNavigation, sliding } from '#lib/browse.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import CompletionDate from '#lib/components/CompletionDate.svelte';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
@@ -324,3 +325,4 @@
 </nav>
 
 <Toaster />
+{#if data.user}<CompletionDate />{/if}

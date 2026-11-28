@@ -79,6 +79,8 @@ export const eventKind = pgEnum('event_kind', [
 	'status_changed'
 ]);
 export const eventSource = pgEnum('event_source', ['manual', 'jellyfin', 'plex', 'import', 'api']);
+// How precisely a completion is dated (#102): exact day, month, year, or not remembered
+export const datePrecision = pgEnum('date_precision', ['day', 'month', 'year', 'unknown']);
 export const visibility = pgEnum('visibility', ['private', 'unlisted', 'public']);
 export const jobStatus = pgEnum('job_status', ['pending', 'running', 'done', 'failed']);
 
@@ -324,7 +326,9 @@ export const libraryEntries = pgTable(
 		// The reader's edition when its page count differs from the catalogue's (#85)
 		totalUnitsOverride: integer(),
 		startedOn: date(),
-		completedOn: date(),
+		completedOn: date(), // first day of the month / year for those precisions, null when unknown
+		completedPrecision: datePrecision().notNull().default('day'),
+		completedAtRelease: boolean().notNull().default(false), // "seen at release" (#102)
 		review: text(),
 		reviewSpoiler: boolean().notNull().default(false), // others see the review hidden until clicked
 		notes: text(),
@@ -386,6 +390,9 @@ export const activityEvents = pgTable(
 		minutes: integer(),
 		source: eventSource().notNull().default('manual'),
 		occurredAt: timestamptz().notNull().defaultNow(),
+		// Backdated completion (#102): null = the moment itself; 'unknown' keeps the logging moment
+		// but stays out of monthly charts and feeds
+		precision: datePrecision(),
 		dedupKey: text() // dedups replayed webhooks and imports
 	},
 	(t) => [
