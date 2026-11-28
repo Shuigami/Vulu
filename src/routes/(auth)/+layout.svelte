@@ -1,6 +1,10 @@
 <script lang="ts">
+	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import type { LayoutProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { children }: LayoutProps = $props();
 	// Decorative stand-ins for posters (no network call on the sign-in page).
@@ -26,12 +30,15 @@
 		<p
 			class="max-w-[16ch] font-display text-[28px] leading-tight font-bold tracking-tight sm:text-[34px]"
 		>
-			Films, séries, anime, mangas et livres. Une seule bibliothèque.
+			{m.authLayout.tagline}
 		</p>
 	</section>
 	<main class="flex flex-[1_1_420px] items-center justify-center px-6 py-12">
 		<div class="flex w-full max-w-sm flex-col gap-6">
-			<div class="flex justify-end"><ThemeToggle /></div>
+			<div class="flex items-center justify-end gap-3 text-sm">
+				<LocalePicker />
+				<ThemeToggle />
+			</div>
 			{@render children()}
 		</div>
 	</main>

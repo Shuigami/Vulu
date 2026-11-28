@@ -37,20 +37,26 @@ describe('calendar helpers', () => {
 	});
 
 	it('shows a time only when the provider gave one', () => {
-		expect(describeAirDate(new Date('2026-11-12T00:00:00Z'))).toEqual({
+		expect(describeAirDate(new Date('2026-11-12T00:00:00Z'), 'fr')).toEqual({
 			dayKey: '2026-11-12',
 			day: 'jeudi 12 novembre',
 			weekday: 'jeu.',
 			dayNumber: '12',
 			time: null
 		});
-		expect(describeAirDate(new Date('2026-11-12T15:30:00Z')).time).toBe('16:30');
+		expect(describeAirDate(new Date('2026-11-12T15:30:00Z'), 'fr').time).toBe('16:30');
+		expect(describeAirDate(new Date('2026-11-12T15:30:00Z'), 'en')).toMatchObject({
+			day: 'Thursday 12 November',
+			weekday: 'Thu',
+			time: '16:30'
+		});
 	});
 
 	it('labels episodes by season', () => {
-		expect(episodeLabel({ seasonNumber: 2, number: 3 })).toBe('S2E3');
-		expect(episodeLabel({ seasonNumber: 0, number: 1 })).toBe('Spécial 1');
-		expect(episodeLabel({ seasonNumber: null, number: 12 })).toBe('Ép. 12');
+		expect(episodeLabel({ seasonNumber: 2, number: 3 }, 'fr')).toBe('S2E3');
+		expect(episodeLabel({ seasonNumber: 0, number: 1 }, 'fr')).toBe('Spécial 1');
+		expect(episodeLabel({ seasonNumber: null, number: 12 }, 'fr')).toBe('Ép. 12');
+		expect(episodeLabel({ seasonNumber: 0, number: 1 }, 'en')).toBe('Special 1');
 	});
 });
 
@@ -231,7 +237,7 @@ describe('episodes in the database', () => {
 
 		// One group without season; marking it covers the aired episodes
 		const userId = await newUser();
-		const [group] = await seasonList(db, id, userId, null);
+		const [group] = await seasonList(db, id, userId, null, 'fr');
 		expect([group.id, group.number, group.episodes.length]).toEqual([0, null, 4]);
 		expect(await markSeason(db, userId, id, 0)).toBe(true);
 		const [entry] = await db
@@ -286,7 +292,7 @@ describe('episodes in the database', () => {
 
 		expect(await syncEpisodes(db, providers, id)).toBe(10);
 		const userId = await newUser();
-		const list = await seasonList(db, id, userId, null);
+		const list = await seasonList(db, id, userId, null, 'fr');
 		expect(
 			list.map((s) => [s.number, s.episodes.map((e) => `${e.absolute}:${e.number}:${e.title}`)])
 		).toEqual([
@@ -449,11 +455,11 @@ describe('episodes in the database', () => {
 				.select()
 				.from(libraryEntries)
 				.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, id)));
-			const list = await seasonList(db, id, userId, entry);
+			const list = await seasonList(db, id, userId, entry, 'fr');
 			return { entry, seen: list.map((s) => s.episodes.map((e) => +e.seen).join('')).join(' ') };
 		};
 		const byNumber = async (season: number, number: number) =>
-			(await seasonList(db, id, userId, null))
+			(await seasonList(db, id, userId, null, 'fr'))
 				.find((s) => s.number === season)!
 				.episodes.find((e) => e.number === number)!.id;
 
@@ -472,7 +478,7 @@ describe('episodes in the database', () => {
 		expect(await views()).toHaveLength(2);
 
 		// A season: its aired episodes only; an earlier episode never moves progress back
-		const season2 = (await seasonList(db, id, userId, null)).find((x) => x.number === 2)!.id;
+		const season2 = (await seasonList(db, id, userId, null, 'fr')).find((x) => x.number === 2)!.id;
 		await markSeason(db, userId, id, season2);
 		expect((await state()).entry.progress).toBe(3);
 		await markEpisode(db, userId, id, await byNumber(1, 1), true);
@@ -571,7 +577,7 @@ describe('episodes in the database', () => {
 			}))
 		});
 		const [alice, bob] = [await newUser(), await newUser()];
-		const [e1, e2] = (await seasonList(db, id, alice, null))[0].episodes.map((e) => e.id);
+		const [e1, e2] = (await seasonList(db, id, alice, null, 'fr'))[0].episodes.map((e) => e.id);
 
 		expect(await rateEpisode(db, alice, id, e1, 80)).toBe(true);
 		await rateEpisode(db, alice, id, e1, 60); // one score per user and episode
@@ -579,11 +585,11 @@ describe('episodes in the database', () => {
 		expect(await rateEpisode(db, alice, await newMedia(12), e1, 50)).toBe(false);
 
 		// The season list carries each episode's visible average
-		const listed = (await seasonList(db, id, alice, null))[0];
+		const listed = (await seasonList(db, id, alice, null, 'fr'))[0];
 		expect(listed.episodes.map((e) => e.average)).toEqual([80, null]);
 		expect(listed.seen).toBe(0);
 
-		let page = (await episodePage(db, id, e1, alice, null))!;
+		let page = (await episodePage(db, id, e1, alice, null, 'fr'))!;
 		expect(page).toMatchObject({
 			label: 'S1E1',
 			overview: 'Synopsis',
@@ -596,13 +602,13 @@ describe('episodes in the database', () => {
 
 		// Bob hides his entry: his score leaves Alice's view, not his own
 		await db.update(libraryEntries).set({ isPrivate: true }).where(eq(libraryEntries.userId, bob));
-		page = (await episodePage(db, id, e1, alice, null))!;
+		page = (await episodePage(db, id, e1, alice, null, 'fr'))!;
 		expect(page.community).toMatchObject({ count: 1, average: 60 });
-		expect((await episodePage(db, id, e1, bob, null))!.community.count).toBe(2);
+		expect((await episodePage(db, id, e1, bob, null, 'fr'))!.community.count).toBe(2);
 
 		await rateEpisode(db, alice, id, e1, null);
-		expect((await episodePage(db, id, e1, alice, null))!.myScore).toBeNull();
-		expect((await episodePage(db, id, e2, alice, null))!.previous?.id).toBe(e1);
-		expect(await episodePage(db, await newMedia(13), e1, alice, null)).toBeNull();
+		expect((await episodePage(db, id, e1, alice, null, 'fr'))!.myScore).toBeNull();
+		expect((await episodePage(db, id, e2, alice, null, 'fr'))!.previous?.id).toBe(e1);
+		expect(await episodePage(db, await newMedia(13), e1, alice, null, 'fr')).toBeNull();
 	});
 });

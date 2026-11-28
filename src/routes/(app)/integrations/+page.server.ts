@@ -6,6 +6,7 @@ import { requireUser } from '#lib/server/guard.ts';
 import { integrations } from '#lib/server/db/schema.ts';
 import { JELLYFIN_TEMPLATE } from '#lib/server/jellyfin.ts';
 import type { RecentEvent } from '#lib/server/scrobble.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** 32 random bytes: the webhook URL is the only credential Jellyfin holds. */
@@ -50,12 +51,13 @@ export const actions: Actions = {
 	save: async ({ request, locals, url }) => {
 		const form = await request.formData();
 		const jellyfinUser = String(form.get('jellyfinUser') ?? '').trim();
-		if (jellyfinUser.length > 100) return fail(400, { error: 'Nom d’utilisateur trop long.' });
+		const m = messages(locals.locale).integrations;
+		if (jellyfinUser.length > 100) return fail(400, { error: m.userTooLong });
 		const [current] = await db
 			.select({ settings: integrations.settings })
 			.from(integrations)
 			.where(mine(requireUser(locals, url).id));
-		if (!current) return fail(404, { error: 'Intégration introuvable.' });
+		if (!current) return fail(404, { error: m.notFound });
 		await db
 			.update(integrations)
 			.set({

@@ -82,5 +82,10 @@ export async function loadImage(url: string | null | undefined, origin: string) 
 /** Response headers: crawlers and the proxy may keep a card for an hour. */
 export const pngResponse = (png: Uint8Array) =>
 	new Response(png as BodyInit, {
-		headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600' }
+		// The text follows the viewer's language (locale cookie)
+		headers: {
+			'content-type': 'image/png',
+			'cache-control': 'public, max-age=3600',
+			vary: 'cookie'
+		}
 	});

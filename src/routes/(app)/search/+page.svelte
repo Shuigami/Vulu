@@ -5,10 +5,13 @@
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
-	import { MEDIA_TYPES, typePlural } from '#lib/labels.ts';
+	import { MEDIA_TYPES } from '#lib/labels.ts';
 	import { opening } from '#lib/opening.svelte.ts';
 	import { byRelevance, relevance } from '#lib/relevance.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data, form }: PageProps = $props();
 	let adding = $state<string | null>(null);
@@ -71,22 +74,24 @@
 		data.type ? null : type ? results.filter((r) => r.type === type).length : results.length;
 </script>
 
-<svelte:head><title>{data.q ? `${data.q} · Recherche` : 'Recherche'} · Vulu</title></svelte:head>
+<svelte:head
+	><title>{data.q ? `${data.q} · ${m.common.search}` : m.common.search} · Vulu</title></svelte:head
+>
 
 <div class="mx-auto flex max-w-3xl flex-col gap-7">
 	{#if !data.q}
-		<h1 class="sr-only">Recherche</h1>
-		<p class="text-muted">Tape un titre dans la barre de recherche, en haut.</p>
+		<h1 class="sr-only">{m.common.search}</h1>
+		<p class="text-muted">{m.search.hint}</p>
 	{:else}
 		<div class="flex flex-col gap-4">
 			<h1
 				class="font-display text-2xl leading-tight font-extrabold tracking-tight break-words sm:text-[40px]"
 			>
-				<span class="text-muted">Résultats pour</span>
-				<span class="text-accent-ink">« {data.q} »</span>
+				<span class="text-muted">{m.search.resultsFor}</span>
+				<span class="text-accent-ink">{m.search.quoted(data.q)}</span>
 			</h1>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- filterHref() builds on resolve() -->
-			<nav class="scroll-row" aria-label="Filtrer par type">
+			<nav class="scroll-row" aria-label={m.library.byType}>
 				{#each [undefined, ...MEDIA_TYPES] as type (type ?? 'all')}
 					<!-- Empty types hide once every provider answered (before, chips would jump) -->
 					{#if searching || count(type) !== 0 || data.type === type}<a
@@ -94,7 +99,7 @@
 							class={data.type === type ? 'chip-on' : 'chip'}
 							aria-current={data.type === type ? 'page' : undefined}
 						>
-							{type ? typePlural[type] : 'Tous'}
+							{type ? m.typePlural[type] : m.library.all}
 							{#if count(type) !== null}<span class="font-medium tabular-nums opacity-60"
 									>{count(type)}</span
 								>{/if}
@@ -108,7 +113,7 @@
 
 		{#if data.members.length}
 			<section aria-labelledby="members" class="flex flex-col gap-2">
-				<h2 id="members" class="eyebrow">Membres</h2>
+				<h2 id="members" class="eyebrow">{m.search.members}</h2>
 				<ul class="flex flex-wrap gap-2">
 					{#each data.members as u (u.id)}
 						<li>
@@ -127,7 +132,7 @@
 		{/if}
 
 		<section aria-labelledby="results" class="flex flex-col gap-2">
-			<h2 id="results" class="sr-only">Œuvres</h2>
+			<h2 id="results" class="sr-only">{m.search.works}</h2>
 			{#if results.length}
 				<ul class="flex flex-col gap-2">
 					{#each results as r, index (r.key)}
@@ -175,7 +180,7 @@
 									<TypeTag type={r.type} />{r.year ?? ''}
 								</p>
 								{#if r.id && data.inLibrary.includes(r.id)}
-									<p class="mt-1 text-[13px] font-semibold text-success">Dans ta bibliothèque</p>
+									<p class="mt-1 text-[13px] font-semibold text-success">{m.quickAdd.inLibrary}</p>
 								{/if}
 							</div>
 							{#if !(r.id && data.inLibrary.includes(r.id))}
@@ -200,8 +205,8 @@
 									{/if}
 									<button
 										disabled={adding !== null}
-										aria-label="Ajouter {r.title} à ma bibliothèque"
-										title="Ajouter à ma bibliothèque"
+										aria-label={m.search.add(r.title)}
+										title={m.quickAdd.addToLibrary}
 										class="btn-ghost size-11 rounded-full px-0"
 										>{#if adding === r.key}<svg
 												aria-hidden="true"
@@ -213,7 +218,7 @@
 												stroke="currentColor"
 												stroke-width="2.2"
 												stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"></path></svg
-											><span class="sr-only">Ajout en cours</span>{:else}<svg
+											><span class="sr-only">{m.quickAdd.adding}</span>{:else}<svg
 												aria-hidden="true"
 												width="20"
 												height="20"
@@ -231,15 +236,15 @@
 				</ul>
 			{/if}
 			{#if searching}
-				<p class="text-sm text-muted" aria-live="polite">Recherche chez les fournisseurs…</p>
+				<p class="text-sm text-muted" aria-live="polite">{m.search.providers}</p>
 			{/if}
 			{#if !searching && failed}
 				<p class="text-sm text-accent-ink">
-					Certains fournisseurs n’ont pas répondu : des résultats peuvent manquer.
+					{m.search.failed}
 				</p>
 			{/if}
 			{#if !searching && !results.length}
-				<p class="text-muted">Aucun résultat pour « {data.q} ».</p>
+				<p class="text-muted">{m.search.none(data.q)}</p>
 			{/if}
 		</section>
 	{/if}

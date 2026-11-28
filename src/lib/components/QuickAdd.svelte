@@ -4,17 +4,11 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
-	import {
-		MEDIA_TYPES,
-		rewatchLabel,
-		statusLabel,
-		typeLabel,
-		typePlural,
-		unitLabel,
-		type EntryStatus,
-		type MediaType
-	} from '#lib/labels.ts';
+	import { MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	type Entry = { status: EntryStatus; progress: number };
 	type Result = {
@@ -32,13 +26,6 @@
 	};
 
 	const statuses: EntryStatus[] = ['planned', 'in_progress', 'completed'];
-	const unitOne: Record<MediaType, string | null> = {
-		movie: null,
-		tv: 'Épisode',
-		anime: 'Épisode',
-		manga: 'Chapitre',
-		book: 'Page'
-	};
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let inputs: HTMLInputElement[] = $state([]);
@@ -62,7 +49,7 @@
 	const query = $derived(q.trim());
 	const providersQuery = $derived(new URLSearchParams({ q: query }).toString());
 	const current = $derived(selected >= 0 ? results[selected] : undefined);
-	const unit = $derived(current ? unitOne[current.type] : null);
+	const unit = $derived(current ? m.unitOne[current.type] : null);
 	const mediaHref = (r: Result) => resolve('/(app)/media/[id]', { id: String(r.id) });
 	const key = (r: Result) => (r.externalId ? `${r.provider}:${r.externalId}` : r.id);
 	/** Same threshold as the main search (LOCAL_ENOUGH in search.ts). */
@@ -186,12 +173,12 @@
 		pending = false;
 		if (result?.type === 'success') {
 			r.entry = { status: as, progress: as === 'completed' ? (r.totalUnits ?? 0) : n };
-			toast(`« ${r.title} » ajouté (${statusLabel[as].toLowerCase()})`);
+			toast(m.quickAdd.added(r.title, m.status[as].toLowerCase()));
 		} else if (result?.type === 'redirect') {
 			dialog?.close();
 			await goto(result.location);
 		} else {
-			toastError('L’ajout a échoué, réessaie.');
+			toastError(m.quickAdd.addFailed);
 		}
 	}
 
@@ -202,15 +189,11 @@
 		const res = await postAction(`${mediaHref(r)}?/rewatch`, {}).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
 		pending = false;
-		if (result?.type !== 'success') return toastError('Échec, réessaie.');
+		if (result?.type !== 'success') return toastError(m.quickAdd.failed);
 		// A movie stays completed (one more viewing logged); the rest starts over
 		if (r.type !== 'movie') r.entry = { status: 'in_progress', progress: 0 };
 		dialog?.close();
-		toast(
-			r.type === 'manga' || r.type === 'book'
-				? `Bonne relecture de « ${r.title} »`
-				: `Bon visionnage de « ${r.title} »`
-		);
+		toast(m.quickAdd.enjoy(r.title, r.type === 'manga' || r.type === 'book'));
 	}
 
 	/** Imports a provider result through the search page's `open` action; returns its catalogue id. */
@@ -243,13 +226,13 @@
 
 	const entryText = (r: Result) => {
 		const e = r.entry!;
-		const u = unitOne[r.type];
+		const u = m.unitOne[r.type];
 		return e.status === 'in_progress' && u && e.progress
-			? `${statusLabel[e.status]} · ${u.toLowerCase()} ${e.progress}`
-			: statusLabel[e.status];
+			? `${m.status[e.status]} · ${u.toLowerCase()} ${e.progress}`
+			: m.status[e.status];
 	};
 	const meta = (r: Result) =>
-		[r.year, r.totalUnits && unitLabel[r.type] ? `${r.totalUnits} ${unitLabel[r.type]}` : null]
+		[r.year, r.totalUnits && m.unit[r.type] ? `${r.totalUnits} ${m.unit[r.type]}` : null]
 			.filter(Boolean)
 			.join(' · ');
 </script>
@@ -274,8 +257,8 @@
 			type="search"
 			autocomplete="off"
 			enterkeyhint="search"
-			placeholder="Quelle œuvre veux-tu ajouter ?"
-			aria-label="Chercher une œuvre"
+			placeholder={m.quickAdd.placeholder}
+			aria-label={m.startHere.search}
 			class="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted"
 			oninput={search}
 			{onkeydown}
@@ -284,13 +267,13 @@
 {/snippet}
 
 {#snippet typeChips(cls: string)}
-	<div class="flex gap-2 {cls}" role="group" aria-label="Type d’œuvre">
+	<div class="flex gap-2 {cls}" role="group" aria-label={m.quickAdd.type}>
 		{#each [null, ...MEDIA_TYPES] as t (t)}
 			<button
 				type="button"
 				aria-pressed={type === t}
 				class="{type === t ? 'chip-on' : 'chip'} min-h-9 shrink-0 px-3.5"
-				onclick={() => setType(t)}>{t ? typePlural[t] : 'Tout'}</button
+				onclick={() => setType(t)}>{t ? m.typePlural[t] : m.quickAdd.all}</button
 			>
 		{/each}
 	</div>
@@ -299,20 +282,16 @@
 {#snippet emptyState()}
 	{#if query.length >= 2 && answered && !loading && !remoteLoading && !results.length}
 		<div class="flex flex-col items-start gap-3 p-2">
-			<p class="text-sm text-muted">Rien trouvé pour « {query} ».</p>
+			<p class="text-sm text-muted">{m.quickAdd.nothing(query)}</p>
 			<a
 				href="{resolve('search')}?{providersQuery}"
 				class="btn-ghost text-sm"
-				onclick={() => dialog?.close()}>Ouvrir la recherche complète</a
+				onclick={() => dialog?.close()}>{m.quickAdd.fullSearch}</a
 			>
 		</div>
 	{:else if !results.length}
 		<p class="p-2 text-sm text-muted">
-			{loading
-				? 'Recherche…'
-				: remoteLoading
-					? 'Recherche chez TMDB, AniList et Open Library…'
-					: 'Tape le titre d’un film, d’une série, d’un anime, d’un manga ou d’un livre.'}
+			{loading ? m.quickAdd.searching : remoteLoading ? m.quickAdd.remote : m.quickAdd.hint}
 		</p>
 	{/if}
 {/snippet}
@@ -323,7 +302,7 @@
 			type="button"
 			disabled={pending}
 			class="btn-accent shrink-0 text-sm"
-			onclick={() => rewatch(r)}>{rewatchLabel[r.type].verb}</button
+			onclick={() => rewatch(r)}>{m.rewatch[r.type].verb}</button
 		>
 	{/if}
 {/snippet}
@@ -331,10 +310,11 @@
 {#snippet notFound(cls: string)}
 	<p class={cls}>
 		{#if remoteLoading}
-			Recherche chez TMDB, AniList et Open Library…
+			{m.quickAdd.remote}
 		{:else}
-			Pas trouvé ? <a href="{resolve('search')}?{providersQuery}" onclick={() => dialog?.close()}
-				>Ouvrir la recherche complète</a
+			{m.quickAdd.notFound}
+			<a href="{resolve('search')}?{providersQuery}" onclick={() => dialog?.close()}
+				>{m.quickAdd.fullSearch}</a
 			>
 		{/if}
 	</p>
@@ -345,7 +325,7 @@
 	 Closes on Escape (native) and on a click on the backdrop. -->
 <dialog
 	bind:this={dialog}
-	aria-label="Ajouter une œuvre"
+	aria-label={m.quickAdd.title}
 	class="max-h-none max-w-none overflow-hidden border-line bg-surface p-0 text-ink backdrop:bg-black/60 motion-safe:transition-[translate,opacity] motion-safe:duration-300 motion-safe:ease-out max-md:fixed max-md:inset-x-0 max-md:top-12 max-md:bottom-0 max-md:m-0 max-md:h-auto max-md:w-full max-md:rounded-t-3xl max-md:border-t md:mx-auto md:mt-[7vh] md:h-[min(42rem,86vh)] md:w-[min(60rem,calc(100vw-4rem))] md:rounded-[1.25rem] md:border md:shadow-[0_32px_80px_-16px_rgb(0_0_0/0.6)] max-md:motion-safe:starting:open:translate-y-full md:motion-safe:starting:open:-translate-y-2 md:motion-safe:starting:open:opacity-0"
 	style:translate={dragY ? `0 ${dragY}px` : null}
 	style:transition={drag ? 'none' : null}
@@ -368,11 +348,11 @@
 		>
 			<div aria-hidden="true" class="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-line"></div>
 			<div class="flex items-center justify-between px-4 pt-2">
-				<h2 class="font-display text-[22px] font-extrabold tracking-tight">Ajouter</h2>
+				<h2 class="font-display text-[22px] font-extrabold tracking-tight">{m.quickAdd.add}</h2>
 				<button
 					type="button"
 					class="min-h-11 cursor-pointer px-1 font-semibold text-muted hover:text-ink"
-					onclick={() => dialog?.close()}>Fermer</button
+					onclick={() => dialog?.close()}>{m.common.close}</button
 				>
 			</div>
 		</div>
@@ -389,7 +369,7 @@
 					class="grid grid-cols-3 gap-3 motion-safe:transition-opacity {loading
 						? 'opacity-60'
 						: ''}"
-					aria-label="Résultats"
+					aria-label={m.quickAdd.results}
 				>
 					{#each results as r, i (key(r))}
 						<li>
@@ -429,13 +409,13 @@
 									{#if r.entry}
 										<span
 											class="absolute bottom-1.5 left-1.5 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-[#7fd4b5]"
-											>{statusLabel[r.entry.status]}</span
+											>{m.status[r.entry.status]}</span
 										>
 									{/if}
 								</span>
 								<span class="truncate text-[13px] leading-tight font-semibold">{r.title}</span>
 								<span class="-mt-1 text-xs text-muted"
-									>{typeLabel[r.type]}{r.year ? ` · ${r.year}` : ''}</span
+									>{m.type[r.type]}{r.year ? ` · ${r.year}` : ''}</span
 								>
 							</button>
 						</li>
@@ -460,7 +440,7 @@
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate font-bold">{current.title}</span>
 						<span class="text-xs text-muted"
-							>{typeLabel[current.type]}{current.year ? ` · ${current.year}` : ''}</span
+							>{m.type[current.type]}{current.year ? ` · ${current.year}` : ''}</span
 						>
 					</span>
 					{#if !current.entry}
@@ -470,14 +450,14 @@
 				{#if current.entry}
 					<div class="flex items-center justify-between gap-3">
 						<span class="text-sm font-semibold text-success"
-							>Dans ta bibliothèque · {entryText(current)}</span
+							>{m.quickAdd.inLibrary} · {entryText(current)}</span
 						>
 						<span class="flex shrink-0 gap-2">
 							{@render rewatchButton(current)}
 							<a
 								href={mediaHref(current)}
 								class="btn-ghost shrink-0 text-sm"
-								onclick={() => dialog?.close()}>Ouvrir la fiche</a
+								onclick={() => dialog?.close()}>{m.entryMenu.open}</a
 							>
 						</span>
 					</div>
@@ -488,7 +468,7 @@
 								type="button"
 								disabled={pending}
 								class="{s === 'completed' ? 'btn-accent' : 'btn-ghost'} min-h-12 px-2"
-								onclick={() => current && add(current, s)}>{statusLabel[s]}</button
+								onclick={() => current && add(current, s)}>{m.status[s]}</button
 							>
 						{/each}
 					</div>
@@ -502,14 +482,12 @@
 		<div class="flex items-center gap-3 border-b border-line pr-3 pl-6">
 			{@render searchField(1, 'h-17 flex-1 text-[19px] font-medium')}
 			{#if answered && results.length}
-				<span class="text-xs text-muted"
-					>{results.length} résultat{results.length > 1 ? 's' : ''}</span
-				>
+				<span class="text-xs text-muted">{m.quickAdd.count(results.length)}</span>
 			{/if}
 			<button
 				type="button"
 				class="flex size-10 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"
-				aria-label="Fermer"
+				aria-label={m.common.close}
 				onclick={() => dialog?.close()}
 				><svg
 					aria-hidden="true"
@@ -529,7 +507,7 @@
 				{#if results.length}
 					<ul
 						role="listbox"
-						aria-label="Résultats"
+						aria-label={m.quickAdd.results}
 						class="flex flex-col gap-0.5 motion-safe:transition-opacity {loading
 							? 'opacity-60'
 							: ''}"
@@ -558,7 +536,9 @@
 										>
 									</span>
 									{#if r.entry}
-										<span class="text-xs font-semibold text-success">Dans ta biblio</span>
+										<span class="text-xs font-semibold text-success"
+											>{m.quickAdd.inLibraryShort}</span
+										>
 									{/if}
 								</button>
 							</li>
@@ -600,7 +580,7 @@
 							class="mt-auto flex items-center justify-between gap-4 rounded-2xl bg-surface-2 p-4"
 						>
 							<span class="text-sm"
-								><span class="font-semibold text-success">Dans ta bibliothèque</span>
+								><span class="font-semibold text-success">{m.quickAdd.inLibrary}</span>
 								<span class="text-muted">· {entryText(current)}</span></span
 							>
 							<span class="flex shrink-0 gap-2">
@@ -608,13 +588,13 @@
 								<a
 									href={mediaHref(current)}
 									class="btn-ghost shrink-0 text-sm"
-									onclick={() => dialog?.close()}>Ouvrir la fiche</a
+									onclick={() => dialog?.close()}>{m.entryMenu.open}</a
 								>
 							</span>
 						</div>
 					{:else}
 						<fieldset class="flex flex-col">
-							<legend class="mb-2.5 text-[13px] text-muted">Statut</legend>
+							<legend class="mb-2.5 text-[13px] text-muted">{m.quickAdd.status}</legend>
 							<div class="grid grid-cols-3 gap-1.5 rounded-2xl border border-line bg-bg p-1.5">
 								{#each statuses as s (s)}
 									<label
@@ -630,7 +610,7 @@
 											bind:group={status}
 											class="sr-only"
 										/>
-										{statusLabel[s]}
+										{m.status[s]}
 									</label>
 								{/each}
 							</div>
@@ -638,11 +618,13 @@
 
 						{#if status === 'in_progress' && unit}
 							<div class="flex items-center justify-between gap-4">
-								<label for="quick-add-progress" class="text-sm text-muted">Progression</label>
+								<label for="quick-add-progress" class="text-sm text-muted"
+									>{m.quickAdd.progress}</label
+								>
 								<div class="flex items-center gap-1 rounded-xl border border-line p-1">
 									<button
 										type="button"
-										aria-label="{unit} précédent"
+										aria-label={m.quickAdd.prevUnit(unit)}
 										class="flex h-9 w-10 cursor-pointer items-center justify-center rounded-lg bg-surface-2 text-lg font-bold disabled:opacity-40"
 										disabled={progress <= 0}
 										onclick={() => (progress = Math.max(0, progress - 1))}>−</button
@@ -662,7 +644,7 @@
 									</span>
 									<button
 										type="button"
-										aria-label="{unit} suivant"
+										aria-label={m.quickAdd.nextUnit(unit)}
 										class="flex h-9 w-10 cursor-pointer items-center justify-center rounded-lg bg-surface-2 text-lg font-bold disabled:opacity-40"
 										disabled={!!current.totalUnits && progress >= current.totalUnits}
 										onclick={() => (progress += 1)}>+</button
@@ -673,7 +655,7 @@
 
 						{#if status !== 'planned'}
 							<div class="flex items-center justify-between gap-4">
-								<span class="text-sm text-muted">Ma note</span>
+								<span class="text-sm text-muted">{m.quickAdd.myRating}</span>
 								<StarRating rated={rating} onrate={rate} />
 							</div>
 						{/if}
@@ -683,7 +665,7 @@
 								<a
 									href={mediaHref(current)}
 									class="btn-ghost text-sm"
-									onclick={() => dialog?.close()}>Voir la fiche</a
+									onclick={() => dialog?.close()}>{m.quickAdd.view}</a
 								>
 							{/if}
 							<button
@@ -691,14 +673,14 @@
 								class="btn-accent"
 								disabled={pending}
 								onclick={() => current && add(current)}
-								>{pending ? 'Ajout…' : 'Ajouter à ma bibliothèque'}
+								>{pending ? m.quickAdd.adding : m.quickAdd.addToLibrary}
 								<kbd class="font-sans text-on-accent/60" aria-hidden="true">↵</kbd></button
 							>
 						</div>
 					{/if}
 				{:else}
 					<div class="m-auto max-w-[28ch] text-center text-sm text-muted">
-						Choisis une œuvre à gauche pour la voir ici et l’ajouter.
+						{m.quickAdd.pick}
 					</div>
 				{/if}
 			</div>

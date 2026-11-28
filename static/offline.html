@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#121114" media="(prefers-color-scheme: dark)" />
 		<link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
-		<title>Hors ligne · Vulu</title>
+		<title>Offline · Vulu</title>
 		<style>
 			:root {
 				--bg: #f7f4ee;
@@ -64,9 +64,20 @@
 	<body>
 		<main>
 			<p class="muted">Vulu</p>
-			<h1>Hors ligne</h1>
-			<p>Cette page a besoin d’une connexion. Vérifie ton réseau, puis réessaie.</p>
-			<button type="button" onclick="location.reload()">Réessayer</button>
+			<h1 id="title">Offline</h1>
+			<p id="text">This page needs a connection. Check your network, then try again.</p>
+			<button id="retry" type="button" onclick="location.reload()">Try again</button>
 		</main>
+		<script>
+			// Static page served by the service worker: the language comes from the picker's cookie
+			if (/(?:^|; )locale=fr(?:;|$)/.test(document.cookie)) {
+				document.documentElement.lang = 'fr';
+				document.title = 'Hors ligne · Vulu';
+				document.getElementById('title').textContent = 'Hors ligne';
+				document.getElementById('text').textContent =
+					'Cette page a besoin d’une connexion. Vérifie ton réseau, puis réessaie.';
+				document.getElementById('retry').textContent = 'Réessayer';
+			}
+		</script>
 	</body>
 </html>

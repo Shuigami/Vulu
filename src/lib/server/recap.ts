@@ -2,7 +2,8 @@
 // then pages and images only show a teaser, so no data can leak through the HTML or previews.
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { MEDIA_TYPES, type MediaType } from '../labels';
-import { TIMEZONE } from './calendar';
+import type { Locale } from '../i18n';
+import { dateFormat, TIMEZONE } from './calendar';
 import type { Db } from './db';
 import { activityEvents, genres, libraryEntries, media, mediaGenres, users } from './db/schema';
 import { visibleTo } from './social';
@@ -24,15 +25,8 @@ export const recapOpen = (now = new Date()) => now >= RECAP_RELEASE;
 
 const zeros = () => Object.fromEntries(MEDIA_TYPES.map((t) => [t, 0])) as Record<MediaType, number>;
 
-export type Personality = { title: string; text: string };
-
-const DOMINANT: Record<MediaType, Personality> = {
-	movie: { title: 'Cinéphile', text: 'La salle obscure, c’est ta deuxième maison.' },
-	tv: { title: 'Binge-watcher', text: 'Encore un épisode… et puis un autre.' },
-	anime: { title: 'Otaku assumé', text: 'Les openings, tu les connais par cœur.' },
-	manga: { title: 'Dévoreur de mangas', text: 'Un tome n’attend jamais longtemps.' },
-	book: { title: 'Rat de bibliothèque', text: 'Ta pile à lire ne fait pas peur.' }
-};
+/** Key of a fun label (`recap.personalities` in the dictionaries): the dominant type, or a habit. */
+export type Personality = MediaType | 'night' | 'all';
 
 /** A fun label from the year's numbers; null for an empty year. */
 export function personality(r: {
@@ -43,14 +37,11 @@ export function personality(r: {
 }): Personality | null {
 	const total = MEDIA_TYPES.reduce((n, t) => n + r.completed[t], 0);
 	if (!total) return null;
-	if (r.tracked >= 20 && r.nightShare >= 0.35)
-		return { title: 'Oiseau de nuit', text: 'Tu vis quand les autres dorment.' };
-	if (MEDIA_TYPES.filter((t) => r.completed[t] >= 3).length >= 3)
-		return { title: 'Touche-à-tout', text: 'Tu ne choisis pas : tu prends tout.' };
-	const top = [...MEDIA_TYPES].sort(
+	if (r.tracked >= 20 && r.nightShare >= 0.35) return 'night';
+	if (MEDIA_TYPES.filter((t) => r.completed[t] >= 3).length >= 3) return 'all';
+	return [...MEDIA_TYPES].sort(
 		(a, b) => r.completed[b] - r.completed[a] || r.minutes[b] - r.minutes[a]
 	)[0];
-	return DOMINANT[top];
 }
 
 /**
@@ -211,14 +202,8 @@ export type YearRecap = Awaited<ReturnType<typeof yearRecap>>;
 export const daysToRelease = (now = new Date()) =>
 	Math.max(0, Math.ceil((RECAP_RELEASE.getTime() - now.getTime()) / 86_400_000));
 
-/** "1er décembre": the release day as the pages and cards say it. */
-export function releaseLabel(d = RECAP_RELEASE) {
-	const [day, month] = new Intl.DateTimeFormat('fr-FR', {
-		timeZone: TIMEZONE,
-		day: 'numeric',
-		month: 'long'
-	})
-		.format(d)
-		.split(' ');
-	return `${day === '1' ? '1er' : day} ${month}`;
+/** "1 December" / "1er décembre": the release day as the pages and cards say it. */
+export function releaseLabel(locale: Locale, d = RECAP_RELEASE) {
+	const label = dateFormat(locale, { day: 'numeric', month: 'long' }).format(d);
+	return locale === 'fr' ? label.replace(/^1 /, '1er ') : label;
 }

@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { toast } from '#lib/toast.svelte.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	// The system share sheet on phones, otherwise the link is copied
 	let {
@@ -21,8 +24,8 @@
 			return;
 		}
 		await navigator.clipboard.writeText(url);
-		toast('Lien copié');
+		toast(m.common.linkCopied);
 	}
 </script>
 
-<button type="button" class={cls} onclick={share}>Partager</button>
+<button type="button" class={cls} onclick={share}>{m.common.share}</button>

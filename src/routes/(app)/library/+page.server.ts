@@ -10,6 +10,7 @@ import {
 } from '#lib/server/library.ts';
 import { withSeasons } from '#lib/server/episodes.ts';
 import { isEntryStatus, isMediaType } from '#lib/labels.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const PAGE_SIZE = 60;
@@ -56,6 +57,6 @@ export const actions: Actions = {
 	increment: async ({ request, locals, url }) => {
 		const entryId = Number((await request.formData()).get('entryId'));
 		if (!(await incrementProgress(db, requireUser(locals, url).id, entryId)))
-			error(404, 'Entrée introuvable');
+			error(404, messages(locals.locale).errors.entryNotFound);
 	}
 };

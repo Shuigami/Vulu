@@ -83,7 +83,7 @@ describe('Letterboxd export', () => {
 		expect(parseLetterboxd(await readLetterboxdFiles([csv]))).toHaveLength(2);
 		const other = new File(['a,b\n1,2'], 'other.csv');
 		await expect(readLetterboxdFiles([other]).then(parseLetterboxd)).rejects.toThrow(
-			/Aucun fichier Letterboxd/
+			'letterboxdNoFiles'
 		);
 	});
 });

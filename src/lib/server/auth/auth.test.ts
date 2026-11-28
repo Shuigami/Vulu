@@ -58,6 +58,23 @@ describe('sign-up', () => {
 		expect((b.user as { username: string }).username).toBe(`${local}_2`);
 		await db.delete(users).where(like(users.email, second));
 	});
+
+	it('stores the language the visitor was browsing in (#99)', async () => {
+		const fr = await auth.api.signUpEmail({
+			body: { email: email('dora'), password: 'correct horse battery', name: 'Dora' },
+			headers: new Headers({ cookie: 'locale=fr' })
+		});
+		const en = await signUp({ email: email('eve') });
+		const odd = await auth.api.signUpEmail({
+			body: { email: email('finn'), password: 'correct horse battery', name: 'Finn' },
+			headers: new Headers({ cookie: 'locale=xx' })
+		});
+		const locale = async (id: string) =>
+			(await db.select({ locale: users.locale }).from(users).where(eq(users.id, id)))[0].locale;
+		expect(await locale(fr.user.id)).toBe('fr');
+		expect(await locale(en.user.id)).toBe('en');
+		expect(await locale(odd.user.id)).toBe('en');
+	});
 });
 
 describe('account linking', () => {

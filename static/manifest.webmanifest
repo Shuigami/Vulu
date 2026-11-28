@@ -1,8 +1,8 @@
 {
 	"name": "Vulu",
 	"short_name": "Vulu",
-	"description": "Films, séries, anime, mangas et livres dans une seule bibliothèque.",
-	"lang": "fr",
+	"description": "Movies, TV shows, anime, manga and books in one library.",
+	"lang": "en",
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",

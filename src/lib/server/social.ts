@@ -1,6 +1,6 @@
 // Social: follows, public profiles and the activity feed of followed users.
 import { and, desc, eq, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
-import { activityVerb } from '../labels';
+import { messages, type Locale } from '../i18n';
 import { timeAgo } from './calendar';
 import type { Db } from './db';
 import { activityEvents, follows, libraryEntries, media, reviewLikes, users } from './db/schema';
@@ -229,7 +229,7 @@ export async function feed(
 }
 
 /** Feed items ready for the page: labels and dates formatted on the server. */
-export const feedView = (items: FeedItem[], now = new Date()) =>
+export const feedView = (items: FeedItem[], locale: Locale, now = new Date()) =>
 	items.map((i) => ({
 		key: `${i.id}`,
 		username: i.username,
@@ -239,9 +239,9 @@ export const feedView = (items: FeedItem[], now = new Date()) =>
 		title: i.title,
 		type: i.type,
 		posterUrl: i.posterUrl,
-		verb: activityVerb(i.kinds, i.type),
+		verb: messages(locale).activityVerb(i.kinds, i.type === 'manga' || i.type === 'book'),
 		score: i.score,
-		when: timeAgo(i.occurredAt, now)
+		when: timeAgo(i.occurredAt, locale, now)
 	}));
 
 /** Members' ratings of a media: count, average (/100) and 10 buckets (0-9, …, 90-100). */

@@ -5,6 +5,7 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import { followNavigation, sliding } from '#lib/browse.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
@@ -12,6 +13,9 @@
 	import { opening } from '#lib/opening.svelte.ts';
 	import { openSearch, searchUi } from '#lib/search-ui.svelte.ts';
 	import type { LayoutProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data, children }: LayoutProps = $props();
 
@@ -35,36 +39,36 @@
 
 	// Main sections: in the header on wide screens, in the bottom tab bar on phones.
 	// `icon` is the inner SVG markup of a 24x24 stroked icon.
-	const links = [
+	const links = $derived([
 		{
 			href: resolve(''),
-			label: 'Accueil',
+			label: m.nav.home,
 			icon: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'
 		},
 		{
 			href: resolve('library'),
-			label: 'Bibliothèque',
+			label: m.nav.library,
 			icon: '<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="18" rx="1"/><path d="m17 4.2 2.9-.8 3 16.4-2.9.8z"/>'
 		},
 		{
 			href: resolve('lists'),
-			label: 'Listes',
+			label: m.nav.lists,
 			icon: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'
 		},
 		{
 			href: resolve('calendar'),
-			label: 'Calendrier',
+			label: m.nav.calendar,
 			icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'
 		}
-	];
+	]);
 	// Less frequent pages: in the account menu
-	const more = [
-		{ href: resolve('activity'), label: 'Activité' },
-		{ href: resolve('stats'), label: 'Statistiques' },
-		{ href: resolve('import'), label: 'Importer' },
-		{ href: resolve('integrations'), label: 'Intégrations' },
-		{ href: resolve('settings'), label: 'Paramètres' }
-	];
+	const more = $derived([
+		{ href: resolve('activity'), label: m.nav.activity },
+		{ href: resolve('stats'), label: m.nav.stats },
+		{ href: resolve('import'), label: m.nav.import },
+		{ href: resolve('integrations'), label: m.nav.integrations },
+		{ href: resolve('settings'), label: m.nav.settings }
+	]);
 	const isCurrent = (href: string) =>
 		href === resolve('') ? page.url.pathname === href : page.url.pathname.startsWith(href);
 
@@ -125,7 +129,7 @@
 				? 'max-md:hidden'
 				: ''}">vulu<span class="text-accent">.</span></a
 		>
-		<nav aria-label="Navigation principale" class="hidden gap-1 text-sm md:flex">
+		<nav aria-label={m.nav.main} class="hidden gap-1 text-sm md:flex">
 			{#each links as link (link.href)}
 				{@const current = isCurrent(link.href)}
 				<a
@@ -148,15 +152,15 @@
 			<button
 				type="button"
 				class="cursor-pointer text-sm font-semibold text-muted hover:text-ink md:hidden"
-				onclick={() => (searchUi.open = false)}>Annuler</button
+				onclick={() => (searchUi.open = false)}>{m.common.cancel}</button
 			>
 		{/if}
 		<div class="ml-auto flex items-center gap-2 {searchUi.open ? 'max-md:hidden' : ''}">
 			{#if data.user}
 				<button
 					type="button"
-					aria-label="Ajouter une œuvre"
-					title="Ajouter une œuvre"
+					aria-label={m.quickAdd.title}
+					title={m.quickAdd.title}
 					class="hidden size-10 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent hover:brightness-110 md:flex"
 					onclick={() => quickAdd?.open()}
 				>
@@ -166,7 +170,7 @@
 			{/if}
 			<button
 				type="button"
-				aria-label="Ouvrir la recherche"
+				aria-label={m.nav.openSearch}
 				class="flex size-10 cursor-pointer items-center justify-center rounded-full text-ink hover:bg-surface-2 md:hidden"
 				onclick={openSearch}
 				><svg
@@ -184,7 +188,7 @@
 			{#if data.user}
 				<details bind:this={menu} class="relative">
 					<summary
-						aria-label="Mon compte"
+						aria-label={m.nav.account}
 						class="flex cursor-pointer list-none items-center rounded-full border border-line p-0.5 hover:border-muted [&::-webkit-details-marker]:hidden"
 					>
 						<Avatar
@@ -199,7 +203,7 @@
 							class="flex flex-col rounded-lg px-3 py-2.5 text-ink no-underline hover:bg-surface-2"
 						>
 							<span class="font-semibold">{data.user.displayName || data.user.username}</span>
-							<span class="text-[13px] text-muted">Voir mon profil</span>
+							<span class="text-[13px] text-muted">{m.nav.profile}</span>
 						</a>
 						<div class="my-1 border-t border-line"></div>
 						{#each more as link (link.href)}
@@ -216,7 +220,7 @@
 						<button
 							type="button"
 							class="flex min-h-10 cursor-pointer items-center rounded-lg px-3 text-left text-muted hover:bg-surface-2 hover:text-ink"
-							onclick={signOut}>Se déconnecter</button
+							onclick={signOut}>{m.nav.signOut}</button
 						>
 					</div>
 				</details>
@@ -226,7 +230,7 @@
 					href="{resolve('login')}?redirectTo={encodeURIComponent(
 						page.url.pathname + page.url.search
 					)}"
-					class="btn-accent px-4 text-sm no-underline">Se connecter</a
+					class="btn-accent px-4 text-sm no-underline">{m.nav.signIn}</a
 				>
 			{/if}
 		</div>
@@ -245,10 +249,13 @@
 	class="mx-auto max-w-6xl border-t border-line px-4 pt-8 pb-36 text-xs text-muted sm:px-6 md:pb-12"
 >
 	<!-- The TMDB attribution sits on the privacy page, under Sources -->
-	<p>
-		Données : TMDB, AniList et Open Library ·
-		<a href="{resolve('privacy')}#sources">Sources et confidentialité</a>
-	</p>
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<p>
+			{m.nav.data}
+			<a href="{resolve('privacy')}#sources">{m.nav.sources}</a>
+		</p>
+		<LocalePicker />
+	</div>
 </footer>
 
 {#if data.user}
@@ -284,7 +291,7 @@
 {/snippet}
 
 <nav
-	aria-label="Navigation principale"
+	aria-label={m.nav.main}
 	class="fixed inset-x-0 bottom-0 z-40 grid {data.user
 		? 'grid-cols-5'
 		: 'grid-cols-4'} border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur transition-transform md:hidden {navHidden
@@ -301,7 +308,7 @@
 		>
 			<button
 				type="button"
-				aria-label="Ajouter une œuvre"
+				aria-label={m.quickAdd.title}
 				class="flex cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent ring-4 ring-bg {page
 					.route.id === '/(app)/media/[id]'
 					? 'size-11'

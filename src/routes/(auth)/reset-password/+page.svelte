@@ -4,6 +4,9 @@
 	import { page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
 	import { authErrorMessage } from '#lib/auth-errors.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	// Better Auth redirects here with ?token=… or ?error=INVALID_TOKEN
 	const token = page.url.searchParams.get('token');
@@ -16,14 +19,14 @@
 		const form = new FormData(event.currentTarget as HTMLFormElement);
 		const newPassword = String(form.get('password'));
 		if (newPassword !== form.get('confirm')) {
-			error = 'Les deux mots de passe ne correspondent pas.';
+			error = m.reset.mismatch;
 			return;
 		}
 		pending = true;
 		const { error: err } = await authClient.resetPassword({ newPassword, token: token! });
 		pending = false;
 		if (err) {
-			error = authErrorMessage(err.code);
+			error = authErrorMessage(err.code, m);
 			return;
 		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- query on a resolved path
@@ -31,23 +34,23 @@
 	}
 </script>
 
-<svelte:head><title>Nouveau mot de passe · Vulu</title></svelte:head>
+<svelte:head><title>{m.reset.title} · Vulu</title></svelte:head>
 
 <h1 class="font-display text-[40px] leading-tight font-extrabold tracking-tight">
-	Nouveau mot de passe
+	{m.reset.title}
 </h1>
 
 {#if !token || linkError}
 	<p role="alert" class="text-sm text-danger">
-		Ce lien n’est plus valable : il a peut-être expiré ou déjà servi.
+		{m.reset.invalid}
 	</p>
 	<p class="text-center text-sm">
-		<a href={resolve('forgot-password')} class="font-semibold">Demander un nouveau lien</a>
+		<a href={resolve('forgot-password')} class="font-semibold">{m.reset.newLink}</a>
 	</p>
 {:else}
 	<form class="flex flex-col gap-3.5" onsubmit={submit}>
 		<label class="flex flex-col gap-1.5 text-sm font-medium">
-			Nouveau mot de passe
+			{m.reset.title}
 			<input
 				name="password"
 				type="password"
@@ -58,7 +61,7 @@
 			/>
 		</label>
 		<label class="flex flex-col gap-1.5 text-sm font-medium">
-			Confirmer
+			{m.reset.confirm}
 			<input
 				name="confirm"
 				type="password"
@@ -69,8 +72,7 @@
 			/>
 		</label>
 		{#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
-		<button type="submit" disabled={pending} class="mt-1 btn-accent">Changer le mot de passe</button
-		>
+		<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.reset.submit}</button>
 	</form>
-	<p class="text-center text-[13px] text-muted">Tes autres sessions seront déconnectées.</p>
+	<p class="text-center text-[13px] text-muted">{m.reset.sessions}</p>
 {/if}

@@ -48,8 +48,9 @@ export function seasonAt(
 }
 
 /** "S3 · Ép. 5/12", or "S3 · Ép. 5" without the season's count. */
-export const seasonLabel = (p: SeasonPosition, withCount = true) =>
-	`S${p.season} · Ép. ${p.seen}${withCount ? `/${p.count}` : ''}`;
+/** "S3 · Ep. 5/12"; `ep` is the dictionary's short "Ep." (`home.ep`). */
+export const seasonLabel = (p: SeasonPosition, ep: string, withCount = true) =>
+	`S${p.season} · ${ep} ${p.seen}${withCount ? `/${p.count}` : ''}`;
 
 /** Ranges of the media page's season list (specials and the anime group without season left out). */
 export function rangesOf(

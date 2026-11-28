@@ -1,19 +1,24 @@
 import { building } from '$app/env';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
+import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/app.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const session = building ? null : await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
+	// Account language when signed in, else the visitor's choice, else English
+	const chosen = session?.user.locale ?? event.cookies.get(LOCALE_COOKIE);
+	event.locals.locale = isLocale(chosen) ? chosen : DEFAULT_LOCALE;
 	// Set by the theme toggle; empty means "follow the system" (layout.css).
 	const cookie = event.cookies.get('theme');
 	const theme = cookie === 'light' || cookie === 'dark' ? cookie : '';
 	const themed: typeof resolve = (e, opts) =>
 		resolve(e, {
 			...opts,
-			transformPageChunk: ({ html }) => html.replace('%vulu.theme%', theme)
+			transformPageChunk: ({ html }) =>
+				html.replace('%vulu.theme%', theme).replace('%vulu.lang%', event.locals.locale)
 		});
 	// Serves /api/auth/* and passes every other request to SvelteKit.
 	return svelteKitHandler({ event, resolve: themed, auth, building });

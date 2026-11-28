@@ -27,19 +27,20 @@ import {
 } from '#lib/server/lists.ts';
 import { markEpisode, markSeason, seasonList } from '#lib/server/episodes.ts';
 import { likeReview, mediaEntries, ratingSummary } from '#lib/server/social.ts';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 import { fromScale, isEntryStatus } from '#lib/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const parseId = (raw: string) => {
+const parseId = (raw: string, locale: Locale) => {
 	const id = Number(raw);
-	if (!Number.isInteger(id) || id <= 0) error(404, 'Œuvre introuvable');
+	if (!Number.isInteger(id) || id <= 0) error(404, messages(locale).errors.workNotFound);
 	return id;
 };
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
-	const id = parseId(params.id);
+	const id = parseId(params.id, locals.locale);
 	const [m] = await db.select().from(media).where(eq(media.id, id));
-	if (!m) error(404, 'Œuvre introuvable');
+	if (!m) error(404, messages(locals.locale).errors.workNotFound);
 	const [entry] = await db
 		.select()
 		.from(libraryEntries)
@@ -50,8 +51,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		.where(eq(mediaExternalIds.mediaId, id));
 	const next = await nextEpisode(db, id, startOfToday());
 	const upcoming = next && {
-		episode: episodeLabel(next),
-		...describeAirDate(next.airDate!)
+		episode: episodeLabel(next, locals.locale),
+		...describeAirDate(next.airDate!, locals.locale)
 	};
 	const viewerId = viewerOf(locals);
 	const franchise = m.type === 'anime' && !!m.totalUnitsSecondary;
@@ -80,7 +81,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		// Anime without a TMDB match only have their upcoming episodes: the progress grid stays.
 		// Franchises (AniList seasons chained, docs/franchises-anime.md) always have theirs.
 		m.type === 'tv' || franchise || typeof m.extra.tmdbId === 'string'
-			? seasonList(db, id, viewerId, entry ?? null)
+			? seasonList(db, id, viewerId, entry ?? null, locals.locale)
 			: []
 	]);
 	// Imports only fetch episodes of airing shows: fetch a finished show's on its first visit.
@@ -103,8 +104,14 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		upcoming,
 		ratings,
 		followed,
-		reviews: reviews.map(({ updatedAt, ...r }) => ({ ...r, when: timeAgo(updatedAt) })),
-		journal: journal.map(({ occurredAt, ...e }) => ({ ...e, when: timeAgo(occurredAt) })),
+		reviews: reviews.map(({ updatedAt, ...r }) => ({
+			...r,
+			when: timeAgo(updatedAt, locals.locale)
+		})),
+		journal: journal.map(({ occurredAt, ...e }) => ({
+			...e,
+			when: timeAgo(occurredAt, locals.locale)
+		})),
 		minutesSpent: time?.minutes ?? 0,
 		lists,
 		seasons,
@@ -113,8 +120,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	};
 };
 
-/** Validates the library form; returns the fields or an error message (French, shown in the UI). */
-function parseEntryForm(form: FormData, ratingScale: number): EntryPatch | string {
+/** Validates the library form; returns the fields or an error message (in `locale`, shown in the UI). */
+function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): EntryPatch | string {
+	const m = messages(locale);
 	const int = (name: string) => {
 		const v = Number(form.get(name) || 0);
 		return Number.isInteger(v) && v >= 0 && v <= 1_000_000 ? v : null;
@@ -129,20 +137,20 @@ function parseEntryForm(form: FormData, ratingScale: number): EntryPatch | strin
 			.slice(0, 5000) || null;
 
 	const status = form.get('status');
-	if (!isEntryStatus(status)) return 'Statut invalide.';
+	if (!isEntryStatus(status)) return m.errors.invalidStatus;
 	const progress = int('progress');
 	const progressSecondary = int('progressSecondary');
 	const repeatCount = int('repeatCount');
 	if (progress === null || progressSecondary === null || repeatCount === null)
-		return 'Progression invalide.';
+		return m.media.badProgress;
 
 	const rawScore = String(form.get('score') ?? '').replace(',', '.');
 	const scoreValue = Number(rawScore);
 	if (rawScore !== '' && !(scoreValue >= 0 && scoreValue <= ratingScale))
-		return `La note doit être comprise entre 0 et ${ratingScale}.`;
+		return m.media.scoreRange(ratingScale);
 	const startedOn = date('startedOn');
 	const completedOn = date('completedOn');
-	if (startedOn === undefined || completedOn === undefined) return 'Date invalide.';
+	if (startedOn === undefined || completedOn === undefined) return m.media.badDate;
 
 	return {
 		status,
@@ -172,15 +180,15 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const listId = Number(form.get('listId'));
 		if (!Number.isInteger(listId)) return fail(400);
-		const mediaId = parseId(params.id);
+		const mediaId = parseId(params.id, locals.locale);
 		const toggle = form.get('has') === 'true' ? removeFromList : addToList;
 		await toggle(db, requireUser(locals, url).id, listId, mediaId);
 	},
 	newList: async ({ params, request, locals, url }) => {
-		const input = parseListInput(await request.formData());
+		const input = parseListInput(await request.formData(), locals.locale);
 		if (typeof input === 'string') return fail(400, { listError: input });
 		const listId = await createList(db, requireUser(locals, url).id, input);
-		await addToList(db, requireUser(locals, url).id, listId, parseId(params.id));
+		await addToList(db, requireUser(locals, url).id, listId, parseId(params.id, locals.locale));
 	},
 	add: async ({ params, request, locals, url }) => {
 		const form = await request.formData();
@@ -188,7 +196,11 @@ export const actions: Actions = {
 		const progress = Number(form.get('progress') ?? 0);
 		// Quick add: an optional score out of 100
 		const score = Number(form.get('score') || NaN);
-		const entryId = await addToLibrary(db, requireUser(locals, url).id, parseId(params.id));
+		const entryId = await addToLibrary(
+			db,
+			requireUser(locals, url).id,
+			parseId(params.id, locals.locale)
+		);
 		// Added straight as "in progress" or "completed": the usual rules fill in dates and progress
 		if (isEntryStatus(status) && status !== 'planned') {
 			const patch: EntryPatch = { status };
@@ -203,7 +215,7 @@ export const actions: Actions = {
 	update: async ({ request, locals, url }) => {
 		const form = await request.formData();
 		const entryId = Number(form.get('entryId'));
-		const parsed = parseEntryForm(form, requireUser(locals, url).ratingScale ?? 5);
+		const parsed = parseEntryForm(form, requireUser(locals, url).ratingScale ?? 5, locals.locale);
 		if (typeof parsed === 'string') return fail(400, { error: parsed });
 		// Only send what changed, so automatic rules (e.g. completing at the last episode) apply
 		const ok = await updateEntry(db, requireUser(locals, url).id, entryId, (current) =>
@@ -211,7 +223,7 @@ export const actions: Actions = {
 				Object.entries(parsed).filter(([k, v]) => current[k as keyof typeof current] !== v)
 			)
 		);
-		if (!ok) error(404, 'Entrée introuvable');
+		if (!ok) error(404, messages(locals.locale).errors.entryNotFound);
 		return { saved: true };
 	},
 
@@ -222,9 +234,13 @@ export const actions: Actions = {
 			.select({ id: libraryEntries.id })
 			.from(libraryEntries)
 			.where(
-				and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, parseId(params.id)))
+				and(
+					eq(libraryEntries.userId, userId),
+					eq(libraryEntries.mediaId, parseId(params.id, locals.locale))
+				)
 			);
-		if (!entry || !(await rewatchEntry(db, userId, entry.id))) error(404, 'Entrée introuvable');
+		if (!entry || !(await rewatchEntry(db, userId, entry.id)))
+			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 
 	episode: async ({ params, request, locals, url }) => {
@@ -235,19 +251,19 @@ export const actions: Actions = {
 		const ok = await markEpisode(
 			db,
 			userId,
-			parseId(params.id),
+			parseId(params.id, locals.locale),
 			episodeId,
 			form.get('seen') === 'true'
 		);
-		if (!ok) error(404, 'Épisode introuvable');
+		if (!ok) error(404, messages(locals.locale).errors.episodeNotFound);
 	},
 
 	season: async ({ params, request, locals, url }) => {
 		const seasonId = Number((await request.formData()).get('seasonId'));
 		if (!Number.isInteger(seasonId)) return fail(400);
 		const userId = requireUser(locals, url).id;
-		if (!(await markSeason(db, userId, parseId(params.id), seasonId)))
-			error(404, 'Saison introuvable');
+		if (!(await markSeason(db, userId, parseId(params.id, locals.locale), seasonId)))
+			error(404, messages(locals.locale).errors.seasonNotFound);
 	},
 
 	remove: async ({ request, locals, url }) => {

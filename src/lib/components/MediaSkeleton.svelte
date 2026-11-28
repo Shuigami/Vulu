@@ -3,6 +3,9 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import type { MediaType } from '#lib/labels.ts';
 	import type { Peek } from '#lib/browse.svelte.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	// `work`: what is already known of the work (swiping, #97), shown instead of the shimmer.
 	// `backdropUrl` undefined means not known yet (a backdrop is assumed), null means none.
@@ -19,7 +22,7 @@
 	<div class="fixed inset-x-0 top-0 z-50 h-1" aria-hidden="true">
 		<div class="loading-bar h-full bg-accent"></div>
 	</div>
-	<p class="sr-only" role="status">Chargement de l’œuvre…</p>
+	<p class="sr-only" role="status">{m.browse.loading}</p>
 {/if}
 
 <div class="flex flex-col gap-6 sm:gap-10" aria-hidden="true">

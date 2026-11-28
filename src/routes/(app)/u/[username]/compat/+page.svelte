@@ -7,6 +7,9 @@
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import { toScale } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 	const other = $derived(data.other);
@@ -19,10 +22,10 @@
 </script>
 
 <Meta
-	title={me ? `${me.name} & ${other.name}` : `Compatibilité avec ${other.name}`}
+	title={me ? `${me.name} & ${other.name}` : m.compat.with(other.name)}
 	description={r?.percent != null
-		? `${r.percent} % compatibles sur ${r.shared} œuvres notées en commun. ${data.verdict}.`
-		: `Compare tes goûts en films, séries, anime, mangas et livres avec ${other.name} sur Vulu.`}
+		? m.compat.summary(r.percent, r.shared, data.verdict ?? '')
+		: m.compat.invite(other.name)}
 	card={me
 		? `${sharePath.replace('/compat?', '/compat/card.png?')}`
 		: `/u/${other.username}/card.png`}
@@ -42,7 +45,9 @@
 		/>
 	</div>
 	<p class="eyebrow">
-		{me ? `${data.isViewer ? 'Toi' : me.name} & ${other.name}` : `Toi & ${other.name}`}
+		{me
+			? `${data.isViewer ? m.compat.you : me.name} & ${other.name}`
+			: `${m.compat.you} & ${other.name}`}
 	</p>
 
 	{#if !me}
@@ -54,25 +59,23 @@
 			87 %
 		</p>
 		<p class="max-w-md text-lg">
-			À quel point tes goûts collent-ils à ceux de {other.name} ? Crée ton compte, note quelques œuvres
-			et découvre-le.
+			{m.compat.teaser(other.name)}
 		</p>
 		<div class="flex flex-wrap justify-center gap-2">
-			<a href={resolve('signup')} class="btn-accent px-6">Créer mon compte</a>
+			<a href={resolve('signup')} class="btn-accent px-6">{m.signup.submit}</a>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- query on a resolved path -->
 			<a href={`${resolve('login')}?redirectTo=${encodeURIComponent(back)}`} class="btn-ghost"
-				>Se connecter</a
+				>{m.nav.signIn}</a
 			>
 		</div>
 	{:else if !r}
-		<p class="text-muted">C’est toi ! Compare-toi plutôt avec quelqu’un d’autre.</p>
+		<p class="text-muted">{m.compat.self}</p>
 	{:else if r.percent === null}
 		<p class="font-display text-[40px] leading-tight font-extrabold">
-			Pas encore assez d’œuvres en commun
+			{m.cards.notEnough}
 		</p>
 		<p class="max-w-md text-muted">
-			{r.shared}
-			{r.shared > 1 ? 'œuvres notées' : 'œuvre notée'} par vous deux : il en faut au moins 3.
+			{m.compat.tooFew(r.shared)}
 		</p>
 	{:else}
 		<div class="flex flex-col items-center gap-2">
@@ -82,7 +85,7 @@
 				{r.percent}&nbsp;%
 			</p>
 			<p class="font-display text-2xl font-bold">{data.verdict}</p>
-			<p class="text-sm text-muted">Sur {r.shared} œuvres notées par vous deux</p>
+			<p class="text-sm text-muted">{m.compat.over(r.shared)}</p>
 		</div>
 	{/if}
 
@@ -90,7 +93,7 @@
 		<div class="flex flex-wrap justify-center gap-2">
 			<ShareButton title={`${me.name} & ${other.name}`} path={sharePath} class="btn-accent" />
 			<a href={resolve('/(app)/u/[username]', { username: other.username })} class="btn-ghost"
-				>Profil de {other.name}</a
+				>{m.compat.profileOf(other.name)}</a
 			>
 		</div>
 	{/if}
@@ -98,7 +101,7 @@
 
 {#if r?.loved.length}
 	<section aria-labelledby="loved" class="mt-12 flex flex-col gap-5">
-		<h2 id="loved" class="h2">Vous avez adoré tous les deux</h2>
+		<h2 id="loved" class="h2">{m.compat.loved}</h2>
 		<ul class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
 			{#each r.loved as l (l.mediaId)}
 				<li>
@@ -118,7 +121,7 @@
 
 {#if me && r?.clashes.length}
 	<section aria-labelledby="clashes" class="mt-12 flex flex-col gap-4">
-		<h2 id="clashes" class="h2">Là où ça coince</h2>
+		<h2 id="clashes" class="h2">{m.compat.clashes}</h2>
 		<ul class="flex flex-col gap-3">
 			{#each r.clashes as c (c.mediaId)}
 				<li class="flex items-center gap-4 card p-3">
@@ -128,8 +131,10 @@
 						class="min-w-0 flex-1 font-semibold text-ink">{c.title}</a
 					>
 					<span class="text-right text-sm">
-						<span class="block">{data.isViewer ? 'Toi' : me.name} : ★ {score(c.a)}</span>
-						<span class="block text-muted">{other.name} : ★ {score(c.b)}</span>
+						<span class="block"
+							>{m.compat.scoreOf(data.isViewer ? m.compat.you : me.name, score(c.a))}</span
+						>
+						<span class="block text-muted">{m.compat.scoreOf(other.name, score(c.b))}</span>
 					</span>
 				</li>
 			{/each}

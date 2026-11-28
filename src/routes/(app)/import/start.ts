@@ -7,6 +7,7 @@ import { importJobs } from '#lib/server/db/schema.ts';
 import type { MalItem } from '#lib/server/imports/mal.ts';
 import type { ImportItem, ImportSource } from '#lib/server/imports/types.ts';
 import { QUEUES, type LibraryImportJob } from '#lib/server/jobs.ts';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 
 export const TRAKT_STATE_COOKIE = 'trakt_oauth_state';
 /** Must match the redirect URI registered in the Trakt application. */
@@ -19,20 +20,21 @@ export async function start(
 	payload:
 		| { userName: string }
 		| { code: string; redirectUri: string; codeVerifier: string }
-		| { items: ImportItem[] | MalItem[] }
+		| { items: ImportItem[] | MalItem[] },
+	locale: Locale
 ) {
+	const m = messages(locale).imports;
 	const running = await db
 		.select({ id: importJobs.id })
 		.from(importJobs)
 		.where(and(eq(importJobs.userId, userId), inArray(importJobs.status, ['pending', 'running'])));
-	if (running.length)
-		return fail(409, { error: 'Un import est déjà en cours, attends qu’il se termine.' });
+	if (running.length) return fail(409, { error: m.busy });
 
 	let boss;
 	try {
 		boss = await getBoss();
 	} catch {
-		return fail(503, { error: 'Le service d’import est indisponible, réessaie plus tard.' });
+		return fail(503, { error: m.unavailable });
 	}
 	const [job] = await db
 		.insert(importJobs)

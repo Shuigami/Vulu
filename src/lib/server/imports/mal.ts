@@ -1,7 +1,7 @@
 // MyAnimeList export (Profile > Export, then the .xml.gz file): one file for anime, one for manga.
 import type { EntryStatus } from '../../labels';
 import type { AniListClient } from '../providers/anilist';
-import type { ImportItem } from './types';
+import { ImportError, type ImportItem } from './types';
 
 export type MalItem = ImportItem & { type: 'anime' | 'manga'; malId: number };
 
@@ -33,10 +33,10 @@ const dateOf = (v: string) => {
 	return `${m[1]}-${m[2] === '00' ? '01' : m[2]}-${m[3] === '00' ? '01' : m[3]}`;
 };
 
-/** Reads a MAL export; throws a French message when the file is not one. */
+/** Reads a MAL export; throws an ImportError when the file is not one. */
 export function parseMal(xml: string): MalItem[] {
 	if (!xml.includes('<myanimelist>')) {
-		throw new Error('Ce fichier ne ressemble pas à un export MyAnimeList.');
+		throw new ImportError('malFormat');
 	}
 	const anime = blocks(xml, 'anime').map((b): MalItem => {
 		const title = value(b, 'series_title');
@@ -114,7 +114,7 @@ export async function readMalFile(file: Blob): Promise<string> {
 		size += value.byteLength;
 		if (size > MAX_XML_BYTES) {
 			await reader.cancel();
-			throw new Error('Fichier trop volumineux une fois décompressé (50 Mo max).');
+			throw new ImportError('malTooLarge');
 		}
 		chunks.push(value);
 	}

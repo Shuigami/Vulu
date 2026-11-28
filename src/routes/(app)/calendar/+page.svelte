@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import Poster from '#lib/components/Poster.svelte';
-	import { typeLabel, type MediaType } from '#lib/labels.ts';
+	import type { MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 
@@ -29,16 +32,16 @@
 	);
 </script>
 
-<svelte:head><title>Calendrier · Vulu</title></svelte:head>
+<svelte:head><title>{m.nav.calendar} · Vulu</title></svelte:head>
 
 <div class="flex flex-col gap-7">
 	<div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
 		<div>
-			<h1 class="sr-only">Calendrier</h1>
-			<p class="text-muted">Prochains épisodes des séries et anime que tu suis · heure de Paris</p>
+			<h1 class="sr-only">{m.nav.calendar}</h1>
+			<p class="text-muted">{m.calendar.intro}</p>
 		</div>
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- built on resolve('calendar') -->
-		<nav aria-label="Affichage" class="flex gap-1 card rounded-[14px] p-1">
+		<nav aria-label={m.calendar.view} class="flex gap-1 card rounded-[14px] p-1">
 			<a
 				href={base}
 				class={seg(data.view === 'list')}
@@ -55,7 +58,7 @@
 					stroke-linecap="round"
 					><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg
 				>
-				Liste
+				{m.calendar.list}
 			</a>
 			<a
 				href={monthHref()}
@@ -74,7 +77,7 @@
 					><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"
 					></path></svg
 				>
-				Mois
+				{m.calendar.month}
 			</a>
 		</nav>
 	</div>
@@ -101,7 +104,7 @@
 											>{item.mediaTitle}</a
 										>
 										<p class="text-[13px] text-muted">
-											{item.episode}{item.episodeTitle ? ` · ${item.episodeTitle}` : ''} · {typeLabel[
+											{item.episode}{item.episodeTitle ? ` · ${item.episodeTitle}` : ''} · {m.type[
 												item.type
 											]}
 										</p>
@@ -115,8 +118,7 @@
 			</ol>
 		{:else}
 			<p class="text-muted">
-				Aucun épisode prévu sur {data.horizon} jours. Ajoute des séries ou des anime en cours de diffusion
-				à ta bibliothèque : leurs prochains épisodes apparaîtront ici.
+				{m.calendar.empty(data.horizon)}
 			</p>
 		{/if}
 	{:else}
@@ -133,12 +135,12 @@
 						{data.title}
 					</h2>
 					{#if !data.isCurrent}<a href={monthHref()} class="btn-ghost bg-transparent text-sm"
-							>Aujourd’hui</a
+							>{m.home.today}</a
 						>{/if}
 					<a
 						href={monthHref(data.prev)}
 						class="btn-ghost w-11 bg-transparent px-0"
-						aria-label="Mois précédent"
+						aria-label={m.calendar.prev}
 					>
 						<svg
 							aria-hidden="true"
@@ -155,7 +157,7 @@
 					<a
 						href={monthHref(data.next)}
 						class="btn-ghost w-11 bg-transparent px-0"
-						aria-label="Mois suivant"
+						aria-label={m.calendar.next}
 					>
 						<svg
 							aria-hidden="true"
@@ -172,7 +174,7 @@
 				</div>
 				<div class="overflow-x-auto">
 					<div class="grid min-w-160 grid-cols-7 gap-1.5">
-						{#each ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] as w (w)}
+						{#each m.calendar.weekdays as w (w)}
 							<span aria-hidden="true" class="px-2 text-xs eyebrow">{w}</span>
 						{/each}
 						{#each data.cells as c (c.key)}
@@ -181,9 +183,7 @@
 									type="button"
 									onclick={() => (picked = c.key)}
 									aria-pressed={selected?.key === c.key}
-									aria-label="{c.label}, {c.items.length
-										? `${c.items.length} épisode${c.items.length > 1 ? 's' : ''}`
-										: 'aucun épisode'}"
+									aria-label={m.calendar.day(c.label, c.items.length)}
 									class="flex min-h-28 cursor-pointer flex-col items-start gap-1 rounded-xl bg-surface p-2 text-left {selected?.key ===
 									c.key
 										? 'border-2 border-accent'
@@ -242,7 +242,7 @@
 											>{item.mediaTitle}</a
 										>
 										<p class="text-[13px] text-muted">
-											{item.episode} · {typeLabel[item.type]}
+											{item.episode} · {m.type[item.type]}
 										</p>
 									</div>
 									{#if item.time}<span class="font-semibold tabular-nums">{item.time}</span>{/if}
@@ -250,7 +250,7 @@
 							{/each}
 						</ul>
 					{:else}
-						<p class="text-muted">Rien de prévu ce jour-là.</p>
+						<p class="text-muted">{m.calendar.nothing}</p>
 					{/if}
 				</aside>
 			{/if}

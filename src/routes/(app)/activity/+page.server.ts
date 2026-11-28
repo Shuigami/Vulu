@@ -10,5 +10,5 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		viewerId: requireUser(locals, url).id,
 		before: before && !Number.isNaN(before.getTime()) ? before : undefined
 	});
-	return { items: feedView(items), next: next?.toISOString() ?? null };
+	return { items: feedView(items, locals.locale), next: next?.toISOString() ?? null };
 };

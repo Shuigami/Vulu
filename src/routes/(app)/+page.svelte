@@ -15,14 +15,7 @@
 	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
 	import StartHere from '#lib/components/StartHere.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
-	import {
-		MEDIA_TYPES,
-		statusLabel,
-		toScale,
-		typePlural,
-		unitLabel,
-		type EntryStatus
-	} from '#lib/labels.ts';
+	import { MEDIA_TYPES, toScale, type EntryStatus } from '#lib/labels.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, type PressPoint } from '#lib/longpress.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
@@ -30,6 +23,9 @@
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import type { StatusUndo } from '#lib/server/library.ts';
 	import type { PageProps } from './$types';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
 	// The count swells and settles when it changes (not on first render: intros are off)
@@ -54,27 +50,9 @@
 					easing: cubicOut,
 					css: (t: number) => `opacity: ${t}; transform: scale(${0.85 + 0.15 * t})`
 				};
-	const pitches = [
-		{
-			title: 'Une progression, cinq formats',
-			text: 'Épisodes, chapitres, pages : un +1 suffit, le statut et les dates suivent tout seuls.'
-		},
-		{
-			title: 'Ce qui sort, au bon moment',
-			text: 'Le calendrier réunit les prochains épisodes de tout ce que tu suis.'
-		},
-		{
-			title: 'Arrive avec ton historique',
-			text: 'Importe ta bibliothèque en quelques clics, et Jellyfin coche les épisodes pour toi.'
-		}
-	];
 	let pending = $state<number | null>(null);
 	// +1 shown before the server answers, until the page data is reloaded
 	let bumped = $state<Record<number, number>>({});
-	const singular = { épisodes: 'épisode', chapitres: 'chapitre', pages: 'page' } as Record<
-		string,
-		string
-	>;
 	const scale = $derived(data.ratingScale);
 
 	// Long press (right click, "⋯") on a "Reprendre" card: change its status from here
@@ -115,22 +93,17 @@
 		return new DOMRect(cx - (w * k) / 2, cy - (h * k) / 2, w * k, h * k);
 	}
 	function closeMenu() {
-		const m = menu;
+		const was = menu;
 		menu = null;
 		// Keyboard and mouse: back to the card (a finger does not need the focus ring)
-		if (m && m.via !== 'touch' && !removed[m.entry.id]) m.returnTo?.focus({ preventScroll: true });
+		if (was && was.via !== 'touch' && !removed[was.entry.id])
+			was.returnTo?.focus({ preventScroll: true });
 	}
 	// "Terminé" fills the progress: asked first when that counts many units as seen
 	const completeJump = (e: Resume) => {
-		const unit = unitLabel[e.type];
 		const total = e.totalUnits;
-		if (!unit || !total || e.progress >= total) return null;
-		const seen = { épisodes: 'vu', chapitres: 'lu', pages: 'lue' }[unit] ?? 'vu';
-		const feminine = unit === 'pages';
-		const the = { épisodes: 'L’', chapitres: 'Le ', pages: 'La ' }[unit] ?? '';
-		if (e.progress + 1 === total)
-			return `${the}${singular[unit]} ${total} sera compté${feminine ? 'e' : ''} comme ${seen}.`;
-		return `Les ${unit} ${e.progress + 1} à ${total} seront compté${feminine ? 'es' : 's'} comme ${seen}s.`;
+		if (e.type === 'movie' || !total || e.progress >= total) return null;
+		return m.home.completeJump(e.type, e.progress + 1, total);
 	};
 	async function post(action: string, fields: Record<string, string | number>) {
 		const result = deserialize(await (await postAction(action, fields)).text());
@@ -141,10 +114,10 @@
 		removed[e.id] = true;
 		try {
 			const { undo } = (await post('?/status', { entryId: e.id, status })) as { undo: StatusUndo };
-			toast(`« ${e.title} » : ${statusLabel[status].toLowerCase()}`, () => restore(e, undo));
+			toast(m.home.statusChanged(e.title, m.status[status].toLowerCase()), () => restore(e, undo));
 			await invalidateAll();
 		} catch {
-			toastError('Le statut n’a pas pu être changé.');
+			toastError(m.home.statusFailed);
 		}
 		delete removed[e.id];
 	}
@@ -152,7 +125,7 @@
 		try {
 			await post('?/undoStatus', { entryId: e.id, undo: JSON.stringify(undo) });
 		} catch {
-			toastError('L’annulation a échoué.');
+			toastError(m.home.undoFailed);
 		}
 		await invalidateAll();
 	}
@@ -163,39 +136,38 @@
 		items.map((r) => ({
 			...r,
 			key: `${r.provider}:${r.externalId}`,
-			note: r.because ? `Parce que tu as aimé ${r.because}` : (r.year?.toString() ?? '')
+			note: r.because ? m.home.because(r.because) : (r.year?.toString() ?? '')
 		}));
 </script>
 
-<svelte:head><title>Accueil · Vulu</title></svelte:head>
+<svelte:head><title>{m.nav.home} · Vulu</title></svelte:head>
 
 <div class="flex flex-col gap-3 sm:gap-10">
 	{#if !data.user}
 		<!-- Signed out: say what Vulu is before the shelves -->
 		<section class="flex flex-col gap-8 pb-4 sm:gap-10 sm:pb-2">
 			<div class="flex max-w-2xl flex-col gap-5">
-				<ul class="flex flex-wrap gap-2" aria-label="Types suivis">
+				<ul class="flex flex-wrap gap-2" aria-label={m.home.types}>
 					{#each MEDIA_TYPES as t (t)}
-						<li><TypeTag type={t} label={typePlural[t]} /></li>
+						<li><TypeTag type={t} label={m.typePlural[t]} /></li>
 					{/each}
 				</ul>
 				<h1 class="h1 text-balance">
-					Tout ce que tu regardes et lis, <span class="text-accent-ink">au même endroit.</span>
+					{m.home.hero} <span class="text-accent-ink">{m.home.heroAccent}</span>
 				</h1>
 				<p class="text-lg text-muted">
-					Note tes films, avance d’un épisode ou d’un chapitre en un geste, et vois ce qui sort
-					cette semaine pour tout ce que tu suis.
+					{m.home.intro}
 				</p>
 				<div class="flex flex-wrap items-center gap-3">
-					<a href={resolve('signup')} class="btn-accent px-6">Créer mon compte</a>
-					<a href="#trending" class="btn-ghost">Explorer sans compte</a>
+					<a href={resolve('signup')} class="btn-accent px-6">{m.signup.submit}</a>
+					<a href="#trending" class="btn-ghost">{m.home.explore}</a>
 				</div>
 				<p class="text-[13px] text-muted">
-					Importe ta bibliothèque depuis Letterboxd, MyAnimeList, AniList, Trakt ou Goodreads.
+					{m.home.importFrom}
 				</p>
 			</div>
 			<ul class="grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
-				{#each pitches as p (p.title)}
+				{#each m.home.pitches as p (p.title)}
 					<li class="flex flex-col gap-1.5 card p-5">
 						<h2 class="font-display text-lg font-bold">{p.title}</h2>
 						<p class="text-muted">{p.text}</p>
@@ -204,7 +176,7 @@
 			</ul>
 		</section>
 	{:else}
-		<h1 class="sr-only">Accueil</h1>
+		<h1 class="sr-only">{m.nav.home}</h1>
 	{/if}
 
 	{#if data.recap}
@@ -217,16 +189,18 @@
 				class="absolute -top-10 -right-6 -z-10 size-40 rounded-full bg-accent/30 blur-2xl"
 			></span>
 			<span class="flex flex-col">
-				<span class="eyebrow">{data.recap.open ? 'C’est sorti' : 'Bientôt'}</span>
-				<span class="font-display text-2xl font-extrabold">Ton Récap {data.recap.year}</span>
+				<span class="eyebrow">{data.recap.open ? m.home.recapOut : m.home.recapSoon}</span>
+				<span class="font-display text-2xl font-extrabold"
+					>{m.home.recapTitle(data.recap.year)}</span
+				>
 			</span>
 			<span class="font-semibold text-accent-ink group-hover:underline">
 				{#if data.recap.open}
-					Découvrir ton année →
+					{m.home.recapDiscover} →
 				{:else if data.recap.days <= 1}
-					Demain →
+					{m.home.tomorrow} →
 				{:else}
-					Dans {data.recap.days} jours, le {data.recap.release} →
+					{m.home.recapIn(data.recap.days, data.recap.release)} →
 				{/if}
 			</span>
 		</a>
@@ -234,14 +208,14 @@
 
 	{#if data.user}
 		<section aria-labelledby="resume" class="flex flex-col gap-2.5 sm:gap-4">
-			<h2 id="resume" class="h2">Reprendre</h2>
+			<h2 id="resume" class="h2">{m.home.resume}</h2>
 			{#if resume.length}
 				<!-- One scrollable row, like the shelves below; the padding keeps card shadows visible -->
 				<ul
 					class="-mx-2 -mt-2 flex snap-x scroll-px-2 [scrollbar-width:thin] gap-4 overflow-x-auto px-2 pt-2 pb-2"
 				>
 					{#each resume as e (e.id)}
-						{@const unit = unitLabel[e.type]}
+						{@const unit = m.unit[e.type]}
 						{@const progress = bumped[e.id] ?? e.progress}
 						{@const position = seasonPosition(e.seasons, progress)}
 						{@const href = resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
@@ -262,7 +236,7 @@
 							<button
 								type="button"
 								aria-haspopup="dialog"
-								aria-label="Changer le statut de {e.title}"
+								aria-label={m.home.changeStatus(e.title)}
 								class="absolute top-2 right-2 z-10 grid size-8 cursor-pointer place-items-center rounded-full bg-surface text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface-2 hover:text-ink pointer-coarse:sr-only"
 								onclick={(ev) => openMenu(e, ev.detail === 0 ? 'keyboard' : 'mouse')}
 								><svg
@@ -306,10 +280,11 @@
 												<Progress
 													value={position.seen}
 													max={position.count}
-													label="Progression de {e.title}, saison {position.season}"
+													label={m.home.progressSeason(e.title, position.season)}
 												/>
 												<p class="text-[13px] text-muted tabular-nums">
-													<span class="font-semibold text-ink">S{position.season}</span> · Ép.
+													<span class="font-semibold text-ink">S{position.season}</span> · {m.home
+														.ep}
 													{#key progress}<strong in:pop class="inline-block font-semibold text-ink"
 															>{position.seen}</strong
 														>{/key} / {position.count}
@@ -319,7 +294,7 @@
 													<Progress
 														value={progress}
 														max={e.totalUnits}
-														label="Progression de {e.title}"
+														label={m.home.progress(e.title)}
 													/>
 												{/if}
 												<p class="text-[13px] text-muted tabular-nums">
@@ -342,7 +317,7 @@
 													if (result.type === 'success') {
 														await update();
 														haptic('success');
-													} else toastError('La progression n’a pas pu être enregistrée.');
+													} else toastError(m.home.progressFailed);
 													pending = null;
 													delete bumped[e.id];
 												};
@@ -352,7 +327,7 @@
 											<button
 												disabled={pending === e.id}
 												aria-busy={pending === e.id}
-												aria-label="+1 {singular[unit]} pour {e.title}"
+												aria-label={m.home.plusOne(m.unitOne[e.type] ?? '', e.title)}
 												class="btn-accent min-w-14">+1</button
 											>
 										</form>
@@ -363,7 +338,7 @@
 					{/each}
 				</ul>
 			{:else}
-				<StartHere title="Rien en cours pour l’instant" />
+				<StartHere title={m.home.nothing} />
 			{/if}
 		</section>
 		{#if menu}
@@ -382,53 +357,53 @@
 
 	<section aria-labelledby="trending" class="flex flex-col gap-2.5 sm:gap-4">
 		<div class="flex flex-wrap items-center justify-between gap-4">
-			<h2 id="trending" class="h2">Tendances de la semaine</h2>
-			<div class="scroll-row" role="group" aria-label="Type de tendances">
+			<h2 id="trending" class="h2">{m.home.trending}</h2>
+			<div class="scroll-row" role="group" aria-label={m.home.trendingType}>
 				{#each MEDIA_TYPES as t (t)}
 					<button
 						type="button"
 						class={trendType === t ? 'chip-on' : 'chip'}
 						aria-pressed={trendType === t}
-						onclick={() => (trendType = t)}>{typePlural[t]}</button
+						onclick={() => (trendType = t)}>{m.typePlural[t]}</button
 					>
 				{/each}
 			</div>
 		</div>
 		{#await trending[trendType]}
-			<ShelfSkeleton label="Chargement des tendances" />
+			<ShelfSkeleton label={m.home.trendingLoading} />
 		{:then list}
 			{#if list?.length}
-				<MediaShelf items={shelf(list)} label="Tendances : {typePlural[trendType]}" />
+				<MediaShelf items={shelf(list)} label={m.home.trendingLabel(m.typePlural[trendType])} />
 			{:else}
-				<p class="text-muted">Tendances indisponibles pour le moment.</p>
+				<p class="text-muted">{m.home.trendingDown}</p>
 			{/if}
 		{/await}
 	</section>
 
 	{#await discoveries}
 		<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
-			<h2 id="discover" class="h2">Découvertes pour toi</h2>
-			<ShelfSkeleton label="Chargement des découvertes" noteLines={2} />
+			<h2 id="discover" class="h2">{m.home.discover}</h2>
+			<ShelfSkeleton label={m.home.discoverLoading} noteLines={2} />
 		</section>
 	{:then list}
 		{#if list?.length}
 			<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="discover" class="h2">Découvertes pour toi</h2>
-				<MediaShelf items={shelf(list)} label="Découvertes pour toi" />
+				<h2 id="discover" class="h2">{m.home.discover}</h2>
+				<MediaShelf items={shelf(list)} label={m.home.discover} />
 			</section>
 		{/if}
 	{/await}
 
 	{#if data.popular.length}
 		<section aria-labelledby="popular" class="flex flex-col gap-2.5 sm:gap-4">
-			<h2 id="popular" class="h2">Populaire sur Vulu</h2>
+			<h2 id="popular" class="h2">{m.home.popular}</h2>
 			<MediaShelf
 				items={data.popular.map((p) => ({
 					...p,
 					key: String(p.mediaId),
-					note: `${p.members} membre${p.members > 1 ? 's' : ''} cette semaine`
+					note: m.home.members(p.members)
 				}))}
-				label="Populaire sur Vulu"
+				label={m.home.popular}
 			/>
 		</section>
 	{/if}
@@ -436,8 +411,8 @@
 	{#if data.user}
 		<section aria-labelledby="week" class="flex flex-col gap-2.5 sm:gap-4">
 			<div class="flex items-baseline justify-between gap-4">
-				<h2 id="week" class="h2">Cette semaine</h2>
-				<a href={resolve('calendar')} class="text-sm font-semibold">Tout le calendrier →</a>
+				<h2 id="week" class="h2">{m.home.week}</h2>
+				<a href={resolve('calendar')} class="text-sm font-semibold">{m.home.allCalendar} →</a>
 			</div>
 			{#if data.week.length}
 				<ul
@@ -470,28 +445,29 @@
 											value={w.season.seen}
 											max={w.season.count}
 											release={w.season.release}
-											label="Progression de {w.mediaTitle}, saison {w.season.number}"
+											label={m.home.progressSeason(w.mediaTitle, w.season.number)}
 										/>
 									{:else if w.totalUnits}
 										<Progress
 											value={w.progress}
 											max={w.totalUnits}
 											release={w.release}
-											label="Progression de {w.mediaTitle}"
+											label={m.home.progress(w.mediaTitle)}
 										/>
 									{/if}
 									<p class="flex justify-between gap-2 text-[13px] text-muted">
 										<span class="truncate"
-											>{w.episode}{w.count > 1 ? ` · ${w.count} épisodes` : ''}</span
+											>{w.episode}{w.count > 1 ? ` · ${m.home.episodes(w.count)}` : ''}</span
 										>
 										{#if w.season}<span class="shrink-0 tabular-nums"
 												>S{w.season.number} ·
 												<strong class="font-semibold text-ink">{w.season.seen}</strong> / {w.season
-													.count} vus</span
+													.count}
+												{m.home.seen}</span
 											>
 										{:else if w.totalUnits}<span class="shrink-0 tabular-nums"
 												><strong class="font-semibold text-ink">{w.progress}</strong> / {w.totalUnits}
-												vus</span
+												{m.home.seen}</span
 											>{/if}
 									</p>
 								</div>
@@ -500,21 +476,20 @@
 					{/each}
 				</ul>
 			{:else}
-				<p class="text-muted">Aucun épisode prévu dans les 7 prochains jours.</p>
+				<p class="text-muted">{m.home.noWeek}</p>
 			{/if}
 		</section>
 
 		<section aria-labelledby="friends" class="flex flex-col gap-3">
 			<div class="flex items-baseline justify-between gap-4">
-				<h2 id="friends" class="h2">Tes abonnements</h2>
-				<a href={resolve('activity')} class="text-sm font-semibold">Toute l’activité →</a>
+				<h2 id="friends" class="h2">{m.home.following}</h2>
+				<a href={resolve('activity')} class="text-sm font-semibold">{m.home.allActivity} →</a>
 			</div>
 			{#if data.friends.length}
 				<ActivityFeed items={data.friends} {scale} />
 			{:else}
 				<p class="text-muted">
-					Pas encore d’activité. Cherche des membres depuis la barre de recherche et abonne-toi pour
-					voir ce qu’ils regardent et lisent.
+					{m.home.noActivity}
 				</p>
 			{/if}
 		</section>

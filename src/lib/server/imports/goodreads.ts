@@ -1,6 +1,6 @@
 // Goodreads library export (My Books > Import and export > Export library), a CSV file.
 import type { EntryStatus } from '../../labels';
-import type { ImportItem } from './types';
+import { ImportError, type ImportItem } from './types';
 
 /** RFC 4180 CSV: quoted fields may contain commas, quotes ("") and line breaks. */
 export function parseCsv(text: string): string[][] {
@@ -55,11 +55,11 @@ const cleanTitle = (t: string) => t.replace(/\s*\([^()]*#[\d.]+\)\s*$/, '').trim
 
 const REQUIRED = ['Title', 'Author', 'Exclusive Shelf'];
 
-/** Turns a Goodreads export into import rows; throws a French message when the file is not one. */
+/** Turns a Goodreads export into import rows; throws an ImportError when the file is not one. */
 export function parseGoodreads(text: string): ImportItem[] {
 	const [header, ...rows] = parseCsv(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); // strip a UTF-8 BOM
 	if (!header || REQUIRED.some((h) => !header.includes(h))) {
-		throw new Error('Ce fichier ne ressemble pas à un export Goodreads (colonnes manquantes).');
+		throw new ImportError('goodreadsColumns');
 	}
 	const col = (row: string[], name: string) => row[header.indexOf(name)]?.trim() ?? '';
 

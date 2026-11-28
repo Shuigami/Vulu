@@ -3,6 +3,7 @@ import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from './db';
 import { libraryEntries, media, users } from './db/schema';
 import { visibleTo } from './social';
+import { messages, type Locale } from '../i18n';
 
 /** Below this many works scored by both, there is no percentage. */
 export const COMPAT_MIN = 3;
@@ -63,10 +64,11 @@ export async function compatibility(db: Db, a: string, b: string, viewerId: stri
 export type Compatibility = Awaited<ReturnType<typeof compatibility>>;
 
 /** A friendly word for the percentage. */
-export function compatVerdict(percent: number) {
-	if (percent >= 85) return 'Âmes sœurs culturelles';
-	if (percent >= 70) return 'Sur la même longueur d’onde';
-	if (percent >= 50) return 'Des goûts qui se croisent';
-	if (percent >= 30) return 'Ça va débattre';
-	return 'Tout vous oppose';
+export function compatVerdict(percent: number, locale: Locale) {
+	const [soulmates, sameWave, crossing, debate, opposite] = messages(locale).compat.verdicts;
+	if (percent >= 85) return soulmates;
+	if (percent >= 70) return sameWave;
+	if (percent >= 50) return crossing;
+	if (percent >= 30) return debate;
+	return opposite;
 }

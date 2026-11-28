@@ -94,7 +94,7 @@ export const users = pgTable(
 		emailVerified: boolean().notNull().default(false),
 		displayName: text(), // Better Auth "name"
 		avatarUrl: text(), // Better Auth "image"
-		locale: text().notNull().default('fr'),
+		locale: text().notNull().default('en'),
 		ratingScale: smallint().notNull().default(5),
 		profileVisibility: visibility().notNull().default('public'),
 		plan: text().notNull().default('free'),
@@ -103,7 +103,8 @@ export const users = pgTable(
 	},
 	(t) => [
 		check('users_username_check', sql`${t.username} ~ '^[a-zA-Z0-9_]{3,30}$'`),
-		check('users_rating_scale_check', sql`${t.ratingScale} IN (5, 10, 100)`)
+		check('users_rating_scale_check', sql`${t.ratingScale} IN (5, 10, 100)`),
+		check('users_locale_check', sql`${t.locale} IN ('en', 'fr')`)
 	]
 );
 

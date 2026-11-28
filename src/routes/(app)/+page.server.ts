@@ -7,6 +7,7 @@ import {
 	startOfToday,
 	upcomingEpisodes
 } from '#lib/server/calendar.ts';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 import { isEntryStatus, MEDIA_TYPES } from '#lib/labels.ts';
 import {
 	popularOnVulu,
@@ -65,8 +66,10 @@ function parseUndo(raw: FormDataEntryValue | null): StatusUndo | null {
 	return null;
 }
 
-const countdown = (days: number) =>
-	days <= 0 ? 'Aujourd’hui' : days === 1 ? 'Demain' : `Dans ${Math.round(days)} j`;
+const countdown = (days: number, locale: Locale) => {
+	const m = messages(locale).home;
+	return days <= 0 ? m.today : days === 1 ? m.tomorrow : m.inDays(Math.round(days));
+};
 
 /**
  * Series: the season of the first episode coming out, with what was seen of it and the release
@@ -84,14 +87,17 @@ function weekSeason(ranges: SeasonRange[], release: [number, number], progress: 
 	};
 }
 
-/** One tile per work and day: a season dropped at once shows as "S3E1 à S3E4", not four tiles. */
-function groupWeek({
-	rows,
-	ranges
-}: {
-	rows: Awaited<ReturnType<typeof upcomingEpisodes>>;
-	ranges: Awaited<ReturnType<typeof seasonRanges>>;
-}) {
+/** One tile per work and day: a season dropped at once shows as "S3E1 to S3E4", not four tiles. */
+function groupWeek(
+	{
+		rows,
+		ranges
+	}: {
+		rows: Awaited<ReturnType<typeof upcomingEpisodes>>;
+		ranges: Awaited<ReturnType<typeof seasonRanges>>;
+	},
+	locale: Locale
+) {
 	const tiles = new Map<
 		string,
 		{
@@ -109,14 +115,14 @@ function groupWeek({
 			totalUnits: number | null;
 		}
 	>();
-	const today = Date.parse(describeAirDate(new Date()).dayKey);
+	const today = Date.parse(describeAirDate(new Date(), locale).dayKey);
 	for (const r of rows) {
-		const { dayKey, weekday, dayNumber, time } = describeAirDate(r.airDate!);
+		const { dayKey, weekday, dayNumber, time } = describeAirDate(r.airDate!, locale);
 		const key = `${r.mediaId}:${dayKey}`;
 		const tile = tiles.get(key);
 		const n = r.absoluteNumber ?? r.number;
 		if (tile) {
-			tile.episodes.push(episodeLabel(r));
+			tile.episodes.push(episodeLabel(r, locale));
 			tile.release = [Math.min(tile.release[0], n), Math.max(tile.release[1], n)];
 		} else
 			tiles.set(key, {
@@ -124,7 +130,7 @@ function groupWeek({
 				weekday,
 				dayNumber,
 				time,
-				episodes: [episodeLabel(r)],
+				episodes: [episodeLabel(r, locale)],
 				release: [n, n],
 				mediaId: r.mediaId,
 				mediaTitle: r.mediaTitle,
@@ -136,9 +142,12 @@ function groupWeek({
 	return [...tiles.values()].map(({ episodes, ...t }) => ({
 		...t,
 		season: weekSeason(ranges.get(t.mediaId) ?? [], t.release, t.progress),
-		episode: episodes.length > 1 ? `${episodes[0]} à ${episodes.at(-1)}` : episodes[0],
+		episode:
+			episodes.length > 1
+				? messages(locale).home.episodeRange(episodes[0], episodes.at(-1)!)
+				: episodes[0],
 		count: episodes.length,
-		countdown: countdown((Date.parse(t.key.split(':')[1]) - today) / 86_400_000)
+		countdown: countdown((Date.parse(t.key.split(':')[1]) - today) / 86_400_000, locale)
 	}));
 }
 
@@ -178,10 +187,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 						year: RECAP_YEAR,
 						open: recapOpen(now),
 						days: daysToRelease(now),
-						release: releaseLabel()
+						release: releaseLabel(locals.locale)
 					}
 				: null,
-		friends: feedView(friends.items).slice(0, 8),
+		friends: feedView(friends.items, locals.locale).slice(0, 8),
 		popular,
 		// One promise per type, each streamed on its own: the shown type does not wait for the others
 		trending: Object.fromEntries(
@@ -192,7 +201,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			: Promise.resolve(null),
 
 		entries,
-		week: groupWeek(upcoming)
+		week: groupWeek(upcoming, locals.locale)
 	};
 };
 
@@ -200,24 +209,26 @@ export const actions: Actions = {
 	increment: async ({ request, locals, url }) => {
 		const entryId = Number((await request.formData()).get('entryId'));
 		if (!(await incrementProgress(db, requireUser(locals, url).id, entryId)))
-			error(404, 'Entrée introuvable');
+			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 	// Long press menu on a "Reprendre" card
 	status: async ({ request, locals, url }) => {
 		const userId = requireUser(locals, url).id;
 		const form = await request.formData();
 		const status = form.get('status');
-		if (!isEntryStatus(status)) return fail(400, { message: 'Statut invalide.' });
+		const m = messages(locals.locale).errors;
+		if (!isEntryStatus(status)) return fail(400, { message: m.invalidStatus });
 		const undo = await changeStatus(db, userId, Number(form.get('entryId')), status);
-		if (!undo) error(404, 'Entrée introuvable');
+		if (!undo) error(404, m.entryNotFound);
 		return { undo };
 	},
 	undoStatus: async ({ request, locals, url }) => {
 		const userId = requireUser(locals, url).id;
 		const form = await request.formData();
 		const undo = parseUndo(form.get('undo'));
-		if (!undo) return fail(400, { message: 'Annulation invalide.' });
+		const m = messages(locals.locale).errors;
+		if (!undo) return fail(400, { message: m.invalidUndo });
 		if (!(await undoStatus(db, userId, Number(form.get('entryId')), undo)))
-			error(404, 'Entrée introuvable');
+			error(404, m.entryNotFound);
 	}
 };

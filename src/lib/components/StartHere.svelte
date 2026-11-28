@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	/** Empty library or nothing in progress: points to the two ways of filling it. */
 	let { title }: { title: string } = $props();
@@ -10,12 +13,11 @@
 	<div class="flex flex-col gap-1">
 		<p class="font-display text-lg font-bold">{title}</p>
 		<p class="text-sm text-muted">
-			Cherche une œuvre pour l’ajouter, ou récupère ta bibliothèque depuis AniList, MyAnimeList,
-			Trakt ou Goodreads.
+			{m.startHere.text}
 		</p>
 	</div>
 	<div class="flex flex-wrap gap-2">
-		<button type="button" class="btn-accent" onclick={openSearch}>Chercher une œuvre</button>
-		<a href={resolve('import')} class="btn-ghost">Importer ma bibliothèque</a>
+		<button type="button" class="btn-accent" onclick={openSearch}>{m.startHere.search}</button>
+		<a href={resolve('import')} class="btn-ghost">{m.startHere.import}</a>
 	</div>
 </div>

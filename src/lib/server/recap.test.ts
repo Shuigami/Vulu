@@ -9,10 +9,11 @@ import { personality, recapOpen, RECAP_RELEASE, releaseLabel, yearRecap } from '
 const none = { movie: 0, tv: 0, anime: 0, manga: 0, book: 0 };
 
 describe('recap release', () => {
-	it('opens at midnight in Paris and says the date in French', () => {
+	it('opens at midnight in Paris and says the date in the page language', () => {
 		expect(recapOpen(new Date(RECAP_RELEASE.getTime() - 1))).toBe(false);
 		expect(recapOpen(RECAP_RELEASE)).toBe(true);
-		expect(releaseLabel()).toBe('1er décembre');
+		expect(releaseLabel('fr')).toBe('1er décembre');
+		expect(releaseLabel('en')).toBe('1 December');
 	});
 });
 
@@ -22,21 +23,17 @@ describe('personality', () => {
 	});
 	it('picks night owls, then all-rounders, then the main type', () => {
 		const completed = { ...none, anime: 10, movie: 2 };
-		expect(personality({ completed, minutes: none, nightShare: 0.5, tracked: 40 })?.title).toBe(
-			'Oiseau de nuit'
-		);
+		expect(personality({ completed, minutes: none, nightShare: 0.5, tracked: 40 })).toBe('night');
 		// Too few live events to judge the hours
-		expect(personality({ completed, minutes: none, nightShare: 0.5, tracked: 5 })?.title).toBe(
-			'Otaku assumé'
-		);
+		expect(personality({ completed, minutes: none, nightShare: 0.5, tracked: 5 })).toBe('anime');
 		expect(
 			personality({
 				completed: { ...none, anime: 3, movie: 3, book: 3 },
 				minutes: none,
 				nightShare: 0,
 				tracked: 0
-			})?.title
-		).toBe('Touche-à-tout');
+			})
+		).toBe('all');
 	});
 });
 

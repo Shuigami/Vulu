@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
 	import { dismiss, toasts } from '#lib/toast.svelte.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	const m = $derived(i18n.m);
 
 	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
@@ -24,7 +27,7 @@
 					onclick={() => {
 						dismiss(t.id);
 						t.undo?.();
-					}}>Annuler</button
+					}}>{m.common.undo}</button
 				>
 			{/if}
 		</div>
