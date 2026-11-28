@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { episodeLabel, monthGrid, monthLabel, monthRange, shiftMonth, timeAgo } from './calendar';
+import {
+	episodeLabel,
+	eventWhen,
+	monthGrid,
+	monthLabel,
+	monthRange,
+	shiftMonth,
+	timeAgo
+} from './calendar';
 
 describe('monthGrid', () => {
 	it('starts on Monday and pads with the neighbouring months', () => {
@@ -54,5 +62,9 @@ describe('labels', () => {
 		expect(timeAgo(new Date('2026-11-20T09:00:00Z'), 'fr', now)).toBe('il y a 3 h');
 		expect(timeAgo(new Date('2026-11-19T09:00:00Z'), 'en', now)).toBe('yesterday');
 		expect(timeAgo(new Date('2026-11-02T09:00:00Z'), 'fr', now)).toBe('2 nov.');
+		expect(timeAgo(new Date('2019-03-12T12:00:00Z'), 'fr', now)).toBe('12 mars 2019');
+		expect(eventWhen(new Date('2019-01-01T12:00:00Z'), 'year', 'fr', now)).toBe('2019');
+		expect(eventWhen(new Date('2024-03-01T12:00:00Z'), 'month', 'en', now)).toBe('March 2024');
+		expect(eventWhen(now, 'unknown', 'fr', now)).toBe('date inconnue');
 	});
 });

@@ -17,6 +17,8 @@ export type EntryPatch = Partial<
 		| 'score'
 		| 'startedOn'
 		| 'completedOn'
+		| 'completedPrecision'
+		| 'completedAtRelease'
 		| 'notes'
 		| 'review'
 		| 'reviewSpoiler'
@@ -29,7 +31,54 @@ export type EntryPatch = Partial<
 };
 
 type MediaInfo = { type: MediaType; totalUnits: number | null; runtimeMinutes: number | null };
-type Event = Pick<EventInsert, 'kind' | 'amount' | 'minutes'>;
+type Event = Pick<EventInsert, 'kind' | 'amount' | 'minutes'> &
+	Partial<Pick<EventInsert, 'occurredAt' | 'precision'>>;
+/** When a completion happened, for its journal event; empty = right now. */
+type Dated = Partial<Pick<EventInsert, 'occurredAt' | 'precision'>>;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The completion date picked by the user (#102): today, yesterday, at release, an exact day,
+ * a month (`YYYY-MM`), a year (`YYYY`) or unknown. Null when invalid or in the future.
+ */
+export function completionDate(
+	choice: string,
+	value: string,
+	today: string,
+	release: string | null
+): Pick<Entry, 'completedOn' | 'completedPrecision' | 'completedAtRelease'> | null {
+	const day = (completedOn: string | null, completedPrecision: Entry['completedPrecision']) =>
+		completedOn === null || completedOn <= today
+			? { completedOn, completedPrecision, completedAtRelease: false }
+			: null;
+	if (choice === 'today') return day(today, 'day');
+	if (choice === 'yesterday')
+		return day(new Date(Date.parse(today) - DAY_MS).toISOString().slice(0, 10), 'day');
+	if (choice === 'release')
+		return release && release <= today
+			? { completedOn: release, completedPrecision: 'day', completedAtRelease: true }
+			: null;
+	if (choice === 'unknown') return day(null, 'unknown');
+	const valid = (d: string) => !Number.isNaN(Date.parse(d)) && d >= '1900';
+	if (choice === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(value) && valid(value))
+		return day(value, 'day');
+	if (choice === 'month' && /^\d{4}-\d{2}$/.test(value) && valid(`${value}-01`))
+		return day(`${value}-01`, 'month');
+	if (choice === 'year' && /^\d{4}$/.test(value) && valid(`${value}-01-01`))
+		return day(`${value}-01-01`, 'year');
+	return null;
+}
+
+/** The journal timestamp of a completion: midday UTC (the same day in Paris), or now when today. */
+function completionMoment(e: Entry, today: string): Dated {
+	if (e.completedPrecision === 'unknown') return { precision: 'unknown' };
+	if (!e.completedOn || (e.completedOn === today && e.completedPrecision === 'day')) return {};
+	return {
+		occurredAt: new Date(`${e.completedOn}T12:00:00Z`),
+		precision: e.completedPrecision
+	};
+}
 
 const progressKind = { tv: 'episode', anime: 'episode', manga: 'chapter', book: 'pages' } as const;
 
@@ -42,11 +91,13 @@ export function applyChange(
 	{ rewatch, ...patch }: EntryPatch,
 	m: MediaInfo,
 	today: string
-): { next: Entry; events: Event[] } {
+): { next: Entry; events: Event[]; moved?: Dated } {
 	// Only a finished work can be started again; dates then describe the current run
 	const again = rewatch && current.status === 'completed';
 	if (again) {
 		patch.repeatCount = current.repeatCount + 1;
+		patch.completedPrecision = 'day';
+		patch.completedAtRelease = false;
 		if (m.type === 'movie') patch.completedOn = today;
 		else {
 			patch.status = 'in_progress';
@@ -71,7 +122,15 @@ export function applyChange(
 	}
 	if (next.status === 'completed' && total && patch.progress === undefined) next.progress = total;
 	if (next.status === 'in_progress' || next.status === 'completed') next.startedOn ??= today;
-	if (next.status === 'completed') next.completedOn ??= today;
+	// A completion is dated today unless the user said otherwise (#102); only finished works have one
+	if (next.status !== 'completed') {
+		// Reopened: a later completion is dated then, not at this one's day
+		if (current.status === 'completed' && patch.completedOn === undefined) next.completedOn = null;
+		next.completedPrecision = 'day';
+		next.completedAtRelease = false;
+	} else if (next.completedPrecision === 'unknown') next.completedOn = null;
+	else next.completedOn ??= today;
+	const when = completionMoment(next, today);
 
 	const events: Event[] = [];
 	const delta = next.progress - current.progress;
@@ -88,7 +147,8 @@ export function applyChange(
 			events.push({
 				kind: 'completed',
 				amount: null,
-				minutes: m.type === 'movie' ? m.runtimeMinutes : null
+				minutes: m.type === 'movie' ? m.runtimeMinutes : null,
+				...when
 			});
 		} else if (next.status === 'in_progress' && (current.status === 'planned' || again)) {
 			events.push({ kind: 'started', amount: null, minutes: null });
@@ -102,7 +162,14 @@ export function applyChange(
 	if (next.score !== null && next.score !== current.score) {
 		events.push({ kind: 'rated', amount: next.score, minutes: null });
 	}
-	return { next, events };
+	// The date of a past completion changed: its journal event moves with it (stats, feeds)
+	const redated =
+		current.status === 'completed' &&
+		next.status === 'completed' &&
+		!events.some((e) => e.kind === 'completed') &&
+		(next.completedOn !== current.completedOn ||
+			next.completedPrecision !== current.completedPrecision);
+	return { next, events, moved: redated ? when : undefined };
 }
 
 /** Adds a media to the user's library (status "planned"); returns the entry id, existing or new. */
@@ -180,7 +247,7 @@ export async function updateEntry(
 		if (!row) return false;
 
 		const p = typeof patch === 'function' ? patch(row.entry) : patch;
-		const { next, events: logged } = applyChange(row.entry, p, row, today);
+		const { next, events: logged, moved } = applyChange(row.entry, p, row, today);
 		const events = opts.revert ? [] : logged;
 		if (opts.revert?.length)
 			await tx
@@ -195,6 +262,7 @@ export async function updateEntry(
 		const { status, progress, progressSecondary, repeatCount, score, startedOn, completedOn } =
 			next;
 		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId } = next;
+		const { completedPrecision, completedAtRelease } = next;
 		await tx
 			.update(libraryEntries)
 			.set({
@@ -205,6 +273,8 @@ export async function updateEntry(
 				score,
 				startedOn,
 				completedOn,
+				completedPrecision,
+				completedAtRelease,
 				notes,
 				review,
 				reviewSpoiler,
@@ -212,6 +282,19 @@ export async function updateEntry(
 				isPrivate
 			})
 			.where(eq(libraryEntries.id, entryId));
+		if (moved && !opts.revert)
+			await tx
+				.update(activityEvents)
+				.set({ occurredAt: moved.occurredAt ?? sql`now()`, precision: moved.precision ?? null })
+				.where(
+					eq(
+						activityEvents.id,
+						sql`(select max(${activityEvents.id}) from ${activityEvents}
+							where ${activityEvents.userId} = ${userId}
+							and ${activityEvents.mediaId} = ${mediaId}
+							and ${activityEvents.kind} = 'completed')`
+					)
+				);
 		let eventIds: number[] = [];
 		if (events.length) {
 			// A concurrent delivery of the same webhook fails here on the unique dedup key

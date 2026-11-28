@@ -79,6 +79,32 @@ const fr: Messages = {
 		search: 'Rechercher',
 		language: 'Langue'
 	},
+	completion: {
+		title: (read: boolean) => (read ? 'Lu quand ?' : 'Vu quand ?'),
+		change: 'Changer la date',
+		today: 'Aujourd’hui',
+		yesterday: 'Hier',
+		atRelease: 'À sa sortie',
+		day: 'Un jour précis',
+		month: 'Un mois',
+		year: 'Une année',
+		unknown: 'Je ne sais plus',
+		set: 'Valider',
+		logged: (read: boolean) => (read ? 'Lu aujourd’hui' : 'Vu aujourd’hui'),
+		saved: 'Date modifiée',
+		unknownDate: 'date inconnue',
+		failed: 'Impossible de changer la date',
+		label: (
+			precision: 'day' | 'month' | 'year' | 'release' | 'unknown',
+			date: string,
+			read: boolean
+		) => {
+			const verb = read ? 'Lu' : 'Vu';
+			if (precision === 'unknown') return `${verb} (date inconnue)`;
+			if (precision === 'release') return `${verb} à sa sortie (${date})`;
+			return precision === 'day' ? `${verb} le ${date}` : `${verb} en ${date}`;
+		}
+	},
 	error: {
 		notFoundTitle: 'Introuvable',
 		errorTitle: 'Erreur',
@@ -779,7 +805,6 @@ const fr: Messages = {
 		started: 'Commencé',
 		rated: (score) => `Noté ${score}`,
 		statusChanged: 'Statut modifié',
-		completedOn: (date) => `Terminé le ${date}`,
 		startedOn: (date) => `Commencé le ${date}`,
 		dates: 'Dates',
 		times: (done, n) => `${done} ${n} fois`,
@@ -808,7 +833,6 @@ const fr: Messages = {
 		next: 'prochain :',
 		outOf: (n) => `sur ${n}`,
 		startedLabel: 'Commencé le',
-		completedLabel: 'Terminé le',
 		timesWord: 'fois',
 		synopsis: 'Synopsis',
 		less: 'Réduire',

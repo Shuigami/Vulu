@@ -23,6 +23,7 @@
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
+	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
@@ -207,10 +208,13 @@
 		if (upTo != null) progress = Math.max(progress, upTo);
 		const res = await postAction(`?/${action}`, fields).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
+		const was = data.entry?.status;
 		await invalidateAll();
 		marking = false;
-		if (result?.type === 'success') haptic('success');
-		else {
+		if (result?.type === 'success') {
+			haptic('success');
+			toastCompleted(was);
+		} else {
 			progress = before;
 			toastError(m.quickAdd.failed);
 		}
@@ -243,11 +247,36 @@
 			timeZone: 'UTC'
 		})
 	);
+	// When it was watched or read, with the precision chosen (#102)
+	const read = $derived(work.type === 'manga' || work.type === 'book');
+	const dateTarget = $derived({ mediaId: work.id, type: work.type, release: work.startDate });
+	const completionLabel = $derived.by(() => {
+		if (entry?.status !== 'completed') return null;
+		const { completedOn: on, completedPrecision: precision, completedAtRelease } = entry;
+		if (!on || precision === 'unknown') return m.completion.label('unknown', '', read);
+		const date = new Date(on);
+		const formatted =
+			precision === 'year'
+				? on.slice(0, 4)
+				: precision === 'month'
+					? new Intl.DateTimeFormat(intlLocale[i18n.locale], {
+							month: 'long',
+							year: 'numeric',
+							timeZone: 'UTC'
+						}).format(date)
+					: dayFormat.format(date);
+		return m.completion.label(completedAtRelease ? 'release' : precision, formatted, read);
+	});
+	/** Logging a work as finished dates it today; the toast offers to change that (#102). */
+	const toastCompleted = (was: string | undefined) => {
+		if (was !== 'completed' && data.entry?.status === 'completed')
+			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
+	};
 	const datesSummary = $derived.by(() => {
 		if (!entry) return '';
 		const day = (d: string) => dayFormat.format(new Date(d));
-		const dates = entry.completedOn
-			? m.media.completedOn(day(entry.completedOn))
+		const dates = completionLabel
+			? completionLabel
 			: entry.startedOn
 				? m.media.startedOn(day(entry.startedOn))
 				: m.media.dates;
@@ -475,7 +504,12 @@
 				async ({ result, update }) => {
 					await update();
 					const added = data.entry;
-					if (result.type === 'success' && added) toast(m.media.added, () => undoAdd(added.id));
+					if (result.type === 'success' && added)
+						toast(
+							m.media.added,
+							() => undoAdd(added.id),
+							added.status === 'completed' ? changeDate(dateTarget, m.completion.change) : undefined
+						);
 				}}
 			class="flex flex-wrap items-center gap-x-7 gap-y-4 card rounded-[22px] px-6 py-5 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom]"
 		>
@@ -512,13 +546,16 @@
 			id="entry"
 			method="post"
 			action="?/update"
-			use:enhance={({ action }) =>
-				async ({ result, update }) => {
+			use:enhance={({ action }) => {
+				const was = data.entry?.status;
+				return async ({ result, update }) => {
 					await update({ reset: false });
+					if (action.search === '?/update' && result.type === 'success') toastCompleted(was);
 					if (action.search === '?/remove' && result.type === 'success') toast(m.media.removed);
 					if (action.search === '?/rewatch' && result.type === 'success')
 						toast(m.media.enjoy(work.type === 'manga' || work.type === 'book'));
-				}}
+				};
+			}}
 			onchange={save}
 			class="overflow-hidden card rounded-[22px]"
 		>
@@ -829,15 +866,16 @@
 						class="field min-h-9 min-w-0 px-2 text-[13px]"
 					/>
 				</label>
-				<label class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-					{m.media.completedLabel}
-					<input
-						name="completedOn"
-						type="date"
-						value={entry.completedOn ?? ''}
-						class="field min-h-9 min-w-0 px-2 text-[13px]"
-					/>
-				</label>
+				{#if completionLabel}
+					<p class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+						<span class="text-ink">{completionLabel}</span>
+						<button
+							type="button"
+							class="btn-ghost min-h-9 self-start text-[13px]"
+							onclick={() => editCompletion(dateTarget)}>{m.completion.change}</button
+						>
+					</p>
+				{/if}
 				<label class="flex items-center gap-2">
 					{m.rewatch[work.type].done}
 					<input

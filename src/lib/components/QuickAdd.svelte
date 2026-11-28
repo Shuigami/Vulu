@@ -6,6 +6,7 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
+	import { changeDate } from '#lib/completion.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
 	const m = $derived(i18n.m);
@@ -173,7 +174,15 @@
 		pending = false;
 		if (result?.type === 'success') {
 			r.entry = { status: as, progress: as === 'completed' ? (r.totalUnits ?? 0) : n };
-			toast(m.quickAdd.added(r.title, m.status[as].toLowerCase()));
+			const id = r.id;
+			toast(
+				m.quickAdd.added(r.title, m.status[as].toLowerCase()),
+				undefined,
+				// Finished today unless the user says when (#102)
+				as === 'completed' && id !== null
+					? changeDate({ mediaId: id, type: r.type }, m.completion.change)
+					: undefined
+			);
 		} else if (result?.type === 'redirect') {
 			dialog?.close();
 			await goto(result.location);

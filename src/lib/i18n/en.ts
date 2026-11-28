@@ -89,6 +89,33 @@ export default {
 		search: 'Search',
 		language: 'Language'
 	},
+	// When a work was watched or read (#102); `read`: manga and books
+	completion: {
+		title: (read: boolean): string => (read ? 'When did you read it?' : 'When did you watch it?'),
+		change: 'Change date',
+		today: 'Today',
+		yesterday: 'Yesterday',
+		atRelease: 'At release',
+		day: 'On a day',
+		month: 'In a month',
+		year: 'In a year',
+		unknown: "I don't remember",
+		set: 'Set',
+		logged: (read: boolean): string => (read ? 'Read today' : 'Watched today'),
+		saved: 'Date changed',
+		unknownDate: 'date unknown',
+		failed: 'Could not change the date',
+		label: (
+			precision: 'day' | 'month' | 'year' | 'release' | 'unknown',
+			date: string,
+			read: boolean
+		) => {
+			const verb = read ? 'Read' : 'Watched';
+			if (precision === 'unknown') return `${verb} (date unknown)`;
+			if (precision === 'release') return `${verb} at release (${date})`;
+			return precision === 'day' ? `${verb} on ${date}` : `${verb} in ${date}`;
+		}
+	},
 	error: {
 		notFoundTitle: 'Not found',
 		errorTitle: 'Error',
@@ -796,7 +823,6 @@ export default {
 		started: 'Started',
 		rated: (score: string) => `Rated ${score}`,
 		statusChanged: 'Status changed',
-		completedOn: (date: string) => `Completed on ${date}`,
 		startedOn: (date: string) => `Started on ${date}`,
 		dates: 'Dates',
 		times: (done: string, n: number) => `${done} ${n} ${n === 1 ? 'time' : 'times'}`,
@@ -826,7 +852,6 @@ export default {
 		next: 'next:',
 		outOf: (n: number) => `of ${n}`,
 		startedLabel: 'Started on',
-		completedLabel: 'Completed on',
 		timesWord: 'times',
 		synopsis: 'Synopsis',
 		less: 'Show less',
