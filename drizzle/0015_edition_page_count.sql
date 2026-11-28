@@ -1,0 +1,2 @@
+ALTER TABLE "library_entries" ADD COLUMN "total_units_override" integer;--> statement-breakpoint
+ALTER TABLE "library_entries" ADD CONSTRAINT "library_entries_total_units_override_check" CHECK ("library_entries"."total_units_override" >= 0);

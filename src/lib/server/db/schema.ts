@@ -321,6 +321,8 @@ export const libraryEntries = pgTable(
 		progress: integer().notNull().default(0), // episodes / chapters / pages
 		progressSecondary: integer().notNull().default(0), // seasons / volumes
 		repeatCount: integer().notNull().default(0),
+		// The reader's edition when its page count differs from the catalogue's (#85)
+		totalUnitsOverride: integer(),
 		startedOn: date(),
 		completedOn: date(),
 		review: text(),
@@ -335,6 +337,7 @@ export const libraryEntries = pgTable(
 		check('library_entries_score_check', sql`${t.score} BETWEEN 0 AND 100`),
 		check('library_entries_progress_check', sql`${t.progress} >= 0`),
 		check('library_entries_progress_secondary_check', sql`${t.progressSecondary} >= 0`),
+		check('library_entries_total_units_override_check', sql`${t.totalUnitsOverride} >= 0`),
 		unique('library_entries_user_id_media_id_key').on(t.userId, t.mediaId),
 		index('library_user_status_idx').on(t.userId, t.status, t.updatedAt.desc().nullsFirst()),
 		index('library_media_idx').on(t.mediaId)

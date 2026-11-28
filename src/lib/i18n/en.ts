@@ -828,6 +828,8 @@ export default {
 		startedLabel: 'Started on',
 		completedLabel: 'Completed on',
 		timesWord: 'times',
+		editionPages: 'Pages in my edition',
+		catalogueCount: (n: number) => `Back to ${n}`,
 		synopsis: 'Synopsis',
 		less: 'Show less',
 		more: 'Read more',

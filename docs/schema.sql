@@ -209,6 +209,7 @@ CREATE TABLE library_entries (
   progress            integer NOT NULL DEFAULT 0 CHECK (progress >= 0),            -- épisodes / chapitres / pages
   progress_secondary  integer NOT NULL DEFAULT 0 CHECK (progress_secondary >= 0),  -- volumes / saisons
   repeat_count        integer NOT NULL DEFAULT 0,  -- revisionnages / relectures
+  total_units_override integer CHECK (total_units_override >= 0),  -- pages de l'édition lue, si elle diffère du catalogue
   started_on          date,
   completed_on        date,
   review              text,

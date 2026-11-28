@@ -14,6 +14,7 @@ export type EntryPatch = Partial<
 		| 'progress'
 		| 'progressSecondary'
 		| 'repeatCount'
+		| 'totalUnitsOverride'
 		| 'score'
 		| 'startedOn'
 		| 'completedOn'
@@ -57,16 +58,20 @@ export function applyChange(
 		}
 	}
 	const next = { ...current, ...patch };
-	const total = m.totalUnits ?? null;
+	// The user's edition may have another page count than the catalogue (#85)
+	const total = next.totalUnitsOverride ?? m.totalUnits ?? null;
+	const totalChanged = next.totalUnitsOverride !== current.totalUnitsOverride;
 
 	next.progress = Math.max(0, total ? Math.min(next.progress, total) : next.progress);
 	next.progressSecondary = Math.max(0, next.progressSecondary);
 	next.repeatCount = Math.max(0, next.repeatCount);
 
-	// Status follows progress unless the user changed the status in the same edit
-	if (patch.status === undefined && next.progress !== current.progress) {
+	// Status follows progress unless the user changed the status in the same edit.
+	// A new total completes an entry it reaches, but never reopens a completed one.
+	const moved = next.progress !== current.progress;
+	if (patch.status === undefined && (moved || totalChanged)) {
 		if (total && next.progress === total) next.status = 'completed';
-		else if (next.progress > 0 && ['planned', 'completed'].includes(next.status))
+		else if (moved && next.progress > 0 && ['planned', 'completed'].includes(next.status))
 			next.status = 'in_progress';
 	}
 	if (next.status === 'completed' && total && patch.progress === undefined) next.progress = total;
@@ -194,7 +199,8 @@ export async function updateEntry(
 				);
 		const { status, progress, progressSecondary, repeatCount, score, startedOn, completedOn } =
 			next;
-		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId } = next;
+		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId, totalUnitsOverride } =
+			next;
 		await tx
 			.update(libraryEntries)
 			.set({
@@ -202,6 +208,7 @@ export async function updateEntry(
 				progress,
 				progressSecondary,
 				repeatCount,
+				totalUnitsOverride,
 				score,
 				startedOn,
 				completedOn,
@@ -355,7 +362,9 @@ export function listEntries(
 			type: media.type,
 			title: media.title,
 			posterUrl: media.posterUrl,
-			totalUnits: media.totalUnits,
+			totalUnits: sql<
+				number | null
+			>`coalesce(${libraryEntries.totalUnitsOverride}, ${media.totalUnits})`,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
 			total: sql<number>`(count(*) over ())::int`
 		})

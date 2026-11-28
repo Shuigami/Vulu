@@ -25,6 +25,7 @@ const entry = (over: Partial<typeof libraryEntries.$inferSelect> = {}) => ({
 	progress: 0,
 	progressSecondary: 0,
 	repeatCount: 0,
+	totalUnitsOverride: null,
 	startedOn: null,
 	completedOn: null,
 	review: null,
@@ -62,6 +63,38 @@ describe('applyChange', () => {
 	it('fills progress when marked completed, and caps progress at the total', () => {
 		expect(applyChange(entry(), { status: 'completed' }, anime, TODAY).next.progress).toBe(12);
 		expect(applyChange(entry(), { progress: 99 }, anime, TODAY).next.progress).toBe(12);
+	});
+
+	it("follows the reader's edition page count (#85)", () => {
+		const book = { type: 'book' as const, totalUnits: 300, runtimeMinutes: null };
+		const reading = entry({ status: 'in_progress', progress: 310, totalUnitsOverride: 350 });
+		// Past the catalogue count, capped and completed by the edition's
+		expect(applyChange(reading, { progress: 340 }, book, TODAY).next).toMatchObject({
+			progress: 340,
+			status: 'in_progress'
+		});
+		expect(applyChange(reading, { progress: 400 }, book, TODAY).next).toMatchObject({
+			progress: 350,
+			status: 'completed'
+		});
+		// Lowered to the current page: completes it
+		expect(applyChange(reading, { totalUnitsOverride: 310 }, book, TODAY).next.status).toBe(
+			'completed'
+		);
+		// Lowered below: capped and completed, the pages dropped are not logged
+		const lowered = applyChange(reading, { totalUnitsOverride: 280 }, book, TODAY);
+		expect(lowered.next).toMatchObject({ progress: 280, status: 'completed' });
+		expect(lowered.events.map((e) => e.kind)).toEqual(['completed']);
+		// Raised on a completed entry: stays completed, the extra pages count as read
+		const done = entry({ status: 'completed', progress: 300, completedOn: '2026-01-01' });
+		const raised = applyChange(done, { totalUnitsOverride: 320 }, book, TODAY);
+		expect(raised.next).toMatchObject({ status: 'completed', progress: 320 });
+		expect(raised.events).toEqual([{ kind: 'pages', amount: 20, minutes: null }]);
+		// Back to the catalogue count
+		expect(applyChange(reading, { totalUnitsOverride: null }, book, TODAY).next).toMatchObject({
+			progress: 300,
+			status: 'completed'
+		});
 	});
 
 	it('keeps an explicit status chosen with the progress', () => {
