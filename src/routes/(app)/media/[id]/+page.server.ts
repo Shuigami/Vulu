@@ -15,7 +15,11 @@ import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/se
 import {
 	addToLibrary,
 	completionDate,
+	isCurrentView,
+	listViews,
+	redateView,
 	removeEntry,
+	removeView,
 	rewatchEntry,
 	updateEntry,
 	type EntryPatch
@@ -59,7 +63,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const viewerId = viewerOf(locals);
 	const franchise = m.type === 'anime' && !!m.totalUnitsSecondary;
 	const mine = and(eq(activityEvents.mediaId, id), eq(activityEvents.userId, viewerId));
-	const [ratings, followed, reviews, journal, [time], lists, seasons] = await Promise.all([
+	const [ratings, followed, reviews, journal, [time], lists, seasons, views] = await Promise.all([
 		ratingSummary(db, id, viewerId),
 		mediaEntries(db, id, viewerId, { followedOnly: true, limit: 24 }),
 		mediaEntries(db, id, viewerId, { reviewsOnly: true }),
@@ -85,8 +89,14 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		// Franchises (AniList seasons chained, docs/franchises-anime.md) always have theirs.
 		m.type === 'tv' || franchise || typeof m.extra.tmdbId === 'string'
 			? seasonList(db, id, viewerId, entry ?? null, locals.locale)
-			: []
+			: [],
+		entry ? listViews(db, viewerId, id) : []
 	]);
+	// The completion that ended the current run is dated with the entry (`completedDate`)
+	const currentView =
+		entry?.status === 'completed'
+			? Math.max(...views.filter((v) => !v.past).map((v) => v.id))
+			: null;
 	// Imports only fetch episodes of airing shows: fetch a finished show's on its first visit.
 	// Anime never matched on TMDB (`tmdbId` absent; null once tried) get their first try.
 	const animeUntried =
@@ -114,6 +124,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		journal: journal.map(({ occurredAt, precision, ...e }) => ({
 			...e,
 			when: eventWhen(occurredAt, precision, locals.locale)
+		})),
+		views: views.map((v) => ({
+			id: v.id,
+			current: v.id === currentView,
+			when: eventWhen(v.occurredAt, v.precision ?? 'day', locals.locale)
 		})),
 		minutesSpent: time?.minutes ?? 0,
 		lists,
@@ -151,7 +166,7 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 	const scoreValue = Number(rawScore);
 	if (rawScore !== '' && !(scoreValue >= 0 && scoreValue <= ratingScale))
 		return m.media.scoreRange(ratingScale);
-	// Books only (#85): the field is absent elsewhere, and left empty it falls back to the catalogue
+	// Books and manga (#85): the field is absent elsewhere, and left empty it falls back to the catalogue
 	const override = form.has('totalUnitsOverride') ? int('totalUnitsOverride') : undefined;
 	if (override === null) return m.media.badProgress;
 	// The completion date has its own picker (`completedDate`, #102)
@@ -263,8 +278,8 @@ export const actions: Actions = {
 					eq(libraryEntries.mediaId, parseId(params.id, locals.locale))
 				)
 			);
-		if (!row || row.status !== 'completed')
-			error(404, messages(locals.locale).errors.entryNotFound);
+		const notFound = () => error(404, messages(locals.locale).errors.entryNotFound);
+		if (!row) notFound();
 		const today = new Date().toISOString().slice(0, 10);
 		const patch = completionDate(
 			String(form.get('choice') ?? ''),
@@ -273,7 +288,38 @@ export const actions: Actions = {
 			row.release
 		);
 		if (!patch) return fail(400, { error: messages(locals.locale).media.badDate });
-		await updateEntry(db, userId, row.id, patch, { today });
+		const view = {
+			entryId: row.id,
+			mediaId: parseId(params.id, locals.locale),
+			status: row.status
+		};
+		const eventId = Number(form.get('eventId')) || null;
+		let ok: boolean | 'duplicate';
+		// A viewing before this one: one more completion, dated, the entry stays as it is
+		if (form.get('mode') === 'add')
+			ok = await updateEntry(db, userId, row.id, { pastView: patch }, { today });
+		else if (eventId && !(await isCurrentView(db, userId, view, eventId)))
+			ok = await redateView(db, userId, view, eventId, patch, today);
+		else
+			ok = row.status === 'completed' && (await updateEntry(db, userId, row.id, patch, { today }));
+		if (!ok) notFound();
+	},
+
+	// A past viewing logged by mistake (#102); the current run's completion stays
+	removeView: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const eventId = Number((await request.formData()).get('eventId'));
+		const mediaId = parseId(params.id, locals.locale);
+		const [row] = await db
+			.select({ id: libraryEntries.id, status: libraryEntries.status })
+			.from(libraryEntries)
+			.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, mediaId)));
+		if (
+			!Number.isInteger(eventId) ||
+			!row ||
+			!(await removeView(db, userId, { entryId: row.id, mediaId, status: row.status }, eventId))
+		)
+			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 
 	episode: async ({ params, request, locals, url }) => {

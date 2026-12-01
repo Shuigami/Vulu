@@ -1,5 +1,6 @@
 // Library entries: current state in library_entries, history in activity_events (docs/v1-spec.md).
-import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { and, eq, inArray, like, notLike, or, isNull, sql } from 'drizzle-orm';
 import type { MediaType } from '../labels';
 import type { Db } from './db';
 import { activityEvents, libraryEntries, media, mediaTitles } from './db/schema';
@@ -29,11 +30,24 @@ export type EntryPatch = Partial<
 > & {
 	/** Rewatch / reread a completed work: +1 repeat, progress starts over (a movie is logged again). */
 	rewatch?: true;
+	/** A viewing finished before this one (#102): +1 repeat and a dated completion, nothing else. */
+	pastView?: CompletionDate;
 };
+type CompletionDate = Pick<Entry, 'completedOn' | 'completedPrecision'>;
 
 type MediaInfo = { type: MediaType; totalUnits: number | null; runtimeMinutes: number | null };
 type Event = Pick<EventInsert, 'kind' | 'amount' | 'minutes'> &
-	Partial<Pick<EventInsert, 'occurredAt' | 'precision'>>;
+	Partial<Pick<EventInsert, 'occurredAt' | 'precision'>> & { past?: true };
+/** Earlier viewings are keyed `past:<uuid>`, so the current run's completion is told apart. */
+const PAST = 'past:';
+const notPast = or(isNull(activityEvents.dedupKey), notLike(activityEvents.dedupKey, `${PAST}%`));
+/** The completion that ended the entry's current run: the latest one that is not an earlier viewing. */
+const currentCompletion = (userId: string, mediaId: number) =>
+	sql`(select max(${activityEvents.id}) from ${activityEvents}
+		where ${activityEvents.userId} = ${userId}
+		and ${activityEvents.mediaId} = ${mediaId}
+		and ${activityEvents.kind} = 'completed'
+		and (${activityEvents.dedupKey} is null or ${activityEvents.dedupKey} not like ${`${PAST}%`}))`;
 /** When a completion happened, for its journal event; empty = right now. */
 type Dated = Partial<Pick<EventInsert, 'occurredAt' | 'precision'>>;
 
@@ -72,7 +86,7 @@ export function completionDate(
 }
 
 /** The journal timestamp of a completion: midday UTC (the same day in Paris), or now when today. */
-function completionMoment(e: Entry, today: string): Dated {
+function completionMoment(e: CompletionDate, today: string): Dated {
 	if (e.completedPrecision === 'unknown') return { precision: 'unknown' };
 	if (!e.completedOn || (e.completedOn === today && e.completedPrecision === 'day')) return {};
 	return {
@@ -89,12 +103,13 @@ const progressKind = { tv: 'episode', anime: 'episode', manga: 'chapter', book: 
  */
 export function applyChange(
 	current: Entry,
-	{ rewatch, ...patch }: EntryPatch,
+	{ rewatch, pastView, ...patch }: EntryPatch,
 	m: MediaInfo,
 	today: string
 ): { next: Entry; events: Event[]; moved?: Dated } {
 	// Only a finished work can be started again; dates then describe the current run
 	const again = rewatch && current.status === 'completed';
+	if (pastView) patch.repeatCount = current.repeatCount + 1;
 	if (again) {
 		patch.repeatCount = current.repeatCount + 1;
 		patch.completedPrecision = 'day';
@@ -161,6 +176,14 @@ export function applyChange(
 			events.push({ kind: 'status_changed', amount: null, minutes: null });
 		}
 	}
+	if (pastView)
+		events.push({
+			kind: 'completed',
+			amount: null,
+			minutes: m.type === 'movie' ? m.runtimeMinutes : null,
+			...completionMoment(pastView, today),
+			past: true
+		});
 	// A movie has no progress: watching it again is one more completion
 	if (again && m.type === 'movie')
 		events.push({ kind: 'completed', amount: null, minutes: m.runtimeMinutes });
@@ -171,6 +194,7 @@ export function applyChange(
 	const redated =
 		current.status === 'completed' &&
 		next.status === 'completed' &&
+		!pastView &&
 		!events.some((e) => e.kind === 'completed') &&
 		(next.completedOn !== current.completedOn ||
 			next.completedPrecision !== current.completedPrecision);
@@ -293,28 +317,22 @@ export async function updateEntry(
 			await tx
 				.update(activityEvents)
 				.set({ occurredAt: moved.occurredAt ?? sql`now()`, precision: moved.precision ?? null })
-				.where(
-					eq(
-						activityEvents.id,
-						sql`(select max(${activityEvents.id}) from ${activityEvents}
-							where ${activityEvents.userId} = ${userId}
-							and ${activityEvents.mediaId} = ${mediaId}
-							and ${activityEvents.kind} = 'completed')`
-					)
-				);
+				.where(eq(activityEvents.id, currentCompletion(userId, mediaId)));
 		let eventIds: number[] = [];
 		if (events.length) {
 			// A concurrent delivery of the same webhook fails here on the unique dedup key
 			const inserted = await tx
 				.insert(activityEvents)
 				.values(
-					events.map((e) => ({
+					events.map(({ past, ...e }) => ({
 						...e,
 						userId,
 						mediaId,
 						episodeId: e.kind === 'episode' ? opts.episodeId : undefined,
 						source: opts.source ?? 'manual',
-						dedupKey: opts.dedupKey && `${opts.dedupKey}:${e.kind}`
+						dedupKey: past
+							? `${PAST}${randomUUID()}`
+							: opts.dedupKey && `${opts.dedupKey}:${e.kind}`
 					}))
 				)
 				.returning({ id: activityEvents.id });
@@ -365,6 +383,98 @@ export const undoStatus = (db: Db, userId: string, entryId: number, undo: Status
 /** "Revoir" / "Relire" on a completed entry. */
 export const rewatchEntry = (db: Db, userId: string, entryId: number) =>
 	updateEntry(db, userId, entryId, { rewatch: true });
+
+/**
+ * The completions of a work (#102), newest first, undated ones last. `current`: the one that
+ * finished the entry's current run (dated with the entry, never removed on its own).
+ */
+export async function listViews(db: Db, userId: string, mediaId: number) {
+	const rows = await db
+		.select({
+			id: activityEvents.id,
+			occurredAt: activityEvents.occurredAt,
+			precision: activityEvents.precision,
+			past: sql<boolean>`not ${notPast}`
+		})
+		.from(activityEvents)
+		.where(
+			and(
+				eq(activityEvents.userId, userId),
+				eq(activityEvents.mediaId, mediaId),
+				eq(activityEvents.kind, 'completed')
+			)
+		)
+		.orderBy(
+			sql`${activityEvents.precision} is not distinct from 'unknown'`,
+			sql`${activityEvents.occurredAt} desc`,
+			sql`${activityEvents.id} desc`
+		);
+	return rows;
+}
+
+/** The latest completion of the user's work: the current run's when the entry is completed. */
+async function currentView(db: Db, userId: string, mediaId: number) {
+	const [row] = await db
+		.select({ id: sql<number | null>`${currentCompletion(userId, mediaId)}`.mapWith(Number) })
+		.from(sql`(select 1) as one`);
+	return row?.id ?? null;
+}
+
+type ViewTarget = { entryId: number; mediaId: number; status: Entry['status'] };
+
+/** Whether `eventId` is the completion that dates the entry itself (redated through the entry). */
+export const isCurrentView = async (db: Db, userId: string, e: ViewTarget, eventId: number) =>
+	e.status === 'completed' && (await currentView(db, userId, e.mediaId)) === eventId;
+
+/** Redates a past completion (not the current run's): only its journal event moves. */
+export async function redateView(
+	db: Db,
+	userId: string,
+	e: ViewTarget,
+	eventId: number,
+	date: CompletionDate,
+	today = new Date().toISOString().slice(0, 10)
+) {
+	if (await isCurrentView(db, userId, e, eventId)) return false;
+	const when = completionMoment(date, today);
+	const updated = await db
+		.update(activityEvents)
+		.set({ occurredAt: when.occurredAt ?? sql`now()`, precision: when.precision ?? null })
+		.where(
+			and(
+				eq(activityEvents.id, eventId),
+				eq(activityEvents.userId, userId),
+				eq(activityEvents.mediaId, e.mediaId),
+				eq(activityEvents.kind, 'completed')
+			)
+		)
+		.returning({ id: activityEvents.id });
+	return updated.length > 0;
+}
+
+/** Removes a past completion (logged by mistake): its event goes, one repeat less. */
+export async function removeView(db: Db, userId: string, e: ViewTarget, eventId: number) {
+	if (await isCurrentView(db, userId, e, eventId)) return false;
+	const [event] = await db
+		.select({ id: activityEvents.id })
+		.from(activityEvents)
+		.where(
+			and(
+				eq(activityEvents.id, eventId),
+				eq(activityEvents.userId, userId),
+				eq(activityEvents.mediaId, e.mediaId),
+				eq(activityEvents.kind, 'completed')
+			)
+		);
+	if (!event) return false;
+	return updateEntry(
+		db,
+		userId,
+		e.entryId,
+		(cur) => ({ repeatCount: Math.max(0, cur.repeatCount - 1) }),
+		{ revert: [eventId] }
+	);
+}
 
 export async function removeEntry(db: Db, userId: string, entryId: number) {
 	await db

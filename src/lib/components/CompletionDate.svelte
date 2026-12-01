@@ -40,12 +40,17 @@
 		if (!target || pending) return;
 		pending = true;
 		const action = `${resolve('/(app)/media/[id]', { id: String(target.mediaId) })}?/completedDate`;
-		const res = await postAction(action, { choice, value }).catch(() => null);
+		const res = await postAction(action, {
+			choice,
+			value,
+			...(target.eventId && { eventId: target.eventId }),
+			...(target.add && { mode: 'add' })
+		}).catch(() => null);
 		const result = res?.ok ? deserialize(await res.text()) : null;
 		pending = false;
 		if (result?.type !== 'success') return toastError(m.completion.failed);
 		dialog?.close();
-		toast(m.completion.saved);
+		toast(target.add ? m.views.added(read) : m.completion.saved);
 		await invalidateAll();
 	}
 </script>
@@ -58,7 +63,9 @@
 	class="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60"
 >
 	<div class="flex flex-col gap-3 p-5">
-		<h2 id="completion-title" class="h2 text-xl">{m.completion.title(read)}</h2>
+		<h2 id="completion-title" class="h2 text-xl">
+			{target?.add ? m.views.addTitle(read) : m.completion.title(read)}
+		</h2>
 		<div class="grid grid-cols-2 gap-2">
 			<button type="button" class="btn-ghost" disabled={pending} onclick={() => pick('today')}
 				>{m.completion.today}</button
