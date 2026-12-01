@@ -607,12 +607,21 @@
 						<span class="sr-only sm:not-sr-only sm:text-[13px] sm:text-muted"
 							>{m.quickAdd.status}</span
 						>
-						<select name="status" value={entry.status} class="field min-h-10 font-semibold">
+						<select name="status" value={entry.status} class="field min-h-10 min-w-0 font-semibold">
 							{#each ENTRY_STATUSES as s (s)}
 								<option value={s}>{m.status[s]}</option>
 							{/each}
 						</select>
 					</label>
+					{#if entry.status === 'completed'}
+						<!-- Finished works: "I rewatched it" sits with the status it confirms -->
+						<button
+							type="button"
+							class="btn-ghost min-h-10 shrink-0 px-3 text-sm"
+							onclick={() => editCompletion({ ...dateTarget, add: true })}
+							>{m.views.add(read)}</button
+						>
+					{/if}
 					<label
 						class="ml-auto btn-ghost min-h-10 w-10 bg-surface px-0 has-checked:border-anime has-focus-visible:outline-2 has-focus-visible:outline-accent"
 						title={m.library.favorite}
@@ -1301,12 +1310,15 @@
 								onclick={rewatchNow}>{m.rewatch[work.type].verb}</button
 							>
 						{/if}
-						<button
-							type="button"
-							class="btn-ghost min-h-9 text-[13px]"
-							onclick={() => editCompletion({ ...dateTarget, add: true })}
-							>{m.views.add(read)}</button
-						>
+						{#if entry.status !== 'completed'}
+							<!-- Completed works have it in the status bar -->
+							<button
+								type="button"
+								class="btn-ghost min-h-9 text-[13px]"
+								onclick={() => editCompletion({ ...dateTarget, add: true })}
+								>{m.views.add(read)}</button
+							>
+						{/if}
 					</div>
 				</section>
 			{/if}
