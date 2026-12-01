@@ -115,7 +115,8 @@
 
 	// The reader's edition can have another page count (#85)
 	const total = $derived(entry?.totalUnitsOverride ?? work.totalUnits);
-	// Books: clicking the page count edits it in place (same field as in the dates section)
+	// Books and manga (#85): their count depends on the edition; clicking it edits it in place
+	const editableTotal = $derived(work.type === 'book' || work.type === 'manga');
 	let editingTotal = $state(false);
 	function setTotal(input: HTMLInputElement, keep: boolean) {
 		editingTotal = false;
@@ -712,11 +713,11 @@
 										class="rounded-lg bg-transparent text-right outline-offset-4"
 									/>
 									<span class="truncate font-sans text-[15px] font-semibold text-muted"
-										>{#if total}/ {#if work.type === 'book' && editingTotal}<input
+										>{#if total}/ {#if editableTotal && editingTotal}<input
 													type="number"
 													min="1"
 													value={total}
-													aria-label={m.media.editionPages}
+													aria-label={m.media.editionUnits(unit ?? '')}
 													style:width="{String(total).length + 1.5}ch"
 													class="rounded bg-transparent tabular-nums"
 													{@attach (el) => el.select()}
@@ -728,10 +729,10 @@
 														} else if (e.key === 'Escape') setTotal(e.currentTarget, false);
 													}}
 													onblur={(e) => editingTotal && setTotal(e.currentTarget, true)}
-												/>{:else if work.type === 'book'}<button
+												/>{:else if editableTotal}<button
 													type="button"
 													class="cursor-text"
-													aria-label={m.media.editionPages}
+													aria-label={m.media.editionUnits(unit ?? '')}
 													onclick={() => (editingTotal = true)}>{total}</button
 												>{:else}{total}{/if}{/if}
 										{unit}</span
@@ -883,9 +884,9 @@
 					/>
 					{m.media.timesWord}
 				</label>
-				{#if work.type === 'book'}
+				{#if editableTotal}
 					<label class="flex items-center gap-2">
-						{m.media.editionPages}
+						{m.media.editionUnits(unit ?? '')}
 						<input
 							name="totalUnitsOverride"
 							type="number"

@@ -810,7 +810,7 @@ const fr: Messages = {
 		startedLabel: 'Commencé le',
 		completedLabel: 'Terminé le',
 		timesWord: 'fois',
-		editionPages: 'Pages de mon édition',
+		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} de mon édition`,
 		catalogueCount: (n: number) => `Revenir à ${n}`,
 		synopsis: 'Synopsis',
 		less: 'Réduire',
