@@ -31,6 +31,11 @@ export type EntryPatch = Partial<
 	rewatch?: true;
 	/** A viewing finished before this one (#102): +1 repeat and a dated completion, nothing else. */
 	pastView?: CompletionDate;
+	/**
+	 * "I rewatched it" on a completed entry (#102): +1 repeat, and this finished viewing becomes
+	 * the current one (the entry takes its date, a new completion is logged).
+	 */
+	rewatched?: Pick<Entry, 'completedOn' | 'completedPrecision' | 'completedAtRelease'>;
 };
 type CompletionDate = Pick<Entry, 'completedOn' | 'completedPrecision'>;
 
@@ -102,13 +107,15 @@ const progressKind = { tv: 'episode', anime: 'episode', manga: 'chapter', book: 
  */
 export function applyChange(
 	current: Entry,
-	{ rewatch, pastView, ...patch }: EntryPatch,
+	{ rewatch, pastView, rewatched, ...patch }: EntryPatch,
 	m: MediaInfo,
 	today: string
 ): { next: Entry; events: Event[]; moved?: Dated } {
 	// Only a finished work can be started again; dates then describe the current run
 	const again = rewatch && current.status === 'completed';
 	if (pastView) patch.repeatCount = current.repeatCount + 1;
+	const rewatchedNow = !!rewatched && current.status === 'completed';
+	if (rewatchedNow) Object.assign(patch, rewatched, { repeatCount: current.repeatCount + 1 });
 	if (again) {
 		patch.repeatCount = current.repeatCount + 1;
 		patch.completedPrecision = 'day';
@@ -171,6 +178,13 @@ export function applyChange(
 			events.push({ kind: 'status_changed', amount: null, minutes: null });
 		}
 	}
+	if (rewatchedNow)
+		events.push({
+			kind: 'completed',
+			amount: null,
+			minutes: m.type === 'movie' ? m.runtimeMinutes : null,
+			...when
+		});
 	if (pastView)
 		events.push({
 			kind: 'completed',

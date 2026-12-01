@@ -1234,7 +1234,7 @@
 						{/if}
 					</ol>
 					<div class="flex flex-wrap gap-2">
-						{#if entry.status === 'completed'}
+						{#if entry.status === 'completed' && work.type !== 'movie'}
 							<button
 								type="button"
 								class="btn-ghost min-h-9 text-[13px]"

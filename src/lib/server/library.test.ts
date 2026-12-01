@@ -225,6 +225,41 @@ describe('completion dates (#102)', () => {
 		expect(moved).toBeUndefined();
 	});
 
+	it('logs "I rewatched it" as the new current viewing', () => {
+		const old = entry({ ...done, completedOn: '2021-09-15', completedAtRelease: true });
+		const { next, events, moved } = applyChange(
+			old,
+			{
+				rewatched: {
+					completedOn: '2024-03-01',
+					completedPrecision: 'month',
+					completedAtRelease: false
+				}
+			},
+			movie,
+			TODAY
+		);
+		expect(next).toMatchObject({
+			status: 'completed',
+			repeatCount: 1,
+			completedOn: '2024-03-01',
+			completedPrecision: 'month',
+			completedAtRelease: false
+		});
+		expect(events).toEqual([
+			{
+				kind: 'completed',
+				amount: null,
+				minutes: 125,
+				occurredAt: new Date('2024-03-01T12:00:00Z'),
+				precision: 'month'
+			}
+		]);
+		expect(moved).toBeUndefined();
+		// Only a finished work can have been rewatched
+		expect(applyChange(entry(), { rewatched: next }, movie, TODAY).events).toEqual([]);
+	});
+
 	it('forgets the completion date when the work is reopened or watched again', () => {
 		const old = entry({ ...done, completedOn: '2019-01-01', completedPrecision: 'year' });
 		expect(applyChange(old, { status: 'in_progress' }, anime, TODAY).next).toMatchObject({

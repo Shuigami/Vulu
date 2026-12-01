@@ -265,7 +265,12 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const form = await request.formData();
 		const [row] = await db
-			.select({ id: libraryEntries.id, status: libraryEntries.status, release: media.startDate })
+			.select({
+				id: libraryEntries.id,
+				status: libraryEntries.status,
+				completedOn: libraryEntries.completedOn,
+				release: media.startDate
+			})
 			.from(libraryEntries)
 			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 			.where(
@@ -293,7 +298,18 @@ export const actions: Actions = {
 		let ok: boolean | 'duplicate';
 		// A viewing before this one: one more completion, dated, the entry stays as it is
 		if (form.get('mode') === 'add')
-			ok = await updateEntry(db, userId, row.id, { pastView: patch }, { today });
+			ok = await updateEntry(
+				db,
+				userId,
+				row.id,
+				// "I rewatched it": the latest viewing becomes the current one, an older one goes before it
+				row.status === 'completed' &&
+					patch.completedOn !== null &&
+					(row.completedOn === null || patch.completedOn >= row.completedOn)
+					? { rewatched: patch }
+					: { pastView: patch },
+				{ today }
+			);
 		else if (eventId && !(await isCurrentView(db, userId, view, eventId)))
 			ok = await redateView(db, userId, view, eventId, patch, today);
 		else

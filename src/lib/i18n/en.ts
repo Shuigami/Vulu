@@ -126,9 +126,9 @@ export default {
 		undated: (n: number) => `+${n} without a date`,
 		change: 'Change date',
 		remove: 'Remove',
-		add: (read: boolean): string => (read ? 'Add an earlier read' : 'Add an earlier viewing'),
+		add: (read: boolean): string => (read ? 'I reread it' : 'I rewatched it'),
 		addTitle: (read: boolean): string =>
-			read ? 'When did you read it before?' : 'When did you watch it before?',
+			read ? 'When did you reread it?' : 'When did you rewatch it?',
 		added: (read: boolean): string => (read ? 'Read added' : 'Viewing added'),
 		removed: (read: boolean): string => (read ? 'Read removed' : 'Viewing removed'),
 		failed: 'That did not work, try again'
