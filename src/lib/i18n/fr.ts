@@ -113,8 +113,8 @@ const fr: Messages = {
 		undated: (n: number) => `+${n} sans date`,
 		change: 'Changer la date',
 		remove: 'Retirer',
-		add: (read: boolean) => (read ? 'Ajouter une lecture passée' : 'Ajouter un visionnage passé'),
-		addTitle: (read: boolean) => (read ? 'Lu quand, avant ?' : 'Vu quand, avant ?'),
+		add: (read: boolean) => (read ? 'Je l’ai relu' : 'Je l’ai revu'),
+		addTitle: (read: boolean) => (read ? 'Relu quand ?' : 'Revu quand ?'),
 		added: (read: boolean) => (read ? 'Lecture ajoutée' : 'Visionnage ajouté'),
 		removed: (read: boolean) => (read ? 'Lecture retirée' : 'Visionnage retiré'),
 		failed: 'Ça n’a pas marché, réessaie'
