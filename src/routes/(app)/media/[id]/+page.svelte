@@ -116,6 +116,17 @@
 
 	// The reader's edition can have another page count (#85)
 	const total = $derived(entry?.totalUnitsOverride ?? work.totalUnits);
+	// Books: clicking the page count edits it in place (same field as in the dates section)
+	let editingTotal = $state(false);
+	function setTotal(input: HTMLInputElement, keep: boolean) {
+		editingTotal = false;
+		const field = entryForm?.elements.namedItem('totalUnitsOverride');
+		const n = Number(input.value);
+		if (!keep || !(field instanceof HTMLInputElement) || !Number.isInteger(n) || n <= 0) return;
+		if (n === total) return;
+		field.value = n === work.totalUnits ? '' : String(n);
+		save();
+	}
 	let entryForm: HTMLFormElement | undefined = $state();
 	let progress = $derived(entry?.progress ?? 0);
 	// Series with several seasons: progress shown within the current season
@@ -738,7 +749,28 @@
 										class="rounded-lg bg-transparent text-right outline-offset-4"
 									/>
 									<span class="truncate font-sans text-[15px] font-semibold text-muted"
-										>{#if total}/ {total}{/if}
+										>{#if total}/ {#if work.type === 'book' && editingTotal}<input
+													type="number"
+													min="1"
+													value={total}
+													aria-label={m.media.editionPages}
+													style:width="{String(total).length + 1.5}ch"
+													class="rounded bg-transparent tabular-nums"
+													{@attach (el) => el.select()}
+													onchange={(e) => e.stopPropagation()}
+													onkeydown={(e) => {
+														if (e.key === 'Enter') {
+															e.preventDefault();
+															e.currentTarget.blur();
+														} else if (e.key === 'Escape') setTotal(e.currentTarget, false);
+													}}
+													onblur={(e) => editingTotal && setTotal(e.currentTarget, true)}
+												/>{:else if work.type === 'book'}<button
+													type="button"
+													class="cursor-text"
+													aria-label={m.media.editionPages}
+													onclick={() => (editingTotal = true)}>{total}</button
+												>{:else}{total}{/if}{/if}
 										{unit}</span
 									>
 								{/if}
