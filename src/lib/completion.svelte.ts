@@ -7,6 +7,10 @@ export type CompletionTarget = {
 	type: MediaType;
 	/** Release date (YYYY-MM-DD), null when there is none; left out when the page does not know it. */
 	release?: string | null;
+	/** A past viewing to redate, instead of the entry's own completion. */
+	eventId?: number;
+	/** Adds a viewing before this one instead of dating the current one. */
+	add?: boolean;
 };
 
 export const completion = $state<{ target: CompletionTarget | null }>({ target: null });

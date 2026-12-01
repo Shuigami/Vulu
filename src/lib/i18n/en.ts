@@ -116,6 +116,23 @@ export default {
 			return precision === 'day' ? `${verb} on ${date}` : `${verb} in ${date}`;
 		}
 	},
+	// Every finished viewing / read of a work (#102)
+	views: {
+		title: (read: boolean): string => (read ? 'My reads' : 'My viewings'),
+		count: (n: number, read: boolean) =>
+			`${read ? 'Read' : 'Watched'} ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}`,
+		inProgress: (read: boolean): string => (read ? 'Reading now' : 'Watching now'),
+		since: (date: string) => `since ${date}`,
+		undated: (n: number) => `+${n} without a date`,
+		change: 'Change date',
+		remove: 'Remove',
+		add: (read: boolean): string => (read ? 'Add an earlier read' : 'Add an earlier viewing'),
+		addTitle: (read: boolean): string =>
+			read ? 'When did you read it before?' : 'When did you watch it before?',
+		added: (read: boolean): string => (read ? 'Read added' : 'Viewing added'),
+		removed: (read: boolean): string => (read ? 'Read removed' : 'Viewing removed'),
+		failed: 'That did not work, try again'
+	},
 	error: {
 		notFoundTitle: 'Not found',
 		errorTitle: 'Error',

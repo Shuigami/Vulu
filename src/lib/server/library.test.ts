@@ -12,6 +12,9 @@ import {
 	countByStatus,
 	incrementProgress,
 	listEntries,
+	listViews,
+	redateView,
+	removeView,
 	undoStatus,
 	updateEntry
 } from './library';
@@ -201,6 +204,27 @@ describe('completion dates (#102)', () => {
 		expect(applyChange(done, { score: 80 }, movie, TODAY).moved).toBeUndefined();
 	});
 
+	it('adds an earlier viewing as one more dated completion, the entry unchanged', () => {
+		const { next, events, moved } = applyChange(
+			done,
+			{ pastView: { completedOn: '2018-01-01', completedPrecision: 'year' } },
+			movie,
+			TODAY
+		);
+		expect(next).toMatchObject({ status: 'completed', completedOn: TODAY, repeatCount: 1 });
+		expect(events).toEqual([
+			{
+				kind: 'completed',
+				amount: null,
+				minutes: 125,
+				occurredAt: new Date('2018-01-01T12:00:00Z'),
+				precision: 'year',
+				past: true
+			}
+		]);
+		expect(moved).toBeUndefined();
+	});
+
 	it('forgets the completion date when the work is reopened or watched again', () => {
 		const old = entry({ ...done, completedOn: '2019-01-01', completedPrecision: 'year' });
 		expect(applyChange(old, { status: 'in_progress' }, anime, TODAY).next).toMatchObject({
@@ -338,6 +362,53 @@ describe('library entries in the database', () => {
 		]);
 		// The episodes logged with it stay where they were
 		expect(events.find((e) => e.kind === 'episode')?.precision).toBeNull();
+	});
+
+	it('lists, redates and removes past viewings, never the current one (#102)', async () => {
+		const { userId, mediaId } = await fixture();
+		const entryId = await addToLibrary(db, userId, mediaId);
+		await updateEntry(db, userId, entryId, { status: 'completed' });
+		await updateEntry(db, userId, entryId, {
+			pastView: { completedOn: '2018-05-01', completedPrecision: 'month' }
+		});
+		await updateEntry(db, userId, entryId, {
+			pastView: { completedOn: null, completedPrecision: 'unknown' }
+		});
+		const views = await listViews(db, userId, mediaId);
+		// Newest first, the undated one last
+		expect(views.map((v) => v.precision)).toEqual([null, 'month', 'unknown']);
+		const [current, past] = views;
+		const view = { entryId, mediaId, status: 'completed' as const };
+		const year = { completedOn: '2017-01-01', completedPrecision: 'year' as const };
+
+		expect(await redateView(db, userId, view, current.id, year)).toBe(false);
+		expect(await redateView(db, userId, view, past.id, year)).toBe(true);
+		expect((await listViews(db, userId, mediaId))[1]).toMatchObject({
+			id: past.id,
+			occurredAt: new Date('2017-01-01T12:00:00Z'),
+			precision: 'year'
+		});
+
+		// Redating the entry moves its own completion, not the earlier viewing added after it
+		await updateEntry(db, userId, entryId, {
+			completedOn: '2020-06-01',
+			completedPrecision: 'month'
+		});
+		expect((await listViews(db, userId, mediaId)).find((v) => v.id === current.id)).toMatchObject({
+			occurredAt: new Date('2020-06-01T12:00:00Z'),
+			precision: 'month'
+		});
+
+		expect(await removeView(db, userId, view, current.id)).toBe(false);
+		expect(await removeView(db, userId, view, past.id)).toBe(true);
+		expect(await listViews(db, userId, mediaId)).toHaveLength(2);
+		const [entry] = await listEntries(db, userId);
+		expect(entry).toMatchObject({ status: 'completed' });
+		const [{ repeatCount }] = await db
+			.select({ repeatCount: libraryEntries.repeatCount })
+			.from(libraryEntries)
+			.where(eq(libraryEntries.id, entryId));
+		expect(repeatCount).toBe(1);
 	});
 
 	it("refuses to update another user's entry", async () => {

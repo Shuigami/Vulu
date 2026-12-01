@@ -105,6 +105,20 @@ const fr: Messages = {
 			return precision === 'day' ? `${verb} le ${date}` : `${verb} en ${date}`;
 		}
 	},
+	views: {
+		title: (read: boolean) => (read ? 'Mes lectures' : 'Mes visionnages'),
+		count: (n: number, read: boolean) => `${read ? 'Lu' : 'Vu'} ${n} fois`,
+		inProgress: (read: boolean) => (read ? 'Lecture en cours' : 'Visionnage en cours'),
+		since: (date: string) => `depuis le ${date}`,
+		undated: (n: number) => `+${n} sans date`,
+		change: 'Changer la date',
+		remove: 'Retirer',
+		add: (read: boolean) => (read ? 'Ajouter une lecture passée' : 'Ajouter un visionnage passé'),
+		addTitle: (read: boolean) => (read ? 'Lu quand, avant ?' : 'Vu quand, avant ?'),
+		added: (read: boolean) => (read ? 'Lecture ajoutée' : 'Visionnage ajouté'),
+		removed: (read: boolean) => (read ? 'Lecture retirée' : 'Visionnage retiré'),
+		failed: 'Ça n’a pas marché, réessaie'
+	},
 	error: {
 		notFoundTitle: 'Introuvable',
 		errorTitle: 'Erreur',
