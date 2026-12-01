@@ -11,141 +11,186 @@
 
 	let dialog = $state<HTMLDialogElement>();
 	let pending = $state(false);
-	let day = $state('');
-	let month = $state('');
-	let year = $state('');
+	// "Or another date": one field that follows the precision picked
+	let precision = $state<'day' | 'month' | 'year' | 'unknown'>('day');
+	let value = $state('');
 
 	const target = $derived(completion.target);
 	const read = $derived(target?.type === 'manga' || target?.type === 'book');
 	// Plain dates, read in UTC so server and browser agree
 	const today = new Date().toISOString().slice(0, 10);
-	const release = $derived(
-		target?.release &&
-			new Intl.DateTimeFormat(intlLocale[i18n.locale], {
-				day: 'numeric',
-				month: 'short',
-				year: 'numeric',
-				timeZone: 'UTC'
-			}).format(new Date(target.release))
+	const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+	const format = $derived(
+		new Intl.DateTimeFormat(intlLocale[i18n.locale], {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
 	);
+	const show = (d: string) => format.format(new Date(d));
+	// Unknown to the page (left out): offered without its date; none (null) or to come: hidden
+	const release = $derived(target?.release);
+	const precisions = $derived([
+		['day', m.completion.precisions.day],
+		['month', m.completion.precisions.month],
+		['year', m.completion.precisions.year],
+		['unknown', m.completion.unknown]
+	] as const);
 
 	$effect(() => {
 		if (target && !dialog?.open) {
-			day = month = year = '';
+			precision = 'day';
+			value = '';
 			dialog?.showModal();
 		}
 	});
 
-	async function pick(choice: string, value = '') {
-		if (!target || pending) return;
+	async function pick(choice: string, v = '') {
+		const t = target;
+		if (!t || pending) return;
 		pending = true;
-		const action = `${resolve('/(app)/media/[id]', { id: String(target.mediaId) })}?/completedDate`;
+		const action = `${resolve('/(app)/media/[id]', { id: String(t.mediaId) })}?/completedDate`;
 		const res = await postAction(action, {
 			choice,
-			value,
-			...(target.eventId && { eventId: target.eventId }),
-			...(target.add && { mode: 'add' })
+			value: v,
+			...(t.eventId && { eventId: t.eventId }),
+			...(t.add && { mode: 'add' })
 		}).catch(() => null);
 		const result = res?.ok ? deserialize(await res.text()) : null;
 		pending = false;
 		if (result?.type !== 'success') return toastError(m.completion.failed);
 		dialog?.close();
-		toast(target.add ? m.views.added(read) : m.completion.saved);
+		toast(t.add ? m.views.added(read) : m.completion.saved);
 		await invalidateAll();
 	}
 </script>
 
+<!-- A sheet from the bottom on phones, a centred dialog on wider screens -->
 <dialog
 	bind:this={dialog}
 	aria-labelledby="completion-title"
 	onclose={() => (completion.target = null)}
 	onclick={(e) => e.target === dialog && dialog.close()}
-	class="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60"
+	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
 >
-	<div class="flex flex-col gap-3 p-5">
-		<h2 id="completion-title" class="h2 text-xl">
-			{target?.add ? m.views.addTitle(read) : m.completion.title(read)}
-		</h2>
+	<div class="flex flex-col gap-4 p-4 pb-[calc(1.25rem+var(--nav-pad,0px))] sm:p-5">
+		<span aria-hidden="true" class="h-1.5 w-10 self-center rounded-full bg-line md:hidden"></span>
+		<div class="flex items-center justify-between gap-3">
+			<h2 id="completion-title" class="h2">
+				{target?.add ? m.views.addTitle(read) : m.completion.title(read)}
+			</h2>
+			<button
+				type="button"
+				class="-mr-2 grid size-11 cursor-pointer place-items-center rounded-full text-muted hover:text-ink"
+				aria-label={m.common.close}
+				onclick={() => dialog?.close()}
+				><svg
+					aria-hidden="true"
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2.2"
+					stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg
+				></button
+			>
+		</div>
+
+		<!-- One tap for the usual answers -->
 		<div class="grid grid-cols-2 gap-2">
-			<button type="button" class="btn-ghost" disabled={pending} onclick={() => pick('today')}
-				>{m.completion.today}</button
+			<button
+				type="button"
+				class="btn-ghost flex-col items-start gap-0.5 rounded-2xl py-2"
+				disabled={pending}
+				onclick={() => pick('today')}
+				>{m.completion.today}<small class="text-xs font-medium text-muted">{show(today)}</small
+				></button
 			>
-			<button type="button" class="btn-ghost" disabled={pending} onclick={() => pick('yesterday')}
-				>{m.completion.yesterday}</button
+			<button
+				type="button"
+				class="btn-ghost flex-col items-start gap-0.5 rounded-2xl py-2"
+				disabled={pending}
+				onclick={() => pick('yesterday')}
+				>{m.completion.yesterday}<small class="text-xs font-medium text-muted"
+					>{show(yesterday)}</small
+				></button
 			>
-			{#if target?.release !== null && (!target?.release || target.release <= today)}
+			{#if release !== null && (!release || release <= today)}
 				<button
 					type="button"
-					class="col-span-2 btn-ghost"
+					class="col-span-2 btn-ghost flex-col items-start gap-0.5 rounded-2xl py-2"
 					disabled={pending}
 					onclick={() => pick('release')}
-					>{m.completion.atRelease}{#if release}<span class="text-muted">&nbsp;· {release}</span
+					>{m.completion.atRelease}{#if release}<small class="text-xs font-medium text-muted"
+							>{show(release)}</small
 						>{/if}</button
 				>
 			{/if}
 		</div>
-		<!-- Native fields only: a day, a month (YYYY-MM where type="month" is not supported), a year -->
+
+		<!-- Or a date, as precise as remembered -->
 		<form
-			class="flex items-end gap-2"
+			class="flex flex-col gap-2.5"
 			onsubmit={(e) => {
 				e.preventDefault();
-				pick('day', day);
+				pick(precision, precision === 'unknown' ? '' : value);
 			}}
 		>
-			<label class="flex flex-1 flex-col gap-1 text-[13px] text-muted"
-				>{m.completion.day}
-				<input type="date" required max={today} bind:value={day} class="field min-h-10" /></label
+			<span class="text-[13px] font-semibold text-muted">{m.completion.other}</span>
+			<div
+				role="radiogroup"
+				aria-label={m.completion.precision}
+				class="flex gap-1 rounded-2xl border border-line bg-bg p-1"
 			>
-			<button class="btn-ghost" disabled={pending}>{m.completion.set}</button>
+				{#each precisions as [p, label] (p)}
+					<label
+						class="relative flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-xl px-1 text-center text-[13px] font-semibold text-muted has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
+						><input
+							type="radio"
+							name="precision"
+							value={p}
+							bind:group={precision}
+							onchange={() => (value = '')}
+							class="sr-only"
+						/>{label}</label
+					>
+				{/each}
+			</div>
+			<div class="flex gap-2">
+				{#if precision !== 'unknown'}
+					<label class="min-w-0 flex-1">
+						<span class="sr-only">{precisions.find(([p]) => p === precision)?.[1]}</span>
+						{#if precision === 'day'}
+							<input type="date" required max={today} bind:value class="field w-full" />
+						{:else if precision === 'month'}
+							<!-- YYYY-MM where type="month" is not supported -->
+							<input
+								type="month"
+								required
+								max={today.slice(0, 7)}
+								pattern={'\\d{4}-\\d{2}'}
+								placeholder="2024-03"
+								bind:value
+								class="field w-full"
+							/>
+						{:else}
+							<input
+								type="number"
+								required
+								min="1900"
+								max={today.slice(0, 4)}
+								bind:value
+								class="field w-full"
+							/>
+						{/if}
+					</label>
+				{/if}
+				<button class="btn-accent {precision === 'unknown' ? 'flex-1' : ''}" disabled={pending}
+					>{m.completion.set}</button
+				>
+			</div>
 		</form>
-		<form
-			class="flex items-end gap-2"
-			onsubmit={(e) => {
-				e.preventDefault();
-				pick('month', month);
-			}}
-		>
-			<label class="flex flex-1 flex-col gap-1 text-[13px] text-muted"
-				>{m.completion.month}
-				<input
-					type="month"
-					required
-					max={today.slice(0, 7)}
-					pattern={'\\d{4}-\\d{2}'}
-					placeholder="2024-03"
-					bind:value={month}
-					class="field min-h-10"
-				/></label
-			>
-			<button class="btn-ghost" disabled={pending}>{m.completion.set}</button>
-		</form>
-		<form
-			class="flex items-end gap-2"
-			onsubmit={(e) => {
-				e.preventDefault();
-				pick('year', year);
-			}}
-		>
-			<label class="flex flex-1 flex-col gap-1 text-[13px] text-muted"
-				>{m.completion.year}
-				<input
-					type="number"
-					required
-					min="1900"
-					max={today.slice(0, 4)}
-					bind:value={year}
-					class="field min-h-10"
-				/></label
-			>
-			<button class="btn-ghost" disabled={pending}>{m.completion.set}</button>
-		</form>
-		<div class="flex justify-between gap-2 pt-1">
-			<button type="button" class="btn-ghost" disabled={pending} onclick={() => pick('unknown')}
-				>{m.completion.unknown}</button
-			>
-			<button type="button" class="btn-ghost" onclick={() => dialog?.close()}
-				>{m.common.cancel}</button
-			>
-		</div>
 	</div>
 </dialog>

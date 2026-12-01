@@ -244,15 +244,35 @@
 		observer.observe(entryForm);
 		return () => observer.disconnect();
 	});
-	// "More options" menu: placed under its button when opened; closed on scroll, a click
-	// elsewhere or Escape, since a fixed menu would not follow the page
-	let moreMenu: HTMLDetailsElement | undefined = $state();
-	let menuAt = $state({ top: 0, right: 0 });
-	const closeMenu = () => moreMenu?.open && (moreMenu.open = false);
+	// Statuses scroll sideways on phones: a fade on each side that has more beyond it
+	let statusRow: HTMLElement | undefined = $state();
+	let edges = $state({ start: true, end: true });
+	function updateEdges() {
+		if (!statusRow) return;
+		const { scrollLeft, clientWidth, scrollWidth } = statusRow;
+		edges = { start: scrollLeft <= 2, end: scrollLeft + clientWidth >= scrollWidth - 2 };
+	}
+	$effect(() => {
+		void entry?.id;
+		updateEdges();
+	});
+	const statusFade = $derived(
+		`linear-gradient(to right, ${edges.start ? '#000 0' : 'transparent 0, #000 40px'}, ${edges.end ? '#000 100%' : '#000 calc(100% - 48px), transparent 100%'})`
+	);
+	// Favourite and hidden: one input each, shown at once by the phone and desktop buttons
+	let fav = $state(false);
+	let hidden = $state(false);
+	$effect(() => {
+		fav = entry?.isFavorite ?? false;
+		hidden = entry?.isPrivate ?? false;
+	});
+	let startedInput: HTMLInputElement | undefined = $state();
+	// Shares the viewer's own card (status and score) unless the entry is private
+	const sharePath = $derived(
+		`/media/${work.id}${entry && !entry.isPrivate && data.user ? `?par=${encodeURIComponent(data.user.username)}` : ''}`
+	);
 	// Unit hovered (or focused) in the grid: the units it would mark as seen are tinted
 	let previewTo = $state(0);
-	// Dates fold under the stars; the summary says what is set
-	let datesOpen = $state(false);
 	const dayFormat = $derived(
 		new Intl.DateTimeFormat(intlLocale[i18n.locale], {
 			day: 'numeric',
@@ -304,18 +324,26 @@
 		if (was !== 'completed' && data.entry?.status === 'completed')
 			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
 	};
-	const datesSummary = $derived.by(() => {
-		if (!entry) return '';
-		const day = (d: string) => dayFormat.format(new Date(d));
-		const dates = completionLabel
-			? completionLabel
-			: entry.startedOn
-				? m.media.startedOn(day(entry.startedOn))
-				: m.media.dates;
-		return entry.repeatCount
-			? `${dates} · ${m.media.times(m.rewatch[work.type].done.toLowerCase(), entry.repeatCount)}`
-			: dates;
-	});
+	// The details line: start (not for movies), earlier runs, the edition's count
+	const startedLabel = $derived(
+		entry?.startedOn && work.type !== 'movie' && entry.status !== 'planned'
+			? m.media.startedOn(dayFormat.format(new Date(entry.startedOn)))
+			: null
+	);
+	const runsLabel = $derived(
+		!entry
+			? null
+			: rewatching
+				? m.views.before(runs, read)
+				: entry.status === 'completed' && runs > 1
+					? m.views.times(runs)
+					: null
+	);
+	const editionLabel = $derived(
+		entry?.totalUnitsOverride != null && work.totalUnits && unit
+			? m.views.edition(`${entry.totalUnitsOverride} ${unit}`, work.totalUnits)
+			: null
+	);
 </script>
 
 <Meta
@@ -324,13 +352,6 @@
 	card={`/media/${work.id}/card.png${data.by ? `?par=${encodeURIComponent(data.by)}` : ''}`}
 />
 
-<svelte:window
-	onscroll={closeMenu}
-	onresize={closeMenu}
-	onclick={(e) => {
-		if (moreMenu?.open && !e.composedPath().includes(moreMenu)) closeMenu();
-	}}
-	onkeydown={(e) => e.key === 'Escape' && closeMenu()}
 />
 
 <BrowseNav mediaId={work.id} />
@@ -600,123 +621,63 @@
 					value={entry.progressSecondary}
 				/>{/if}
 
-			<!-- One compact card: status and actions, progress, then stars and dates -->
-			<div class="flex flex-col gap-3.5 p-4 sm:gap-4 sm:p-5">
-				<div class="flex items-center gap-2">
-					<label class="flex min-w-0 items-center gap-2.5">
-						<span class="sr-only sm:not-sr-only sm:text-[13px] sm:text-muted"
-							>{m.quickAdd.status}</span
+			<!-- Everything in sight (Claude Design canvas): statuses, progress, rating, the details
+			     line and the actions; no folded section, no "⋯" menu -->
+			<div class="flex flex-col gap-4 p-4 sm:gap-5 sm:p-5">
+				<!-- Statuses as chips, one tap each; on phones they scroll, faded where more wait -->
+				<div
+					role="radiogroup"
+					aria-label={m.quickAdd.status}
+					bind:this={statusRow}
+					onscroll={updateEdges}
+					style:--fade={statusFade}
+					class="scroll-row -my-1 py-1 max-md:[mask-image:var(--fade)]"
+				>
+					{#each ENTRY_STATUSES as s (s)}
+						<label
+							class="relative chip cursor-pointer has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
 						>
-						<select name="status" value={entry.status} class="field min-h-10 min-w-0 font-semibold">
-							{#each ENTRY_STATUSES as s (s)}
-								<option value={s}>{m.status[s]}</option>
-							{/each}
-						</select>
-					</label>
-					{#if entry.status === 'completed'}
-						<!-- Finished works: "I rewatched it" sits with the status it confirms -->
-						<button
-							type="button"
-							class="btn-ghost min-h-10 shrink-0 px-3 text-sm"
-							onclick={() => editCompletion({ ...dateTarget, add: true })}
-							>{m.views.add(read)}</button
+							<input
+								type="radio"
+								name="status"
+								value={s}
+								checked={entry.status === s}
+								class="sr-only"
+							/>{m.status[s]}</label
 						>
-					{/if}
-					<label
-						class="ml-auto btn-ghost min-h-10 w-10 bg-surface px-0 has-checked:border-anime has-focus-visible:outline-2 has-focus-visible:outline-accent"
-						title={m.library.favorite}
-					>
-						<input
-							name="isFavorite"
-							type="checkbox"
-							checked={entry.isFavorite}
-							class="peer sr-only"
-						/>
-						<svg
-							aria-hidden="true"
-							width="17"
-							height="17"
-							viewBox="0 0 24 24"
-							stroke="currentColor"
-							stroke-width="2"
-							class="fill-none text-muted peer-checked:fill-current peer-checked:text-anime"
-							><path
-								d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
-							></path></svg
-						>
-						<span class="sr-only">{m.library.favorite}</span>
-					</label>
-					<details bind:this={moreMenu}>
-						<summary
-							aria-label={m.media.moreOptions}
-							class="btn-ghost min-h-10 w-10 list-none bg-surface px-0 [&::-webkit-details-marker]:hidden"
-							onclick={(e) => {
-								const r = e.currentTarget.getBoundingClientRect();
-								menuAt = { top: r.bottom + 8, right: innerWidth - r.right };
-							}}
-						>
-							<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"
-								><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"
-								></circle><circle cx="19" cy="12" r="2"></circle></svg
-							>
-						</summary>
-						<!-- Fixed, so the tracking card's rounded clipping (overflow-hidden) does not cut it -->
-						<div
-							class="fixed z-40 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-1 card p-2 shadow-xl"
-							style:top="{menuAt.top}px"
-							style:right="{menuAt.right}px"
-						>
-							<!-- Shares the viewer's own card (status and score) unless the entry is private -->
-							<ShareButton
-								title={work.title}
-								path={`/media/${work.id}${!entry.isPrivate && data.user ? `?par=${encodeURIComponent(data.user.username)}` : ''}`}
-								class="min-h-11 cursor-pointer rounded-lg px-2 text-left text-sm hover:bg-surface-2"
-							/>
-							{#if nextUp && lastAired && lastAired.id !== nextUp.id}
-								<button
-									type="button"
-									class="min-h-11 cursor-pointer rounded-lg px-2 text-left text-sm hover:bg-surface-2"
-									disabled={marking}
-									onclick={() => {
-										if (moreMenu) moreMenu.open = false;
-										mark('episode', { episodeId: lastAired.id, seen: 'true' });
-									}}>{m.media.markAll}</button
-								>
-							{/if}
-							<label class="flex min-h-11 items-center gap-2.5 px-2 text-sm">
-								<input
-									name="isPrivate"
-									type="checkbox"
-									checked={entry.isPrivate}
-									class="size-4 accent-accent"
-								/>
-								{m.media.hide}
-							</label>
-							<!-- Confirmed in the page: native confirm() is blocked in some browsers and webviews -->
-							{#if confirmRemove}
-								<div class="flex flex-col gap-2 border-t border-line p-2">
-									<p class="text-sm">{m.media.removeQ}</p>
-									<div class="flex gap-2">
-										<button formaction="?/remove" class="btn bg-danger text-sm text-bg"
-											>{m.lists.remove}</button
-										>
-										<button
-											type="button"
-											class="btn-ghost text-sm"
-											onclick={() => (confirmRemove = false)}>{m.common.cancel}</button
-										>
-									</div>
-								</div>
-							{:else}
-								<button
-									type="button"
-									class="min-h-11 cursor-pointer rounded-lg px-2 text-left text-sm text-danger hover:bg-surface-2"
-									onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
-								>
-							{/if}
-						</div>
-					</details>
+					{/each}
 				</div>
+				<!-- One input each for the toggles, whichever of their buttons (phone, desktop) is used -->
+				<input
+					id="entry-favorite"
+					name="isFavorite"
+					type="checkbox"
+					checked={fav}
+					onchange={(e) => (fav = e.currentTarget.checked)}
+					class="sr-only"
+				/>
+				<input
+					id="entry-private"
+					name="isPrivate"
+					type="checkbox"
+					checked={hidden}
+					onchange={(e) => (hidden = e.currentTarget.checked)}
+					class="sr-only"
+				/>
+				<input
+					bind:this={startedInput}
+					name="startedOn"
+					type="date"
+					value={entry.startedOn ?? ''}
+					tabindex="-1"
+					aria-hidden="true"
+					class="sr-only"
+				/>
+				{#if editableTotal}<input
+						type="hidden"
+						name="totalUnitsOverride"
+						value={entry.totalUnitsOverride ?? ''}
+					/>{/if}
 
 				{#if unit}
 					<div class="flex flex-col gap-2">
@@ -883,95 +844,258 @@
 					</div>
 				{/if}
 
-				<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+				<div class="flex items-center justify-between gap-3">
 					<div class="flex items-center">
 						<span class="sr-only">{m.quickAdd.myRating}</span>
 						<StarRating {rated} onrate={rate} size={28} />
 						<!-- The stars are the only control; the score travels in the user's scale -->
 						<input type="hidden" name="score" value={score ?? ''} />
 					</div>
-					<button
-						type="button"
-						class="flex min-h-10 cursor-pointer items-center gap-1 text-[13px] text-muted hover:text-ink"
-						aria-expanded={datesOpen}
-						aria-controls="entry-dates"
-						onclick={() => (datesOpen = !datesOpen)}
-						>{datesSummary}<svg
+					<!-- Phones: the toggles as icons beside the stars -->
+					<div class="-mr-2 flex md:hidden">
+						<label
+							for="entry-favorite"
+							title={m.library.favorite}
+							class="grid size-11 cursor-pointer place-items-center rounded-full {fav
+								? 'text-anime'
+								: 'text-muted'}"
+							><span class="sr-only">{m.library.favorite}</span><svg
+								aria-hidden="true"
+								width="20"
+								height="20"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								class={fav ? 'fill-current' : 'fill-none'}
+								><path
+									d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
+								></path></svg
+							></label
+						>
+						<ShareButton
+							title={work.title}
+							path={sharePath}
+							label={m.common.share}
+							class="grid size-11 cursor-pointer place-items-center rounded-full text-muted"
+							><svg
+								aria-hidden="true"
+								width="20"
+								height="20"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"></path><path d="m16 6-4-4-4 4"
+								></path><path d="M12 2v13"></path></svg
+							></ShareButton
+						>
+						<label
+							for="entry-private"
+							title={m.media.hide}
+							class="grid size-11 cursor-pointer place-items-center rounded-full {hidden
+								? 'text-ink'
+								: 'text-muted'}"
+							><span class="sr-only">{m.media.hide}</span><svg
+								aria-hidden="true"
+								width="20"
+								height="20"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								><rect x="4" y="11" width="16" height="10" rx="2"></rect><path
+									d="M8 11V7a4 4 0 0 1 8 0v4"
+								></path></svg
+							></label
+						>
+					</div>
+					{#if entry.status === 'completed'}
+						<button
+							type="button"
+							class="btn-accent max-md:hidden"
+							onclick={() => editCompletion({ ...dateTarget, add: true })}
+							><svg
+								aria-hidden="true"
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5"></path><path
+									d="M21 12a9 9 0 0 1-15.5 6.2L3 16"
+								></path><path d="M3 21v-5h5"></path></svg
+							>{m.views.add(read)}</button
+						>
+					{/if}
+				</div>
+
+				<!-- The details on one quiet line, each part a click away from its editor -->
+				{#if completionLabel || startedLabel || runsLabel || editionLabel || entry.status !== 'planned'}
+					<div
+						class="-mt-2 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:text-sm"
+					>
+						{#if completionLabel}
+							<button
+								type="button"
+								class="min-h-9 cursor-pointer font-semibold text-ink hover:underline"
+								onclick={() => editCompletion(dateTarget)}>{completionLabel}</button
+							>
+						{/if}
+						{#if startedLabel}
+							{#if completionLabel}<span aria-hidden="true">·</span>{/if}
+							<button
+								type="button"
+								class="min-h-9 cursor-pointer hover:text-ink"
+								aria-label={m.views.changeStarted}
+								onclick={() => startedInput?.showPicker?.()}>{startedLabel}</button
+							>
+						{/if}
+						{#if runsLabel}
+							<span aria-hidden="true">·</span>
+							<a
+								href="#views-title"
+								class="inline-flex min-h-9 items-center font-semibold text-ink no-underline hover:underline"
+								>{runsLabel}&nbsp;›</a
+							>
+						{/if}
+						{#if editionLabel}
+							<span aria-hidden="true">·</span>
+							<button
+								type="button"
+								class="min-h-9 cursor-pointer hover:text-ink"
+								onclick={() => (editingTotal = true)}>{editionLabel}</button
+							>
+						{/if}
+						<!-- Wide screens only: phones keep the line short -->
+						<span class="max-md:hidden"
+							>{#if completionLabel || startedLabel || runsLabel || editionLabel}<span
+									aria-hidden="true">·&nbsp;</span
+								>{/if}{m.views.addedOn(dayFormat.format(new Date(entry.createdAt)))}</span
+						>
+						{#if entry.status === 'completed'}
+							<!-- Phones: "I rewatched it" at the end of the line it adds to -->
+							<button
+								type="button"
+								class="ml-auto btn-accent min-h-9 rounded-lg px-3 text-[13px] md:hidden"
+								onclick={() => editCompletion({ ...dateTarget, add: true })}
+								><svg
+									aria-hidden="true"
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5"></path><path
+										d="M21 12a9 9 0 0 1-15.5 6.2L3 16"
+									></path><path d="M3 21v-5h5"></path></svg
+								>{m.views.add(read)}</button
+							>
+						{/if}
+					</div>
+				{/if}
+
+				<!-- Wide screens: every action in one row; phones keep the icons above and this link -->
+				<div class="flex flex-wrap items-center gap-2 border-t border-line pt-4 max-md:hidden">
+					<label for="entry-favorite" class="btn-ghost min-h-10 text-sm {fav ? 'border-anime' : ''}"
+						><svg
 							aria-hidden="true"
-							width="14"
-							height="14"
+							width="18"
+							height="18"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class={fav ? 'fill-anime text-anime' : 'fill-none'}
+							><path
+								d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
+							></path></svg
+						>{m.library.favorite}</label
+					>
+					<ShareButton title={work.title} path={sharePath} class="btn-ghost min-h-10 text-sm"
+						><svg
+							aria-hidden="true"
+							width="18"
+							height="18"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
-							stroke-width="2.4"
+							stroke-width="2"
 							stroke-linecap="round"
-							class="transition-transform {datesOpen ? 'rotate-180' : ''}"
-							><path d="m6 9 6 6 6-6"></path></svg
-						></button
+							stroke-linejoin="round"
+							><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"></path><path d="m16 6-4-4-4 4"
+							></path><path d="M12 2v13"></path></svg
+						>{m.common.share}</ShareButton
 					>
-				</div>
-			</div>
-
-			<!-- Dates and rewatches: folded, they change rarely -->
-			<div
-				id="entry-dates"
-				class="grid-cols-2 items-center gap-x-3 gap-y-2 border-t border-line bg-bg/50 px-4 py-3 text-[13px] text-muted sm:flex-wrap sm:gap-x-7 sm:px-5 {datesOpen
-					? 'grid sm:flex'
-					: 'hidden'}"
-			>
-				<label class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-					{m.media.startedLabel}
-					<input
-						name="startedOn"
-						type="date"
-						value={entry.startedOn ?? ''}
-						class="field min-h-9 min-w-0 px-2 text-[13px]"
-					/>
-				</label>
-				{#if completionLabel}
-					<p class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-						<span class="text-ink">{completionLabel}</span>
+					<label for="entry-private" class="btn-ghost min-h-10 text-sm {hidden ? 'border-ink' : ''}"
+						><svg
+							aria-hidden="true"
+							width="18"
+							height="18"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							><rect x="4" y="11" width="16" height="10" rx="2"></rect><path
+								d="M8 11V7a4 4 0 0 1 8 0v4"
+							></path></svg
+						>{m.media.hide}</label
+					>
+					{#if !confirmRemove}
 						<button
 							type="button"
-							class="btn-ghost min-h-9 self-start text-[13px]"
-							onclick={() => editCompletion(dateTarget)}>{m.completion.change}</button
+							class="ml-auto btn min-h-10 text-sm text-danger hover:bg-surface-2"
+							onclick={() => (confirmRemove = true)}
+							><svg
+								aria-hidden="true"
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M6 6l1 14h10l1-14"
+								></path></svg
+							>{m.lists.remove}</button
 						>
-					</p>
+					{/if}
+				</div>
+				{#if !confirmRemove}
+					<button
+						type="button"
+						class="min-h-11 cursor-pointer self-center text-[13px] text-muted hover:text-danger md:hidden"
+						onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
+					>
 				{/if}
-				<label class="flex items-center gap-2">
-					{m.rewatch[work.type].done}
-					<input
-						name="repeatCount"
-						type="number"
-						min="0"
-						value={entry.repeatCount}
-						class="field min-h-9 w-16 px-2 text-[13px]"
-					/>
-					{m.media.timesWord}
-				</label>
-				{#if editableTotal}
-					<label class="flex items-center gap-2">
-						{m.media.editionUnits(unit ?? '')}
-						<input
-							name="totalUnitsOverride"
-							type="number"
-							min="1"
-							value={entry.totalUnitsOverride ?? ''}
-							placeholder={work.totalUnits ? String(work.totalUnits) : undefined}
-							class="field min-h-9 w-20 px-2 text-[13px]"
-						/>
-						{#if entry.totalUnitsOverride !== null && work.totalUnits}
-							<button
-								type="button"
-								class="cursor-pointer text-accent-ink underline-offset-2 hover:underline"
-								onclick={(e) => {
-									const field = e.currentTarget.form?.elements.namedItem('totalUnitsOverride');
-									if (field instanceof HTMLInputElement) field.value = '';
-									save();
-								}}>{m.media.catalogueCount(work.totalUnits)}</button
-							>
-						{/if}
-					</label>
+				<!-- Confirmed in the page: native confirm() is blocked in some browsers and webviews -->
+				{#if confirmRemove}
+					<div
+						class="flex flex-wrap items-center gap-2 rounded-xl border border-line p-3 max-md:flex-col max-md:items-stretch"
+					>
+						<p class="text-sm md:mr-auto">{m.media.removeQ}</p>
+						<button formaction="?/remove" class="btn bg-danger text-sm text-bg"
+							>{m.lists.remove}</button
+						>
+						<button type="button" class="btn-ghost text-sm" onclick={() => (confirmRemove = false)}
+							>{m.common.cancel}</button
+						>
+					</div>
 				{/if}
 			</div>
 			{#if form?.error}<p role="alert" class="px-4 pb-3 text-[13px] text-danger sm:px-5">
@@ -1311,12 +1435,12 @@
 							>
 						{/if}
 						{#if entry.status !== 'completed'}
-							<!-- Completed works have it in the status bar -->
+							<!-- Completed works have "I rewatched it" in the card -->
 							<button
 								type="button"
 								class="btn-ghost min-h-9 text-[13px]"
 								onclick={() => editCompletion({ ...dateTarget, add: true })}
-								>{m.views.add(read)}</button
+								>{m.views.addBefore(read)}</button
 							>
 						{/if}
 					</div>
