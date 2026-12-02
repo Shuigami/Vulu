@@ -158,7 +158,8 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 	if (!isEntryStatus(status)) return m.errors.invalidStatus;
 	const progress = int('progress');
 	const progressSecondary = int('progressSecondary');
-	const repeatCount = int('repeatCount');
+	// Not a field of the card any more (the history counts it): only when a form sends it
+	const repeatCount = form.has('repeatCount') ? int('repeatCount') : undefined;
 	if (progress === null || progressSecondary === null || repeatCount === null)
 		return m.media.badProgress;
 
@@ -177,7 +178,7 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 		status,
 		progress,
 		progressSecondary,
-		repeatCount,
+		...(repeatCount !== undefined && { repeatCount }),
 		...(override !== undefined && { totalUnitsOverride: override || null }),
 		score: rawScore === '' ? null : fromScale(scoreValue, ratingScale),
 		startedOn,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -10,8 +11,18 @@
 		title,
 		text = '',
 		path = page.url.pathname,
-		class: cls = 'btn-ghost'
-	}: { title: string; text?: string; path?: string; class?: string } = $props();
+		class: cls = 'btn-ghost',
+		label,
+		children
+	}: {
+		title: string;
+		text?: string;
+		path?: string;
+		class?: string;
+		/** Accessible name when `children` is an icon alone. */
+		label?: string;
+		children?: Snippet;
+	} = $props();
 
 	async function share() {
 		const url = new URL(path, page.url.origin).href;
@@ -28,4 +39,6 @@
 	}
 </script>
 
-<button type="button" class={cls} onclick={share}>{m.common.share}</button>
+<button type="button" class={cls} aria-label={label} onclick={share}
+	>{#if children}{@render children()}{:else}{m.common.share}{/if}</button
+>
