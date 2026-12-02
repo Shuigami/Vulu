@@ -51,7 +51,8 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 					.select({
 						mediaId: libraryEntries.mediaId,
 						status: libraryEntries.status,
-						progress: libraryEntries.progress
+						progress: libraryEntries.progress,
+						totalUnitsOverride: libraryEntries.totalUnitsOverride
 					})
 					.from(libraryEntries)
 					.where(
@@ -69,7 +70,7 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 			posterUrl,
 			year,
 			overview: detail.get(id)?.overview ?? null,
-			totalUnits: detail.get(id)?.totalUnits ?? null,
+			totalUnits: entry.get(id)?.totalUnitsOverride ?? detail.get(id)?.totalUnits ?? null,
 			entry: entry.get(id) ?? null
 		}))
 	);

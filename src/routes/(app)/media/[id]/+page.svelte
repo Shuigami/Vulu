@@ -113,6 +113,20 @@
 		rated: 'bg-anime'
 	};
 
+	// The reader's edition can have another page count (#85)
+	const total = $derived(entry?.totalUnitsOverride ?? work.totalUnits);
+	// Books and manga (#85): their count depends on the edition; clicking it edits it in place
+	const editableTotal = $derived(work.type === 'book' || work.type === 'manga');
+	let editingTotal = $state(false);
+	function setTotal(input: HTMLInputElement, keep: boolean) {
+		editingTotal = false;
+		const field = entryForm?.elements.namedItem('totalUnitsOverride');
+		const n = Number(input.value);
+		if (!keep || !(field instanceof HTMLInputElement) || !Number.isInteger(n) || n <= 0) return;
+		if (n === total) return;
+		field.value = n === work.totalUnits ? '' : String(n);
+		save();
+	}
 	let entryForm: HTMLFormElement | undefined = $state();
 	let progress = $derived(entry?.progress ?? 0);
 	// Series with several seasons: progress shown within the current season
@@ -127,7 +141,7 @@
 	// Every change is saved right away: no "save" button to forget
 	const save = () => entryForm?.requestSubmit();
 	async function setProgress(n: number) {
-		progress = Math.max(0, work.totalUnits ? Math.min(work.totalUnits, n) : n);
+		progress = Math.max(0, total ? Math.min(total, n) : n);
 		await tick();
 		save();
 	}
@@ -147,8 +161,8 @@
 	};
 	const showGrid = $derived(
 		!!entry &&
-			!!work.totalUnits &&
-			work.totalUnits <= 200 &&
+			!!total &&
+			total <= 200 &&
 			['tv', 'anime', 'manga'].includes(work.type) &&
 			!data.seasons.length
 	);
@@ -693,13 +707,34 @@
 										name="progress"
 										type="number"
 										min="0"
-										max={work.totalUnits ?? undefined}
+										max={total ?? undefined}
 										bind:value={progress}
 										style:width="{String(progress).length + 0.6}ch"
 										class="rounded-lg bg-transparent text-right outline-offset-4"
 									/>
 									<span class="truncate font-sans text-[15px] font-semibold text-muted"
-										>{#if work.totalUnits}/ {work.totalUnits}{/if}
+										>{#if total}/ {#if editableTotal && editingTotal}<input
+													type="number"
+													min="1"
+													value={total}
+													aria-label={m.media.editionUnits(unit ?? '')}
+													style:width="{String(total).length + 1.5}ch"
+													class="rounded bg-transparent tabular-nums"
+													{@attach (el) => el.select()}
+													onchange={(e) => e.stopPropagation()}
+													onkeydown={(e) => {
+														if (e.key === 'Enter') {
+															e.preventDefault();
+															e.currentTarget.blur();
+														} else if (e.key === 'Escape') setTotal(e.currentTarget, false);
+													}}
+													onblur={(e) => editingTotal && setTotal(e.currentTarget, true)}
+												/>{:else if editableTotal}<button
+													type="button"
+													class="cursor-text"
+													aria-label={m.media.editionUnits(unit ?? '')}
+													onclick={() => (editingTotal = true)}>{total}</button
+												>{:else}{total}{/if}{/if}
 										{unit}</span
 									>
 								{/if}
@@ -752,16 +787,16 @@
 								>{m.media.seasonLine(
 									position.season,
 									Math.round((position.seen / position.count) * 100),
-									`${progress}${work.totalUnits ? `/${work.totalUnits}` : ''} ${unit}`
-								)}{#if work.totalUnits && progress < work.totalUnits && work.runtimeMinutes}
-									{` · ${m.media.leftAbout(duration((work.totalUnits - progress) * work.runtimeMinutes))}`}{/if}</span
+									`${progress}${total ? `/${total}` : ''} ${unit}`
+								)}{#if total && progress < total && work.runtimeMinutes}
+									{` · ${m.media.leftAbout(duration((total - progress) * work.runtimeMinutes))}`}{/if}</span
 							>
-						{:else if work.totalUnits}
-							<Progress value={progress} max={work.totalUnits} label={m.quickAdd.progress} />
+						{:else if total}
+							<Progress value={progress} max={total} label={m.quickAdd.progress} />
 							<span class="text-xs text-muted"
-								>{Math.round((progress / work.totalUnits) * 100)} %{#if progress < work.totalUnits}
-									· {m.media.left(work.totalUnits - progress)}{#if work.runtimeMinutes}, {m.media.about(
-											duration((work.totalUnits - progress) * work.runtimeMinutes)
+								>{Math.round((progress / total) * 100)} %{#if progress < total}
+									· {m.media.left(total - progress)}{#if work.runtimeMinutes}, {m.media.about(
+											duration((total - progress) * work.runtimeMinutes)
 										)}{/if}<span class="max-sm:hidden">
 										· {m.media.next}
 										<strong class="text-ink">{singular(unit)} {progress + 1}</strong></span
@@ -849,6 +884,30 @@
 					/>
 					{m.media.timesWord}
 				</label>
+				{#if editableTotal}
+					<label class="flex items-center gap-2">
+						{m.media.editionUnits(unit ?? '')}
+						<input
+							name="totalUnitsOverride"
+							type="number"
+							min="1"
+							value={entry.totalUnitsOverride ?? ''}
+							placeholder={work.totalUnits ? String(work.totalUnits) : undefined}
+							class="field min-h-9 w-20 px-2 text-[13px]"
+						/>
+						{#if entry.totalUnitsOverride !== null && work.totalUnits}
+							<button
+								type="button"
+								class="cursor-pointer text-accent-ink underline-offset-2 hover:underline"
+								onclick={(e) => {
+									const field = e.currentTarget.form?.elements.namedItem('totalUnitsOverride');
+									if (field instanceof HTMLInputElement) field.value = '';
+									save();
+								}}>{m.media.catalogueCount(work.totalUnits)}</button
+							>
+						{/if}
+					</label>
+				{/if}
 				{#if entry.status === 'completed'}
 					<button formaction="?/rewatch" class="btn-ghost min-h-9 text-[13px]"
 						>{m.rewatch[work.type].verb}</button
@@ -887,7 +946,7 @@
 				</section>
 			{/if}
 
-			{#if showGrid && work.totalUnits && unit}
+			{#if showGrid && total && unit}
 				<section aria-labelledby="units-title" class="flex flex-col gap-3.5">
 					<div class="flex flex-wrap items-baseline justify-between gap-3">
 						<h2 id="units-title" class="h2">{capitalize(unit)}</h2>
@@ -898,7 +957,7 @@
 						onmouseleave={() => (previewTo = 0)}
 						onfocusout={() => (previewTo = 0)}
 					>
-						{#each Array.from({ length: work.totalUnits }, (_, i) => i + 1) as n (n)}
+						{#each Array.from({ length: total }, (_, i) => i + 1) as n (n)}
 							{@const preview = n > progress && n <= previewTo}
 							<li>
 								<button
@@ -1338,7 +1397,7 @@
 	{/if}
 </div>
 
-{#if entry && unit && !trackingVisible && (!work.totalUnits || progress < work.totalUnits)}
+{#if entry && unit && !trackingVisible && (!total || progress < total)}
 	<div
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
 	>
@@ -1366,7 +1425,7 @@
 				<span class="text-[13px] text-muted tabular-nums"
 					>{position
 						? seasonLabel(position, m.home.ep)
-						: `${progress}${work.totalUnits ? ` / ${work.totalUnits}` : ''} ${unit}`}</span
+						: `${progress}${total ? ` / ${total}` : ''} ${unit}`}</span
 				>
 			</div>
 			<button type="button" class="btn-accent shrink-0" onclick={() => setProgress(progress + 1)}

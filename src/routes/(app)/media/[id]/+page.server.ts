@@ -148,6 +148,9 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 	const scoreValue = Number(rawScore);
 	if (rawScore !== '' && !(scoreValue >= 0 && scoreValue <= ratingScale))
 		return m.media.scoreRange(ratingScale);
+	// Books and manga (#85): the field is absent elsewhere, and left empty it falls back to the catalogue
+	const override = form.has('totalUnitsOverride') ? int('totalUnitsOverride') : undefined;
+	if (override === null) return m.media.badProgress;
 	const startedOn = date('startedOn');
 	const completedOn = date('completedOn');
 	if (startedOn === undefined || completedOn === undefined) return m.media.badDate;
@@ -157,6 +160,7 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 		progress,
 		progressSecondary,
 		repeatCount,
+		...(override !== undefined && { totalUnitsOverride: override || null }),
 		score: rawScore === '' ? null : fromScale(scoreValue, ratingScale),
 		startedOn,
 		completedOn,
