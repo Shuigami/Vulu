@@ -23,6 +23,7 @@
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
+	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
@@ -221,10 +222,13 @@
 		if (upTo != null) progress = Math.max(progress, upTo);
 		const res = await postAction(`?/${action}`, fields).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
+		const was = data.entry?.status;
 		await invalidateAll();
 		marking = false;
-		if (result?.type === 'success') haptic('success');
-		else {
+		if (result?.type === 'success') {
+			haptic('success');
+			toastCompleted(was);
+		} else {
 			progress = before;
 			toastError(m.quickAdd.failed);
 		}
@@ -257,11 +261,54 @@
 			timeZone: 'UTC'
 		})
 	);
+	// When it was watched or read, with the precision chosen (#102)
+	const read = $derived(work.type === 'manga' || work.type === 'book');
+	const dateTarget = $derived({ mediaId: work.id, type: work.type, release: work.startDate });
+	const completionLabel = $derived.by(() => {
+		if (entry?.status !== 'completed') return null;
+		const { completedOn: on, completedPrecision: precision, completedAtRelease } = entry;
+		if (!on || precision === 'unknown') return m.completion.label('unknown', '', read);
+		const date = new Date(on);
+		const formatted =
+			precision === 'year'
+				? on.slice(0, 4)
+				: precision === 'month'
+					? new Intl.DateTimeFormat(intlLocale[i18n.locale], {
+							month: 'long',
+							year: 'numeric',
+							timeZone: 'UTC'
+						}).format(date)
+					: dayFormat.format(date);
+		return m.completion.label(completedAtRelease ? 'release' : precision, formatted, read);
+	});
+	// Finished runs: the current one if completed, plus every rewatch counted before it
+	const runs = $derived(entry ? entry.repeatCount + (entry.status === 'completed' ? 1 : 0) : 0);
+	const rewatching = $derived(
+		!!entry && entry.status !== 'completed' && entry.status !== 'planned' && runs > 0
+	);
+	let viewBusy = $state(false);
+	async function viewAction(action: string, fields: Record<string, string | number>, done: string) {
+		viewBusy = true;
+		const res = await postAction(action, fields).catch(() => null);
+		const result = res?.ok ? await res.json() : null;
+		await invalidateAll();
+		viewBusy = false;
+		if (result?.type === 'success') toast(done);
+		else toastError(m.views.failed);
+	}
+	const removeView = (eventId: number) =>
+		viewAction('?/removeView', { eventId }, m.views.removed(read));
+	const rewatchNow = () => viewAction('?/rewatch', {}, m.media.enjoy(read));
+	/** Logging a work as finished dates it today; the toast offers to change that (#102). */
+	const toastCompleted = (was: string | undefined) => {
+		if (was !== 'completed' && data.entry?.status === 'completed')
+			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
+	};
 	const datesSummary = $derived.by(() => {
 		if (!entry) return '';
 		const day = (d: string) => dayFormat.format(new Date(d));
-		const dates = entry.completedOn
-			? m.media.completedOn(day(entry.completedOn))
+		const dates = completionLabel
+			? completionLabel
 			: entry.startedOn
 				? m.media.startedOn(day(entry.startedOn))
 				: m.media.dates;
@@ -489,7 +536,12 @@
 				async ({ result, update }) => {
 					await update();
 					const added = data.entry;
-					if (result.type === 'success' && added) toast(m.media.added, () => undoAdd(added.id));
+					if (result.type === 'success' && added)
+						toast(
+							m.media.added,
+							() => undoAdd(added.id),
+							added.status === 'completed' ? changeDate(dateTarget, m.completion.change) : undefined
+						);
 				}}
 			class="flex flex-wrap items-center gap-x-7 gap-y-4 card rounded-[22px] px-6 py-5 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom]"
 		>
@@ -526,13 +578,16 @@
 			id="entry"
 			method="post"
 			action="?/update"
-			use:enhance={({ action }) =>
-				async ({ result, update }) => {
+			use:enhance={({ action }) => {
+				const was = data.entry?.status;
+				return async ({ result, update }) => {
 					await update({ reset: false });
+					if (action.search === '?/update' && result.type === 'success') toastCompleted(was);
 					if (action.search === '?/remove' && result.type === 'success') toast(m.media.removed);
 					if (action.search === '?/rewatch' && result.type === 'success')
 						toast(m.media.enjoy(work.type === 'manga' || work.type === 'book'));
-				}}
+				};
+			}}
 			onchange={save}
 			class="overflow-hidden card rounded-[22px]"
 		>
@@ -552,12 +607,21 @@
 						<span class="sr-only sm:not-sr-only sm:text-[13px] sm:text-muted"
 							>{m.quickAdd.status}</span
 						>
-						<select name="status" value={entry.status} class="field min-h-10 font-semibold">
+						<select name="status" value={entry.status} class="field min-h-10 min-w-0 font-semibold">
 							{#each ENTRY_STATUSES as s (s)}
 								<option value={s}>{m.status[s]}</option>
 							{/each}
 						</select>
 					</label>
+					{#if entry.status === 'completed'}
+						<!-- Finished works: "I rewatched it" sits with the status it confirms -->
+						<button
+							type="button"
+							class="btn-ghost min-h-10 shrink-0 px-3 text-sm"
+							onclick={() => editCompletion({ ...dateTarget, add: true })}
+							>{m.views.add(read)}</button
+						>
+					{/if}
 					<label
 						class="ml-auto btn-ghost min-h-10 w-10 bg-surface px-0 has-checked:border-anime has-focus-visible:outline-2 has-focus-visible:outline-accent"
 						title={m.library.favorite}
@@ -864,15 +928,16 @@
 						class="field min-h-9 min-w-0 px-2 text-[13px]"
 					/>
 				</label>
-				<label class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-					{m.media.completedLabel}
-					<input
-						name="completedOn"
-						type="date"
-						value={entry.completedOn ?? ''}
-						class="field min-h-9 min-w-0 px-2 text-[13px]"
-					/>
-				</label>
+				{#if completionLabel}
+					<p class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+						<span class="text-ink">{completionLabel}</span>
+						<button
+							type="button"
+							class="btn-ghost min-h-9 self-start text-[13px]"
+							onclick={() => editCompletion(dateTarget)}>{m.completion.change}</button
+						>
+					</p>
+				{/if}
 				<label class="flex items-center gap-2">
 					{m.rewatch[work.type].done}
 					<input
@@ -907,11 +972,6 @@
 							>
 						{/if}
 					</label>
-				{/if}
-				{#if entry.status === 'completed'}
-					<button formaction="?/rewatch" class="btn-ghost min-h-9 text-[13px]"
-						>{m.rewatch[work.type].verb}</button
-					>
 				{/if}
 			</div>
 			{#if form?.error}<p role="alert" class="px-4 pb-3 text-[13px] text-danger sm:px-5">
@@ -1180,6 +1240,89 @@
 		</div>
 
 		<aside class="flex min-w-0 flex-[1_1_320px] flex-col gap-8">
+			{#if entry && runs}
+				<!-- Every finished viewing, newest first; the same timeline as the journal below -->
+				<section aria-labelledby="views-title" class="flex flex-col gap-3.5">
+					<div class="flex items-baseline justify-between gap-3">
+						<h2 id="views-title" class="h2">{m.views.title(read)}</h2>
+						<span class="text-[13px] text-muted">{m.views.count(runs, read)}</span>
+					</div>
+					<ol>
+						{#if rewatching}
+							<li class="flex gap-3.5">
+								<div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
+									<span class="mt-1.5 size-2.5 rounded-full border-2 border-accent"></span>
+									<span class="mt-1 w-0.5 flex-1 bg-line"></span>
+								</div>
+								<div class="pb-4">
+									<p class="font-semibold">{m.views.inProgress(read)}</p>
+									{#if entry.startedOn}<p class="text-[13px] text-muted">
+											{m.views.since(dayFormat.format(new Date(entry.startedOn)))}
+										</p>{/if}
+								</div>
+							</li>
+						{/if}
+						{#each data.views as v (v.id)}
+							<li class="flex gap-3.5">
+								<div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
+									<span class="mt-1.5 size-2.5 rounded-full bg-success"></span>
+									<span class="mt-1 w-0.5 flex-1 bg-line"></span>
+								</div>
+								<div class="flex min-w-0 flex-1 flex-col pb-4">
+									<p class="font-semibold">
+										{v.current && completionLabel ? completionLabel : v.when}
+									</p>
+									<p class="flex gap-3 text-[13px] text-muted">
+										<button
+											type="button"
+											class="cursor-pointer hover:text-ink"
+											onclick={() =>
+												editCompletion(v.current ? dateTarget : { ...dateTarget, eventId: v.id })}
+											>{m.views.change}</button
+										>
+										{#if !v.current}
+											<button
+												type="button"
+												class="cursor-pointer hover:text-danger"
+												disabled={viewBusy}
+												onclick={() => removeView(v.id)}>{m.views.remove}</button
+											>
+										{/if}
+									</p>
+								</div>
+							</li>
+						{/each}
+						{#if runs > data.views.length}
+							<li class="flex gap-3.5 text-[13px] text-muted">
+								<div class="flex w-3 shrink-0 justify-center" aria-hidden="true">
+									<span class="mt-1.5 size-2.5 rounded-full bg-line"></span>
+								</div>
+								<p class="pb-4">{m.views.undated(runs - data.views.length)}</p>
+							</li>
+						{/if}
+					</ol>
+					<div class="flex flex-wrap gap-2">
+						{#if entry.status === 'completed' && work.type !== 'movie'}
+							<button
+								type="button"
+								class="btn-ghost min-h-9 text-[13px]"
+								disabled={viewBusy}
+								onclick={rewatchNow}>{m.rewatch[work.type].verb}</button
+							>
+						{/if}
+						{#if entry.status !== 'completed'}
+							<!-- Completed works have it in the status bar -->
+							<button
+								type="button"
+								class="btn-ghost min-h-9 text-[13px]"
+								onclick={() => editCompletion({ ...dateTarget, add: true })}
+								>{m.views.add(read)}</button
+							>
+						{/if}
+					</div>
+				</section>
+			{/if}
+
 			{#if entry && data.journal.length}
 				<section aria-labelledby="journal-title" class="flex flex-col gap-3.5">
 					<h2 id="journal-title" class="h2">{m.media.journal}</h2>

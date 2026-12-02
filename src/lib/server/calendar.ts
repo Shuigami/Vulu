@@ -164,5 +164,26 @@ export function timeAgo(d: Date, locale: Locale, now = new Date()) {
 	const days = Math.round((startOfToday(now).getTime() - startOfToday(d).getTime()) / 86_400_000);
 	if (days <= 1) return m.yesterday;
 	if (days < 7) return m.days(days);
-	return dateFormat(locale, { day: 'numeric', month: 'short' }).format(d);
+	// Backdated completions and imports reach far back: the year shows when it is not this one
+	const year = (x: Date) => dateFormat(locale, { year: 'numeric' }).format(x);
+	return dateFormat(locale, {
+		day: 'numeric',
+		month: 'short',
+		...(year(d) !== year(now) && { year: 'numeric' })
+	}).format(d);
+}
+
+/** When a journal event happened, as precisely as it is known (completions dated after the fact, #102). */
+export function eventWhen(
+	d: Date,
+	precision: 'day' | 'month' | 'year' | 'unknown' | null,
+	locale: Locale,
+	now = new Date()
+) {
+	if (precision === 'unknown') return messages(locale).completion.unknownDate;
+	if (precision === 'year') return dateFormat(locale, { year: 'numeric' }).format(d);
+	if (precision === 'month')
+		return dateFormat(locale, { month: 'long', year: 'numeric' }).format(d);
+	if (precision === 'day') return dateFormat(locale, { dateStyle: 'medium' }).format(d);
+	return timeAgo(d, locale, now);
 }

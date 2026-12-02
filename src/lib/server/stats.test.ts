@@ -69,12 +69,15 @@ describe('stats and export in the database', () => {
 			{ userId, mediaId: film, kind: 'completed', minutes: 120, occurredAt: now },
 			// A year ago: counted in totals, outside the monthly window
 			{ userId, mediaId: film, kind: 'completed', occurredAt: new Date('2025-10-01T12:00:00Z') },
-			{ userId, mediaId: manga, kind: 'chapter', amount: 30, occurredAt: now }
+			{ userId, mediaId: manga, kind: 'chapter', amount: 30, occurredAt: now },
+			// Undated, and dated to a year only (#102): in the totals, not in a month
+			{ userId, mediaId: film, kind: 'completed', occurredAt: now, precision: 'unknown' },
+			{ userId, mediaId: film, kind: 'completed', occurredAt: now, precision: 'year' }
 		]);
 
 		const stats = await userStats(db, userId, now);
 		expect(stats.minutes.movie).toBe(120);
-		expect(stats.completed.movie).toBe(2);
+		expect(stats.completed.movie).toBe(4);
 		expect(stats.units.chapter).toBe(30);
 		expect(stats.perMonth.at(-1)).toMatchObject({ month: '2026-11', counts: { movie: 1 } });
 		expect(stats.perMonth.reduce((n, p) => n + p.counts.movie, 0)).toBe(1);
@@ -91,7 +94,7 @@ describe('stats and export in the database', () => {
 			{ season: null, episode: 3, title: 'Trois', score: 70 }
 		]);
 		expect(data.entries).toHaveLength(2);
-		expect(data.history).toHaveLength(3);
+		expect(data.history).toHaveLength(5);
 		const mangaOnly = await exportData(db, userId, 'manga', now);
 		expect(mangaOnly.entries.map((e) => e.type)).toEqual(['manga']);
 		expect(mangaOnly.history).toHaveLength(1);

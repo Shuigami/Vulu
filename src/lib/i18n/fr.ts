@@ -79,6 +79,46 @@ const fr: Messages = {
 		search: 'Rechercher',
 		language: 'Langue'
 	},
+	completion: {
+		title: (read: boolean) => (read ? 'Lu quand ?' : 'Vu quand ?'),
+		change: 'Changer la date',
+		today: 'Aujourd’hui',
+		yesterday: 'Hier',
+		atRelease: 'À sa sortie',
+		day: 'Un jour précis',
+		month: 'Un mois',
+		year: 'Une année',
+		unknown: 'Je ne sais plus',
+		set: 'Valider',
+		logged: (read: boolean) => (read ? 'Lu aujourd’hui' : 'Vu aujourd’hui'),
+		saved: 'Date modifiée',
+		unknownDate: 'date inconnue',
+		failed: 'Impossible de changer la date',
+		label: (
+			precision: 'day' | 'month' | 'year' | 'release' | 'unknown',
+			date: string,
+			read: boolean
+		) => {
+			const verb = read ? 'Lu' : 'Vu';
+			if (precision === 'unknown') return `${verb} (date inconnue)`;
+			if (precision === 'release') return `${verb} à sa sortie (${date})`;
+			return precision === 'day' ? `${verb} le ${date}` : `${verb} en ${date}`;
+		}
+	},
+	views: {
+		title: (read: boolean) => (read ? 'Mes lectures' : 'Mes visionnages'),
+		count: (n: number, read: boolean) => `${read ? 'Lu' : 'Vu'} ${n} fois`,
+		inProgress: (read: boolean) => (read ? 'Lecture en cours' : 'Visionnage en cours'),
+		since: (date: string) => `depuis le ${date}`,
+		undated: (n: number) => `+${n} sans date`,
+		change: 'Changer la date',
+		remove: 'Retirer',
+		add: (read: boolean) => (read ? 'Je l’ai relu' : 'Je l’ai revu'),
+		addTitle: (read: boolean) => (read ? 'Relu quand ?' : 'Revu quand ?'),
+		added: (read: boolean) => (read ? 'Lecture ajoutée' : 'Visionnage ajouté'),
+		removed: (read: boolean) => (read ? 'Lecture retirée' : 'Visionnage retiré'),
+		failed: 'Ça n’a pas marché, réessaie'
+	},
 	error: {
 		notFoundTitle: 'Introuvable',
 		errorTitle: 'Erreur',
@@ -779,7 +819,6 @@ const fr: Messages = {
 		started: 'Commencé',
 		rated: (score) => `Noté ${score}`,
 		statusChanged: 'Statut modifié',
-		completedOn: (date) => `Terminé le ${date}`,
 		startedOn: (date) => `Commencé le ${date}`,
 		dates: 'Dates',
 		times: (done, n) => `${done} ${n} fois`,
@@ -808,7 +847,6 @@ const fr: Messages = {
 		next: 'prochain :',
 		outOf: (n) => `sur ${n}`,
 		startedLabel: 'Commencé le',
-		completedLabel: 'Terminé le',
 		timesWord: 'fois',
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} de mon édition`,
 		catalogueCount: (n: number) => `Revenir à ${n}`,

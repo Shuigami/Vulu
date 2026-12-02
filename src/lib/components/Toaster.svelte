@@ -30,6 +30,16 @@
 					}}>{m.common.undo}</button
 				>
 			{/if}
+			{#if t.action}
+				<button
+					type="button"
+					class="min-h-9 shrink-0 cursor-pointer rounded-lg px-3 font-semibold text-accent hover:bg-bg/10"
+					onclick={() => {
+						dismiss(t.id);
+						t.action?.run();
+					}}>{t.action.label}</button
+				>
+			{/if}
 		</div>
 	{/each}
 </div>

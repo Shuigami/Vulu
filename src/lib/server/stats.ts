@@ -49,6 +49,9 @@ export async function userStats(db: Db, userId: string, now = new Date()) {
 			and(
 				eq(activityEvents.userId, userId),
 				eq(activityEvents.kind, 'completed'),
+				// Dated to the year or not at all (#102): in the totals, not in a month
+				sql`${activityEvents.precision} is distinct from 'year'`,
+				sql`${activityEvents.precision} is distinct from 'unknown'`,
 				// A day of margin before the first month; rows outside the window are dropped below
 				gte(activityEvents.occurredAt, new Date(Date.parse(`${months[0]}-01T00:00:00Z`) - 864e5))
 			)

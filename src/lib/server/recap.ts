@@ -78,6 +78,8 @@ export async function yearRecap(db: Db, userId: string, viewerId: string, year =
 			and(
 				eq(activityEvents.userId, userId),
 				sql`extract(year from ${activityEvents.occurredAt} at time zone ${TIMEZONE}) = ${year}`,
+				// Undated completions (#102) keep the logging moment, which says nothing of the year
+				sql`${activityEvents.precision} is distinct from 'unknown'`,
 				visibleTo(viewerId)
 			)
 		)

@@ -19,6 +19,7 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, type PressPoint } from '#lib/longpress.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
+	import { changeDate } from '#lib/completion.svelte.ts';
 	import { seasonPosition } from '#lib/seasons.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import type { StatusUndo } from '#lib/server/library.ts';
@@ -114,7 +115,14 @@
 		removed[e.id] = true;
 		try {
 			const { undo } = (await post('?/status', { entryId: e.id, status })) as { undo: StatusUndo };
-			toast(m.home.statusChanged(e.title, m.status[status].toLowerCase()), () => restore(e, undo));
+			toast(
+				m.home.statusChanged(e.title, m.status[status].toLowerCase()),
+				() => restore(e, undo),
+				// Finished today unless the user says when (#102)
+				status === 'completed'
+					? changeDate({ mediaId: e.mediaId, type: e.type }, m.completion.change)
+					: undefined
+			);
 			await invalidateAll();
 		} catch {
 			toastError(m.home.statusFailed);

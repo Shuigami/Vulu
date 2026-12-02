@@ -23,6 +23,7 @@ CREATE TYPE entry_status   AS ENUM ('planned', 'in_progress', 'completed', 'paus
 CREATE TYPE event_kind     AS ENUM ('episode', 'chapter', 'volume', 'pages', 'started',
                                     'completed', 'rated', 'status_changed');
 CREATE TYPE event_source   AS ENUM ('manual', 'jellyfin', 'plex', 'import', 'api');
+CREATE TYPE date_precision AS ENUM ('day', 'month', 'year', 'unknown');  -- datation d'une fin (#102)
 CREATE TYPE visibility     AS ENUM ('private', 'unlisted', 'public');
 CREATE TYPE job_status     AS ENUM ('pending', 'running', 'done', 'failed');
 
@@ -211,7 +212,9 @@ CREATE TABLE library_entries (
   repeat_count        integer NOT NULL DEFAULT 0,  -- revisionnages / relectures
   total_units_override integer CHECK (total_units_override >= 0),  -- pages de l'édition lue, si elle diffère du catalogue
   started_on          date,
-  completed_on        date,
+  completed_on        date,                   -- 1er du mois / de l'année selon la précision, NULL si inconnue
+  completed_precision date_precision NOT NULL DEFAULT 'day',
+  completed_at_release boolean NOT NULL DEFAULT false,  -- « vu à sa sortie »
   review              text,
   review_spoiler      boolean NOT NULL DEFAULT false,  -- critique masquée chez les autres jusqu'au clic
   notes               text,                   -- privées
@@ -253,6 +256,9 @@ CREATE TABLE activity_events (
   minutes      integer,                       -- temps estimé, pour les stats
   source       event_source NOT NULL DEFAULT 'manual',
   occurred_at  timestamptz NOT NULL DEFAULT now(),
+  -- Fin datée après coup : NULL = l'instant même ; 'unknown' garde l'instant de saisie,
+  -- hors graphiques mensuels et fils d'activité
+  precision    date_precision,
   -- Dédoublonnage des webhooks Jellyfin/Plex et des imports rejoués
   dedup_key    text,
   UNIQUE (user_id, dedup_key)

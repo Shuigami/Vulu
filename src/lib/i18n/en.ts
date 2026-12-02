@@ -89,6 +89,50 @@ export default {
 		search: 'Search',
 		language: 'Language'
 	},
+	// When a work was watched or read (#102); `read`: manga and books
+	completion: {
+		title: (read: boolean): string => (read ? 'When did you read it?' : 'When did you watch it?'),
+		change: 'Change date',
+		today: 'Today',
+		yesterday: 'Yesterday',
+		atRelease: 'At release',
+		day: 'On a day',
+		month: 'In a month',
+		year: 'In a year',
+		unknown: "I don't remember",
+		set: 'Set',
+		logged: (read: boolean): string => (read ? 'Read today' : 'Watched today'),
+		saved: 'Date changed',
+		unknownDate: 'date unknown',
+		failed: 'Could not change the date',
+		label: (
+			precision: 'day' | 'month' | 'year' | 'release' | 'unknown',
+			date: string,
+			read: boolean
+		) => {
+			const verb = read ? 'Read' : 'Watched';
+			if (precision === 'unknown') return `${verb} (date unknown)`;
+			if (precision === 'release') return `${verb} at release (${date})`;
+			return precision === 'day' ? `${verb} on ${date}` : `${verb} in ${date}`;
+		}
+	},
+	// Every finished viewing / read of a work (#102)
+	views: {
+		title: (read: boolean): string => (read ? 'My reads' : 'My viewings'),
+		count: (n: number, read: boolean) =>
+			`${read ? 'Read' : 'Watched'} ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}`,
+		inProgress: (read: boolean): string => (read ? 'Reading now' : 'Watching now'),
+		since: (date: string) => `since ${date}`,
+		undated: (n: number) => `+${n} without a date`,
+		change: 'Change date',
+		remove: 'Remove',
+		add: (read: boolean): string => (read ? 'I reread it' : 'I rewatched it'),
+		addTitle: (read: boolean): string =>
+			read ? 'When did you reread it?' : 'When did you rewatch it?',
+		added: (read: boolean): string => (read ? 'Read added' : 'Viewing added'),
+		removed: (read: boolean): string => (read ? 'Read removed' : 'Viewing removed'),
+		failed: 'That did not work, try again'
+	},
 	error: {
 		notFoundTitle: 'Not found',
 		errorTitle: 'Error',
@@ -796,7 +840,6 @@ export default {
 		started: 'Started',
 		rated: (score: string) => `Rated ${score}`,
 		statusChanged: 'Status changed',
-		completedOn: (date: string) => `Completed on ${date}`,
 		startedOn: (date: string) => `Started on ${date}`,
 		dates: 'Dates',
 		times: (done: string, n: number) => `${done} ${n} ${n === 1 ? 'time' : 'times'}`,
@@ -826,7 +869,6 @@ export default {
 		next: 'next:',
 		outOf: (n: number) => `of ${n}`,
 		startedLabel: 'Started on',
-		completedLabel: 'Completed on',
 		timesWord: 'times',
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} in my edition`,
 		catalogueCount: (n: number) => `Back to ${n}`,
