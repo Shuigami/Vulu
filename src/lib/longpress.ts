@@ -141,3 +141,70 @@ export function longpress(node: HTMLElement, options: LongpressOptions) {
 		}
 	};
 }
+
+/** True when a touch on a scrolled row was a scroll, not a tap (see `scrolltap`). */
+export function wasScroll(
+	g: { moved: number; scrolled: boolean; glidingFor: number },
+	tolerance = 10
+) {
+	// The row still moving when the finger landed (momentum, snap): the tap only stops it
+	return g.moved > tolerance || g.scrolled || g.glidingFor < 100;
+}
+
+/**
+ * On a row scrolled sideways (`use:scrolltap`): a touch that moves, during which the row
+ * scrolls, or that lands on a row still gliding, is a scroll, and the click that follows is
+ * swallowed. A still tap opens at once; mouse and keyboard are unchanged.
+ */
+export function scrolltap(node: HTMLElement) {
+	let lastScroll = -Infinity;
+	let start: { x: number; y: number; id: number; at: number } | null = null;
+	let moved = 0;
+	let scrolled = false;
+	let swallowUntil = -Infinity;
+
+	const onScroll = (e: Event) => {
+		lastScroll = e.timeStamp;
+		if (start) scrolled = true;
+	};
+	const onDown = (e: PointerEvent) => {
+		swallowUntil = -Infinity;
+		if (e.pointerType === 'mouse' || !e.isPrimary) return;
+		start = { x: e.clientX, y: e.clientY, id: e.pointerId, at: e.timeStamp - lastScroll };
+		moved = 0;
+		scrolled = false;
+	};
+	// On window: once the browser scrolls the row it may stop sending moves to the node
+	const onMove = (e: PointerEvent) => {
+		if (start?.id === e.pointerId)
+			moved = Math.max(moved, Math.hypot(e.clientX - start.x, e.clientY - start.y));
+	};
+	const onUp = (e: PointerEvent) => {
+		if (start?.id !== e.pointerId) return;
+		if (wasScroll({ moved, scrolled, glidingFor: start.at })) swallowUntil = e.timeStamp + 600;
+		start = null;
+	};
+	const onClick = (e: MouseEvent) => {
+		if (e.timeStamp > swallowUntil) return;
+		swallowUntil = -Infinity;
+		e.preventDefault();
+		e.stopPropagation();
+	};
+
+	node.addEventListener('scroll', onScroll, { passive: true });
+	node.addEventListener('pointerdown', onDown, true);
+	node.addEventListener('click', onClick, true);
+	window.addEventListener('pointermove', onMove, true);
+	window.addEventListener('pointerup', onUp, true);
+	window.addEventListener('pointercancel', onUp, true);
+	return {
+		destroy() {
+			node.removeEventListener('scroll', onScroll);
+			node.removeEventListener('pointerdown', onDown, true);
+			node.removeEventListener('click', onClick, true);
+			window.removeEventListener('pointermove', onMove, true);
+			window.removeEventListener('pointerup', onUp, true);
+			window.removeEventListener('pointercancel', onUp, true);
+		}
+	};
+}
