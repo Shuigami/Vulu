@@ -5,7 +5,8 @@ import { MEDIA_TYPES, type MediaType } from '../labels';
 import type { Locale } from '../i18n';
 import { dateFormat, TIMEZONE } from './calendar';
 import type { Db } from './db';
-import { activityEvents, genres, libraryEntries, media, mediaGenres, users } from './db/schema';
+import { activityEvents, libraryEntries, media, users } from './db/schema';
+import { mediaGenreNames } from './stats';
 import { visibleTo } from './social';
 
 export const RECAP_YEAR = 2026;
@@ -120,13 +121,13 @@ export async function yearRecap(db: Db, userId: string, viewerId: string, year =
 			.orderBy(sql`${ev.score} desc nulls last`, desc(sql`max(${ev.local})`))
 			.limit(5),
 		db
-			.select({ name: genres.name, count: sql<number>`count(distinct ${ev.mediaId})::int` })
+			.select({ name: sql<string>`g.name`, count: sql<number>`count(distinct ${ev.mediaId})::int` })
 			.from(ev)
-			.innerJoin(mediaGenres, eq(mediaGenres.mediaId, ev.mediaId))
-			.innerJoin(genres, eq(genres.id, mediaGenres.genreId))
+			.innerJoin(media, eq(media.id, ev.mediaId))
+			.innerJoin(mediaGenreNames, sql`true`)
 			.where(isCompleted)
-			.groupBy(genres.name)
-			.orderBy(desc(sql`2`), genres.name)
+			.groupBy(sql`1`)
+			.orderBy(desc(sql`2`), sql`1`)
 			.limit(1),
 		// Habits from what was logged live: imports carry a made-up time of day
 		db
