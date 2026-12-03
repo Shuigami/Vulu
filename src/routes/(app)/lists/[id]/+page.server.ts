@@ -7,6 +7,7 @@ import { messages, type Locale } from '#lib/i18n/index.ts';
 import { isMediaType } from '#lib/labels.ts';
 import {
 	addToList,
+	copyList,
 	deleteList,
 	getList,
 	LIST_SORTS,
@@ -62,6 +63,12 @@ export const actions: Actions = {
 			parseId(params.id, locals.locale),
 			mediaId
 		);
+	},
+	// Someone else's list into a private one of the viewer's own (#82)
+	copy: async ({ params, locals, url }) => {
+		const id = await copyList(db, requireUser(locals, url).id, parseId(params.id, locals.locale));
+		if (!id) error(404, messages(locals.locale).errors.listNotFound);
+		redirect(303, `/lists/${id}`);
 	},
 	delete: async ({ params, locals, url }) => {
 		if (!(await deleteList(db, requireUser(locals, url).id, parseId(params.id, locals.locale))))

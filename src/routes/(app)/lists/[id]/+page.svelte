@@ -5,6 +5,8 @@
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
+	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
+	import StoryButton from '#lib/components/StoryButton.svelte';
 	import { MEDIA_TYPES, toScale } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -13,6 +15,9 @@
 
 	let { data, form }: PageProps = $props();
 	const list = $derived(data.list);
+	const storyHref = $derived(
+		`${resolve('/(app)/lists/[id]/card.png', { id: String(list.id) })}?format=story`
+	);
 	let editing = $state(false);
 	let confirmDelete = $state(false);
 	const sorts = ['position', 'recent', 'title', 'year', 'score'] as const;
@@ -69,11 +74,26 @@
 				: ''}
 		</p>
 		{#if !list.isOwner}
-			<div class="flex"><ShareButton title={list.name} /></div>
+			<div class="flex flex-wrap gap-2">
+				<ShareButton title={list.name} />
+				<StoryButton href={storyHref} file="vulu-list-{list.id}.png" title={list.name} />
+				{#if data.user}
+					<form method="post" action="?/copy">
+						<button class="btn-ghost">{m.lists.copy}</button>
+					</form>
+				{/if}
+			</div>
+			{#if !data.user}
+				<SignUpPrompt title={m.prompt.list} text={m.prompt.listText} />
+			{/if}
 		{/if}
 		{#if list.isOwner && !editing}
 			<div class="flex flex-wrap gap-2">
-				{#if list.visibility === 'public'}<ShareButton title={list.name} />{/if}
+				{#if list.visibility === 'public'}<ShareButton title={list.name} /><StoryButton
+						href={storyHref}
+						file="vulu-list-{list.id}.png"
+						title={list.name}
+					/>{/if}
 				<button type="button" class="btn-ghost" onclick={() => (editing = true)}
 					>{m.lists.edit}</button
 				>

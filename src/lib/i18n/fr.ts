@@ -72,6 +72,7 @@ const fr: Messages = {
 		close: 'Fermer',
 		share: 'Partager',
 		linkCopied: 'Lien copié',
+		storyImage: 'Image pour story',
 		or: 'ou',
 		works: (n) => `${n} ${s(n, 'œuvre', 'œuvres')}`,
 		ratings: (n) => `${n} ${s(n, 'note', 'notes')}`,
@@ -389,7 +390,19 @@ const fr: Messages = {
 		noMatch: 'Aucune œuvre ne correspond.',
 		empty: 'Ta bibliothèque est vide'
 	},
+	prompt: {
+		profile: (name) => `Compare tes goûts avec ceux de ${name}`,
+		profileText:
+			'Suis tes films, séries, animes, mangas et livres sur Vulu, puis découvre à quel point vos goûts se rapprochent.',
+		list: 'Fais-en ta liste',
+		listText:
+			'Crée un compte gratuit pour la copier dans tes listes et suivre ce que tu regardes et lis.',
+		compat: (name) => `Et toi, à quel point es-tu proche de ${name} ?`,
+		compatText: 'Crée un compte gratuit, note quelques œuvres et découvre-le.',
+		signIn: 'J’ai déjà un compte'
+	},
 	lists: {
+		copy: 'Copier dans mes listes',
 		nameRequired: 'Donne un nom à la liste.',
 		nameTooLong: (n) => `Le nom fait au plus ${n} caractères.`,
 		descriptionTooLong: (n) => `La description fait au plus ${n} caractères.`,

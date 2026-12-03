@@ -82,6 +82,7 @@ export default {
 		close: 'Close',
 		share: 'Share',
 		linkCopied: 'Link copied',
+		storyImage: 'Story image',
 		or: 'or',
 		works: (n: number) => `${n} ${s(n, 'work', 'works')}`,
 		ratings: (n: number) => `${n} ${s(n, 'rating', 'ratings')}`,
@@ -406,7 +407,19 @@ export default {
 		noMatch: 'No work matches.',
 		empty: 'Your library is empty'
 	},
+	// Signed-out visitors of a shared link (#82)
+	prompt: {
+		profile: (name: string) => `Compare your tastes with ${name}`,
+		profileText:
+			'Track your movies, TV shows, anime, manga and books on Vulu, then see how close your tastes are.',
+		list: 'Make this list yours',
+		listText: 'Create a free account to copy it into your lists and track what you watch and read.',
+		compat: (name: string) => `And you, how close are you to ${name}?`,
+		compatText: 'Create a free account, rate a few works and find out.',
+		signIn: 'I have an account'
+	},
 	lists: {
+		copy: 'Copy to my lists',
 		nameRequired: 'Give the list a name.',
 		nameTooLong: (n: number) => `The name is at most ${n} characters.`,
 		descriptionTooLong: (n: number) => `The description is at most ${n} characters.`,
