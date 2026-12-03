@@ -1,0 +1,46 @@
+// Test data, written with the app's own server code (library changes through updateEntry).
+// Every name carries a unique suffix, so tests run in parallel on a reused database.
+import { expect, test, type Page } from '@playwright/test';
+import { createDb } from '../src/lib/server/db/index.ts';
+import { media, mediaTitles } from '../src/lib/server/db/schema.ts';
+import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
+
+const db = createDb(process.env.DATABASE_URL!);
+
+export const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export type User = { id: string; username: string; email: string; password: string };
+
+/** Signs up through Better Auth's endpoint; the page's context keeps the session cookie. */
+export async function signUp(page: Page): Promise<User> {
+	const username = `e2e_${unique()}`;
+	const user = { username, email: `${username}@example.com`, password: 'e2e-password-123' };
+	const res = await page.request.post('/api/auth/sign-up/email', {
+		data: { ...user, name: username },
+		headers: {
+			// Better Auth refuses cookie requests without a trusted Origin
+			origin: test.info().project.use.baseURL!,
+			// and allows 3 sign-ups per address every 10 s: each test signs up from its own
+			'x-forwarded-for': `10.0.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`
+		}
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	return { ...user, id: (await res.json()).user.id };
+}
+
+/** A work in the catalogue, found by the local search. */
+export async function seedMedia(type: 'tv' | 'book', title: string, totalUnits: number) {
+	const [row] = await db
+		.insert(media)
+		.values({ type, title, totalUnits })
+		.returning({ id: media.id });
+	await db.insert(mediaTitles).values({ mediaId: row.id, title, locale: 'en' });
+	return row.id;
+}
+
+/** A library entry being watched (logs "started", shown on the profile). */
+export async function seedInProgress(userId: string, mediaId: number) {
+	const entryId = await addToLibrary(db, userId, mediaId);
+	await updateEntry(db, userId, entryId, { status: 'in_progress' });
+	return entryId;
+}
