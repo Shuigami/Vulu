@@ -21,6 +21,7 @@ SvelteKit 3 + TypeScript (strict, adapter-node), PostgreSQL 16, Drizzle ORM (nod
 | `pnpm check`       | svelte-check (types)                                               |
 | `pnpm test`        | Vitest, once. Needs a migrated database (`db:up` + `db:migrate`)   |
 | `pnpm format`      | Prettier write                                                     |
+| `pnpm test:e2e`    | Playwright on the built app (`e2e/`), no worker. Migrated database |
 
 Before finishing a task: `pnpm lint && pnpm check && pnpm test` must pass.
 
@@ -66,6 +67,7 @@ src/routes/(app)/        pages; browsing is public, personal pages and actions c
 static/                  PWA manifest and icons (PNGs drawn from static/icons/icon.svg)
 src/routes/(auth)/       /login, /signup, /forgot-password, /reset-password
 src/worker/index.ts      worker entry point (pg-boss); only the worker calls external APIs
+e2e/                     Playwright tests of the critical flows (fixtures.ts seeds through the server code)
 .github/workflows/ci.yml lint, types, migrations on an empty database, schema drift check, tests
 .github/workflows/release.yml image to ghcr.io/shuigami/vulu on every v* tag
 .github/workflows/dev.yml image :dev, deployed to dev.vulu.shuii.net (deploy/dev/)

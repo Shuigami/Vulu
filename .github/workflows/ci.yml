@@ -39,3 +39,14 @@ jobs:
       - name: Fail if the schema and the migrations disagree
         run: pnpm exec drizzle-kit check && pnpm exec drizzle-kit generate && test -z "$(git status --porcelain drizzle)"
       - run: pnpm test
+      - name: Install the end-to-end browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: pnpm test:e2e
+      - name: Keep the traces of failed end-to-end tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results
+          retention-days: 7
