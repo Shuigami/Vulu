@@ -13,9 +13,9 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const id = Number(params.id);
 	const list = Number.isInteger(id) && id > 0 ? await getList(db, id, ANONYMOUS_ID) : null;
 	if (!list) error(404);
-	const shown = list.items.slice(0, 9);
-	const posters = await Promise.all(shown.map((i) => loadImage(i.posterUrl, url.origin)));
 	const story = url.searchParams.get('format') === 'story';
+	const shown = list.items.slice(0, story && list.isRanked ? 12 : 9);
+	const posters = await Promise.all(shown.map((i) => loadImage(i.posterUrl, url.origin)));
 	const data = {
 		t: messages(locals.locale),
 		host: url.host,
@@ -23,6 +23,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		name: list.name,
 		owner: list.username,
 		count: list.items.length,
+		isRanked: list.isRanked,
 		posters: shown.map((i, n) => ({ title: i.title, poster: posters[n] }))
 	};
 	return pngResponse(await renderPng(story ? listStory(data) : listCard(data), story ? STORY : OG));

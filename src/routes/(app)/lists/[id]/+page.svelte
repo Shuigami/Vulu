@@ -25,6 +25,8 @@
 	const inListIds = $derived(new Set(list.items.map((i) => i.mediaId)));
 	// Filtered in the page: lists are small, and the search above still knows every item
 	const shown = $derived(data.type ? list.items.filter((i) => i.type === data.type) : list.items);
+	// Ranks (#78) only make sense in list order with every work shown
+	const ranks = $derived(list.isRanked && data.sort === 'position' && !data.type);
 	const presentTypes = $derived(MEDIA_TYPES.filter((t) => list.items.some((i) => i.type === t)));
 	const typeHref = (type: string | null) => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and read once, not state
@@ -162,6 +164,10 @@
 				/>
 				{m.lists.public}
 			</label>
+			<label class="flex min-h-11 items-center gap-2.5 text-sm">
+				<input type="checkbox" name="ranked" checked={list.isRanked} class="size-4 accent-accent" />
+				<span>{m.lists.ranked} <span class="text-muted">· {m.lists.rankedHelp}</span></span>
+			</label>
 			<div class="flex items-center gap-3">
 				<button class="btn-ink">{m.common.save}</button>
 				<button type="button" class="btn-ghost" onclick={() => (editing = false)}
@@ -290,7 +296,13 @@
 						class="group flex flex-col gap-2.5 text-ink no-underline"
 						onclick={() => startBrowse(shown, index)}
 					>
-						<div class="overflow-hidden rounded-xl tile-frame">
+						<div class="relative overflow-hidden rounded-xl tile-frame">
+							{#if ranks}
+								<span
+									class="absolute top-1.5 left-1.5 z-10 grid min-w-8 place-items-center rounded-lg bg-bg/85 px-1.5 py-0.5 font-display text-lg font-extrabold text-accent tabular-nums"
+									>{index + 1}</span
+								>
+							{/if}
 							<Poster src={item.posterUrl} title={item.title} class="w-full" />
 						</div>
 						<div>
@@ -307,13 +319,36 @@
 						</div>
 					</a>
 					{#if list.isOwner}
-						<form method="post" action="?/remove" use:enhance>
-							<input type="hidden" name="mediaId" value={item.mediaId} />
-							<button
-								class="cursor-pointer text-[13px] text-muted underline hover:text-danger"
-								aria-label={m.lists.removeWork(item.title)}>{m.lists.remove}</button
-							>
-						</form>
+						<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+							{#if ranks}
+								<form method="post" action="?/move" use:enhance class="flex gap-1">
+									<input type="hidden" name="mediaId" value={item.mediaId} />
+									<button
+										name="up"
+										value="true"
+										disabled={index === 0}
+										aria-label={m.lists.moveUp(item.title)}
+										class="grid size-8 cursor-pointer place-items-center rounded-full border border-line text-sm hover:border-muted disabled:cursor-default disabled:opacity-40"
+										>↑</button
+									>
+									<button
+										name="up"
+										value="false"
+										disabled={index === shown.length - 1}
+										aria-label={m.lists.moveDown(item.title)}
+										class="grid size-8 cursor-pointer place-items-center rounded-full border border-line text-sm hover:border-muted disabled:cursor-default disabled:opacity-40"
+										>↓</button
+									>
+								</form>
+							{/if}
+							<form method="post" action="?/remove" use:enhance>
+								<input type="hidden" name="mediaId" value={item.mediaId} />
+								<button
+									class="cursor-pointer text-[13px] text-muted underline hover:text-danger"
+									aria-label={m.lists.removeWork(item.title)}>{m.lists.remove}</button
+								>
+							</form>
+						</div>
 					{/if}
 				</li>
 			{/each}

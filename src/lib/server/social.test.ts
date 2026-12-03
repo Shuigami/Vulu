@@ -13,6 +13,7 @@ import {
 	followList,
 	likeReview,
 	mediaEntries,
+	nowInProgress,
 	profileByUsername,
 	ratingSummary,
 	react,
@@ -113,6 +114,31 @@ describe('follows and feed', () => {
 
 		await db.update(users).set({ profileVisibility: 'private' }).where(eq(users.id, ann.id));
 		expect((await feed(db, { viewerId: me.id })).items).toEqual([]);
+	});
+
+	it('shows in-progress works for the now widget, never private ones', async () => {
+		const anon = '00000000-0000-0000-0000-000000000000';
+		const w = await user('nowpub');
+		const hid = await user('nowhid', 'private');
+		const [shown, hidden, done] = [
+			await movie('Now A'),
+			await movie('Now B'),
+			await movie('Now C')
+		];
+		for (const [id, extra] of [
+			[shown, {}],
+			[hidden, { isPrivate: true }]
+		] as const)
+			await updateEntry(db, w.id, await addToLibrary(db, w.id, id), {
+				status: 'in_progress',
+				...extra
+			});
+		await watch(w.id, done);
+		expect((await nowInProgress(db, w.username, anon))?.items).toMatchObject([
+			{ title: `Now A ${run}`, type: 'movie' }
+		]);
+		expect(await nowInProgress(db, hid.username, anon)).toBeNull();
+		expect(await nowInProgress(db, `missing_${run}`, anon)).toBeNull();
 	});
 
 	it('reacts and comments on visible feed events only', async () => {

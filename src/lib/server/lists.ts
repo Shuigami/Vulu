@@ -1,6 +1,6 @@
 // Custom lists (lists, list_items). A list is seen by its owner, or by anyone when it is
 // public and its owner's profile is not private. Every change checks ownership.
-import { and, asc, desc, eq, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, max, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import type { Db } from './db';
 import { libraryEntries, listItems, listLikes, lists, media, users } from './db/schema';
@@ -8,7 +8,12 @@ import { libraryEntries, listItems, listLikes, lists, media, users } from './db/
 export const LIST_NAME_MAX = 80;
 export const LIST_DESCRIPTION_MAX = 500;
 
-export type ListInput = { name: string; description: string; isPublic: boolean };
+export type ListInput = {
+	name: string;
+	description: string;
+	isPublic: boolean;
+	isRanked?: boolean;
+};
 
 const visibleList = (viewerId: string) =>
 	or(
@@ -24,7 +29,12 @@ export function parseListInput(form: FormData, locale: Locale): ListInput | stri
 	if (!name) return m.nameRequired;
 	if (name.length > LIST_NAME_MAX) return m.nameTooLong(LIST_NAME_MAX);
 	if (description.length > LIST_DESCRIPTION_MAX) return m.descriptionTooLong(LIST_DESCRIPTION_MAX);
-	return { name, description, isPublic: form.get('public') === 'on' };
+	return {
+		name,
+		description,
+		isPublic: form.get('public') === 'on',
+		isRanked: form.get('ranked') === 'on'
+	};
 }
 
 export async function createList(db: Db, userId: string, input: ListInput) {
@@ -34,7 +44,8 @@ export async function createList(db: Db, userId: string, input: ListInput) {
 			userId,
 			name: input.name,
 			description: input.description || null,
-			visibility: input.isPublic ? 'public' : 'private'
+			visibility: input.isPublic ? 'public' : 'private',
+			isRanked: input.isRanked ?? false
 		})
 		.returning({ id: lists.id });
 	return row.id;
@@ -46,7 +57,7 @@ export async function createList(db: Db, userId: string, input: ListInput) {
  */
 export async function copyList(db: Db, userId: string, listId: number) {
 	const [source] = await db
-		.select({ name: lists.name, description: lists.description })
+		.select({ name: lists.name, description: lists.description, isRanked: lists.isRanked })
 		.from(lists)
 		.innerJoin(users, eq(users.id, lists.userId))
 		.where(and(eq(lists.id, listId), visibleList(userId)));
@@ -54,7 +65,7 @@ export async function copyList(db: Db, userId: string, listId: number) {
 	return db.transaction(async (tx) => {
 		const [copy] = await tx
 			.insert(lists)
-			.values({ userId, name: source.name, description: source.description })
+			.values({ userId, ...source })
 			.returning({ id: lists.id });
 		await tx.execute(
 			sql`insert into ${listItems} (list_id, media_id, position)
@@ -71,7 +82,8 @@ export async function updateList(db: Db, userId: string, listId: number, input: 
 		.set({
 			name: input.name,
 			description: input.description || null,
-			visibility: input.isPublic ? 'public' : 'private'
+			visibility: input.isPublic ? 'public' : 'private',
+			isRanked: input.isRanked ?? false
 		})
 		.where(and(eq(lists.id, listId), eq(lists.userId, userId)))
 		.returning({ id: lists.id });
@@ -114,12 +126,57 @@ export async function removeFromList(db: Db, userId: string, listId: number, med
 	return true;
 }
 
+/**
+ * Swaps the work with its neighbour in list order (ranked lists, #78): `up` moves it one rank
+ * closer to the top. false when the list is not the user's; true (no-op) at either end.
+ */
+export async function moveInList(
+	db: Db,
+	userId: string,
+	listId: number,
+	mediaId: number,
+	up: boolean
+) {
+	if (!(await owns(db, userId, listId))) return false;
+	await db.transaction(async (tx) => {
+		const [item] = await tx
+			.select({ position: listItems.position })
+			.from(listItems)
+			.where(and(eq(listItems.listId, listId), eq(listItems.mediaId, mediaId)))
+			.for('update');
+		if (!item) return;
+		const [next] = await tx
+			.select({ mediaId: listItems.mediaId, position: listItems.position })
+			.from(listItems)
+			.where(
+				and(
+					eq(listItems.listId, listId),
+					up ? lt(listItems.position, item.position) : gt(listItems.position, item.position)
+				)
+			)
+			.orderBy(up ? desc(listItems.position) : asc(listItems.position))
+			.limit(1)
+			.for('update');
+		if (!next) return;
+		const at = (id: number, position: number) =>
+			tx
+				.update(listItems)
+				.set({ position })
+				.where(and(eq(listItems.listId, listId), eq(listItems.mediaId, id)));
+		await at(mediaId, next.position);
+		await at(next.mediaId, item.position);
+		await tx.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, listId));
+	});
+	return true;
+}
+
 const likeCount = sql<number>`(select count(*)::int from ${listLikes} where ${listLikes.listId} = ${lists.id})`;
 const cardFields = {
 	id: lists.id,
 	name: lists.name,
 	description: lists.description,
 	visibility: lists.visibility,
+	isRanked: lists.isRanked,
 	count: sql<number>`(select count(*)::int from ${listItems} where ${listItems.listId} = ${lists.id})`,
 	posters: sql<string[]>`array(select m.poster_url from ${listItems} li
 		join ${media} m on m.id = li.media_id
@@ -202,6 +259,7 @@ export async function getList(
 			name: lists.name,
 			description: lists.description,
 			visibility: lists.visibility,
+			isRanked: lists.isRanked,
 			ownerId: users.id,
 			username: users.username,
 			displayName: users.displayName,

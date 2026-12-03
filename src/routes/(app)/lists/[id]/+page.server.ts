@@ -12,6 +12,7 @@ import {
 	getList,
 	likeList,
 	LIST_SORTS,
+	moveInList,
 	type ListSort,
 	parseListInput,
 	removeFromList,
@@ -64,6 +65,17 @@ export const actions: Actions = {
 			parseId(params.id, locals.locale),
 			mediaId
 		);
+	},
+	// Ranked lists (#78): one rank up or down
+	move: async ({ params, request, locals, url }) => {
+		const form = await request.formData();
+		const mediaId = Number(form.get('mediaId'));
+		if (!Number.isInteger(mediaId)) return fail(400);
+		const id = parseId(params.id, locals.locale);
+		if (
+			!(await moveInList(db, requireUser(locals, url).id, id, mediaId, form.get('up') === 'true'))
+		)
+			error(404);
 	},
 	like: async ({ params, request, locals, url }) => {
 		const like = (await request.formData()).get('like') === 'true';

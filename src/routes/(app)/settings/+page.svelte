@@ -4,6 +4,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import { MEDIA_TYPES, RATING_SCALES, type MediaType } from '#lib/labels.ts';
@@ -14,6 +15,12 @@
 
 	let { data, form }: PageProps = $props();
 	let exportType = $state<MediaType | null>(null);
+	let copied = $state<string | null>(null);
+	// In the page's language: embeds send no cookie
+	const widgetPath = $derived(
+		`${resolve('/(app)/u/[username]/now.png', { username: data.username })}?lang=${i18n.locale}`
+	);
+	const widgetUrl = $derived(`${page.url.origin}${widgetPath}`);
 	let preview = $state<string | null>(null);
 	$effect(() => {
 		// A saved profile reloads data: drop the local preview
@@ -408,6 +415,40 @@
 				{/if}
 			</p>
 		</div>
+	</section>
+
+	<!-- "Now watching / reading" widget (#79) to embed elsewhere -->
+	<section class="flex flex-col gap-3 card p-5" aria-labelledby="widget-title">
+		<h2 id="widget-title" class="h2">{m.settings.widget}</h2>
+		{#if data.profileVisibility === 'private'}
+			<p class="text-sm text-muted">{m.settings.widgetPrivate}</p>
+		{:else}
+			<p class="text-sm text-muted">{m.settings.widgetHelp}</p>
+			<img
+				src={widgetPath}
+				alt={m.settings.widget}
+				width="600"
+				height="176"
+				class="h-auto w-full max-w-[600px] rounded-xl border border-line"
+			/>
+			{#each [{ label: m.settings.widgetUrl, text: widgetUrl }, { label: 'Markdown', text: `[![Vulu](${widgetUrl})](${page.url.origin}${resolve('/(app)/u/[username]', { username: data.username })})` }] as f (f.label)}
+				<label class="flex flex-col gap-1.5 text-sm">
+					{f.label}
+					<span class="flex gap-2">
+						<input readonly value={f.text} class="field min-w-0 flex-1 font-mono text-[13px]" />
+						<button
+							type="button"
+							class="btn-ghost text-sm"
+							onclick={async () => {
+								await navigator.clipboard.writeText(f.text);
+								copied = f.label;
+								setTimeout(() => (copied = null), 2000);
+							}}>{copied === f.label ? m.integrations.copied : m.integrations.copy}</button
+						>
+					</span>
+				</label>
+			{/each}
+		{/if}
 	</section>
 
 	<section class="flex flex-col gap-3 card p-5" aria-labelledby="export-title">

@@ -12,6 +12,7 @@ import {
 	likeList,
 	listsForMedia,
 	listsOf,
+	moveInList,
 	popularLists,
 	parseListInput,
 	removeFromList,
@@ -29,7 +30,8 @@ describe('parseListInput', () => {
 		expect(parseListInput(form({ name: '  Top  ', public: 'on' }), 'en')).toEqual({
 			name: 'Top',
 			description: '',
-			isPublic: true
+			isPublic: true,
+			isRanked: false
 		});
 		expect(parseListInput(form({ name: '   ' }), 'en')).toBe('Give the list a name.');
 		expect(parseListInput(form({ name: 'x'.repeat(81) }), 'fr')).toBe(
@@ -100,8 +102,17 @@ describe('lists in the database', () => {
 		await updateList(db, owner, id, {
 			name: 'Top 2',
 			description: 'Les meilleurs',
-			isPublic: true
+			isPublic: true,
+			isRanked: true
 		});
+
+		// Ranked (#78): moved one rank at a time by the owner, nothing past either end
+		expect(await moveInList(db, other, id, a, true)).toBe(false);
+		await moveInList(db, owner, id, a, true);
+		expect((await getList(db, id, owner))?.items.map((i) => i.mediaId)).toEqual([a, b]);
+		await moveInList(db, owner, id, a, true);
+		expect((await getList(db, id, owner))?.items.map((i) => i.mediaId)).toEqual([a, b]);
+		await moveInList(db, owner, id, a, false);
 		expect(await getList(db, id, other)).toMatchObject({ name: 'Top 2', isOwner: false });
 		expect(await listsOf(db, owner, other)).toMatchObject([{ id, count: 2 }]);
 
@@ -111,6 +122,7 @@ describe('lists in the database', () => {
 			name: 'Top 2',
 			description: 'Les meilleurs',
 			visibility: 'private',
+			isRanked: true,
 			isOwner: true,
 			items: [{ mediaId: b }, { mediaId: a }]
 		});
