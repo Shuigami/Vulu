@@ -7,6 +7,8 @@
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
 	import { toScale } from '#lib/labels.ts';
+	import { scrolltap } from '#lib/longpress.ts';
+	import { edgefade } from '#lib/edgefade.ts';
 	import { postAction, toastError } from '#lib/toast.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -259,7 +261,12 @@
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- query on a resolved path -->
 				<a href={backHref} class="text-sm font-semibold">{m.media.allEpisodes}</a>
 			</div>
-			<ol bind:this={strip} class="relative flex gap-3 overflow-x-auto pb-1">
+			<ol
+				bind:this={strip}
+				class="relative flex gap-3 overflow-x-auto pb-1"
+				use:scrolltap
+				use:edgefade
+			>
 				{#each ep.season.episodes as e (e.id)}
 					{@const current = e.id === ep.id}
 					<li class="w-40 shrink-0">

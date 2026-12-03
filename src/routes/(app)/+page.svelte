@@ -17,7 +17,8 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES, toScale, type EntryStatus } from '#lib/labels.ts';
 	import { haptic } from '#lib/haptics.ts';
-	import { longpress, type PressPoint } from '#lib/longpress.ts';
+	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
+	import { edgefade } from '#lib/edgefade.ts';
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
 	import { changeDate } from '#lib/completion.svelte.ts';
 	import { seasonPosition } from '#lib/seasons.ts';
@@ -221,6 +222,8 @@
 				<!-- One scrollable row, like the shelves below; the padding keeps card shadows visible -->
 				<ul
 					class="-mx-2 -mt-2 flex snap-x scroll-px-2 [scrollbar-width:thin] gap-4 overflow-x-auto px-2 pt-2 pb-2"
+					use:scrolltap
+					use:edgefade
 				>
 					{#each resume as e (e.id)}
 						{@const unit = m.unit[e.type]}
@@ -364,15 +367,22 @@
 	{/if}
 
 	<section aria-labelledby="trending" class="flex flex-col gap-2.5 sm:gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-4">
+		<div
+			class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4"
+		>
 			<h2 id="trending" class="h2">{m.home.trending}</h2>
-			<div class="scroll-row" role="group" aria-label={m.home.trendingType}>
+			<!-- Radios like the media page statuses: a row of <button>s does not scroll on iOS Safari -->
+			<div class="scroll-row" role="radiogroup" aria-label={m.home.trendingType} use:edgefade>
 				{#each MEDIA_TYPES as t (t)}
-					<button
-						type="button"
-						class={trendType === t ? 'chip-on' : 'chip'}
-						aria-pressed={trendType === t}
-						onclick={() => (trendType = t)}>{m.typePlural[t]}</button
+					<label
+						class="relative chip cursor-pointer has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
+						><input
+							type="radio"
+							name="trendType"
+							value={t}
+							bind:group={trendType}
+							class="sr-only"
+						/>{m.typePlural[t]}</label
 					>
 				{/each}
 			</div>

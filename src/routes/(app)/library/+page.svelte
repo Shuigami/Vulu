@@ -10,6 +10,7 @@
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { edgefade } from '#lib/edgefade.ts';
 
 	const m = $derived(i18n.m);
 
@@ -60,7 +61,7 @@
 
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
 	<div class="flex flex-col gap-3">
-		<div class="scroll-row items-center justify-between">
+		<div class="scroll-row items-center justify-between" use:edgefade>
 			<nav class="flex gap-2 md:flex-wrap" aria-label={m.library.byType}>
 				<a
 					href={href({ type: null })}
@@ -115,6 +116,7 @@
 		<!-- Inset line rather than a border: the scrolling row would clip tabs overlapping it -->
 		<nav
 			class="scroll-row gap-1 shadow-[inset_0_-1px_0_var(--c-line)]"
+			use:edgefade
 			aria-label={m.library.byStatus}
 		>
 			<a

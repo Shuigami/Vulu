@@ -10,6 +10,7 @@
 	import { byRelevance, relevance } from '#lib/relevance.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { edgefade } from '#lib/edgefade.ts';
 
 	const m = $derived(i18n.m);
 
@@ -91,7 +92,7 @@
 				<span class="text-accent-ink">{m.search.quoted(data.q)}</span>
 			</h1>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- filterHref() builds on resolve() -->
-			<nav class="scroll-row" aria-label={m.library.byType}>
+			<nav class="scroll-row" aria-label={m.library.byType} use:edgefade>
 				{#each [undefined, ...MEDIA_TYPES] as type (type ?? 'all')}
 					<!-- Empty types hide once every provider answered (before, chips would jump) -->
 					{#if searching || count(type) !== 0 || data.type === type}<a
