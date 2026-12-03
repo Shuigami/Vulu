@@ -9,8 +9,10 @@ import {
 	createList,
 	deleteList,
 	getList,
+	likeList,
 	listsForMedia,
 	listsOf,
+	popularLists,
 	parseListInput,
 	removeFromList,
 	updateList
@@ -113,6 +115,16 @@ describe('lists in the database', () => {
 			items: [{ mediaId: b }, { mediaId: a }]
 		});
 
+		// Likes: someone else's visible list only, counted once
+		expect(await likeList(db, owner, id, true)).toBe(false);
+		expect(await likeList(db, other, id, true)).toBe(true);
+		expect(await likeList(db, other, id, true)).toBe(true);
+		expect(await getList(db, id, other)).toMatchObject({ likes: 1, liked: true });
+		expect((await popularLists(db, 500)).find((l) => l.id === id)).toMatchObject({ likes: 1 });
+		await likeList(db, other, id, false);
+		expect(await getList(db, id, owner)).toMatchObject({ likes: 0, liked: false });
+		expect((await popularLists(db, 500)).some((l) => l.id === id)).toBe(false);
+
 		expect(await removeFromList(db, other, id, a)).toBe(false);
 		await removeFromList(db, owner, id, a);
 		expect((await getList(db, id, owner))?.items).toHaveLength(1);
@@ -129,5 +141,6 @@ describe('lists in the database', () => {
 		expect(await getList(db, id, viewer)).toBeNull();
 		expect(await getList(db, id, owner)).not.toBeNull();
 		expect(await copyList(db, viewer, id)).toBeNull();
+		expect(await likeList(db, viewer, id, true)).toBe(false);
 	});
 });

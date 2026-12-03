@@ -6,6 +6,8 @@ import { createDb } from './db';
 import { activityEvents, media, users } from './db/schema';
 import { addToLibrary, updateEntry } from './library';
 import {
+	addComment,
+	deleteComment,
 	feed,
 	follow,
 	followList,
@@ -13,6 +15,7 @@ import {
 	mediaEntries,
 	profileByUsername,
 	ratingSummary,
+	react,
 	searchUsers,
 	unfollow
 } from './social';
@@ -110,6 +113,40 @@ describe('follows and feed', () => {
 
 		await db.update(users).set({ profileVisibility: 'private' }).where(eq(users.id, ann.id));
 		expect((await feed(db, { viewerId: me.id })).items).toEqual([]);
+	});
+
+	it('reacts and comments on visible feed events only', async () => {
+		const [me, kim, hid] = [await user('rme'), await user('kim'), await user('rhid', 'private')];
+		await follow(db, me.id, kim.username);
+		await watch(kim.id, await movie('R'));
+		await watch(hid.id, await movie('H'));
+		const [{ id: eventId }] = (await feed(db, { viewerId: me.id })).items;
+		const [{ id: hidden }] = (await feed(db, { viewerId: hid.id, userId: hid.id })).items;
+
+		expect(await react(db, me.id, eventId, '🔥')).toBe(true);
+		expect(await react(db, me.id, eventId, '❤️')).toBe(true); // replaces the first
+		expect(await react(db, kim.id, eventId, '❤️')).toBe(true);
+		expect(await react(db, me.id, eventId, 'x')).toBe(false);
+		expect(await react(db, me.id, hidden, '❤️')).toBe(false);
+		expect(await addComment(db, me.id, eventId, '  Bien vu  ')).toBe(true);
+		expect(await addComment(db, me.id, eventId, '   ')).toBe(false);
+		expect(await addComment(db, me.id, eventId, 'x'.repeat(501))).toBe(false);
+		expect(await addComment(db, me.id, hidden, 'Coucou')).toBe(false);
+
+		const [item] = (await feed(db, { viewerId: me.id })).items;
+		expect(item.reactions).toEqual([{ eventId, emoji: '❤️', count: 2, mine: true }]);
+		expect(item.comments).toMatchObject([
+			{ body: 'Bien vu', username: me.username, canDelete: true }
+		]);
+		// The event's owner may delete it too, a third member may not
+		const other = await user('roth');
+		expect(await deleteComment(db, other.id, item.comments[0].id)).toBe(false);
+		expect(await deleteComment(db, kim.id, item.comments[0].id)).toBe(true);
+		await react(db, me.id, eventId, null);
+		expect((await feed(db, { viewerId: me.id })).items[0]).toMatchObject({
+			reactions: [{ count: 1, mine: false }],
+			comments: []
+		});
 	});
 
 	it('pages without splitting a change', async () => {

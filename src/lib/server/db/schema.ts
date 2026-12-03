@@ -466,6 +466,53 @@ export const listItems = pgTable(
 	(t) => [primaryKey({ name: 'list_items_pkey', columns: [t.listId, t.mediaId] })]
 );
 
+// Likes on lists (#83): someone else's list the user can see
+export const listLikes = pgTable(
+	'list_likes',
+	{
+		userId: userRef(),
+		listId: bigint({ mode: 'number' })
+			.notNull()
+			.references(() => lists.id, { onDelete: 'cascade' }),
+		createdAt: createdAt()
+	},
+	(t) => [
+		primaryKey({ name: 'list_likes_pkey', columns: [t.userId, t.listId] }),
+		index('list_likes_list_idx').on(t.listId)
+	]
+);
+
+// Reactions and comments on feed events (#80); one reaction per user and event
+export const eventReactions = pgTable(
+	'event_reactions',
+	{
+		userId: userRef(),
+		eventId: bigint({ mode: 'number' })
+			.notNull()
+			.references(() => activityEvents.id, { onDelete: 'cascade' }),
+		emoji: text().notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		primaryKey({ name: 'event_reactions_pkey', columns: [t.userId, t.eventId] }),
+		index('event_reactions_event_idx').on(t.eventId)
+	]
+);
+
+export const eventComments = pgTable(
+	'event_comments',
+	{
+		id: id(),
+		eventId: bigint({ mode: 'number' })
+			.notNull()
+			.references(() => activityEvents.id, { onDelete: 'cascade' }),
+		userId: userRef(),
+		body: text().notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [index('event_comments_event_idx').on(t.eventId, t.createdAt)]
+);
+
 // ---------------------------------------------------------------------------
 // Integrations and imports
 // ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
+	import ListCard from '#lib/components/ListCard.svelte';
 	import EntryMenu from '#lib/components/EntryMenu.svelte';
 	import Marquee from '#lib/components/Marquee.svelte';
 	import MediaShelf from '#lib/components/MediaShelf.svelte';
@@ -423,6 +424,17 @@
 				}))}
 				label={m.home.popular}
 			/>
+		</section>
+	{/if}
+
+	{#if data.lists.length}
+		<section aria-labelledby="popular-lists" class="flex flex-col gap-2.5 sm:gap-4">
+			<h2 id="popular-lists" class="h2">{m.lists.popular}</h2>
+			<ul class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap-y-6">
+				{#each data.lists as list (list.id)}
+					<li><ListCard {list} /></li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 

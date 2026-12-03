@@ -10,6 +10,10 @@ export const isMediaType = (v: unknown): v is MediaType => MEDIA_TYPES.includes(
 export const isEntryStatus = (v: unknown): v is EntryStatus =>
 	ENTRY_STATUSES.includes(v as EntryStatus);
 
+/** Reactions to a feed event (#80), one per member. */
+export const REACTIONS = ['❤️', '🔥', '😂', '😮', '👏'] as const;
+export const COMMENT_MAX = 500;
+
 export const RATING_SCALES = [5, 10, 100] as const;
 
 /** Scores are stored out of 100 and shown in the user's scale (5, 10 or 100). */
