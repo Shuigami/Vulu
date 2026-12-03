@@ -261,6 +261,7 @@ const fr: Messages = {
 		sessions: 'Tes autres sessions seront déconnectées.'
 	},
 	errors: {
+		eventNotFound: 'Activité introuvable',
 		entryNotFound: 'Entrée introuvable',
 		workNotFound: 'Œuvre introuvable',
 		episodeNotFound: 'Épisode introuvable',
@@ -347,6 +348,17 @@ const fr: Messages = {
 		noActivity:
 			'Pas encore d’activité. Cherche des membres depuis la barre de recherche et abonne-toi pour voir ce qu’ils regardent et lisent.'
 	},
+	feed: {
+		react: 'Réagir',
+		reactWith: (emoji) => `Réagir avec ${emoji}`,
+		reaction: (emoji, n) => `${emoji} ${n} : appuie pour réagir ou retirer ta réaction`,
+		comment: 'Commenter',
+		comments: (n) => `${n} ${s(n, 'commentaire', 'commentaires')}`,
+		placeholder: 'Ajouter un commentaire…',
+		send: 'Envoyer',
+		deleteComment: 'Supprimer le commentaire',
+		commentInvalid: 'Un commentaire fait de 1 à 500 caractères.'
+	},
 	activity: {
 		more: 'Voir plus',
 		empty:
@@ -403,6 +415,10 @@ const fr: Messages = {
 	},
 	lists: {
 		copy: 'Copier dans mes listes',
+		like: 'J’aime',
+		liked: 'Aimée',
+		likes: (n) => `${n} ${s(n, 'j’aime', 'j’aime')}`,
+		popular: 'Listes populaires',
 		nameRequired: 'Donne un nom à la liste.',
 		nameTooLong: (n) => `Le nom fait au plus ${n} caractères.`,
 		descriptionTooLong: (n) => `La description fait au plus ${n} caractères.`,

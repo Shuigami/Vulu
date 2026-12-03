@@ -69,7 +69,9 @@
 		<h1 class="h1">{list.name}</h1>
 		{#if list.description}<p class="max-w-2xl text-muted">{list.description}</p>{/if}
 		<p class="text-sm text-muted">
-			{m.common.works(list.items.length)}{list.isOwner
+			{m.common.works(list.items.length)}{list.likes
+				? ` · ${m.lists.likes(list.likes)}`
+				: ''}{list.isOwner
 				? ` · ${list.visibility === 'public' ? m.lists.onProfile : m.common.private}`
 				: ''}
 		</p>
@@ -78,6 +80,15 @@
 				<ShareButton title={list.name} />
 				<StoryButton href={storyHref} file="vulu-list-{list.id}.png" title={list.name} />
 				{#if data.user}
+					<!-- Likes (#83): the home page shows the most liked lists -->
+					<form method="post" action="?/like" use:enhance>
+						<input type="hidden" name="like" value={String(!list.liked)} />
+						<button
+							class="btn-ghost {list.liked ? 'border-anime text-anime' : ''}"
+							aria-pressed={list.liked}
+							>{list.liked ? `♥ ${m.lists.liked}` : `♡ ${m.lists.like}`}</button
+						>
+					</form>
 					<form method="post" action="?/copy">
 						<button class="btn-ghost">{m.lists.copy}</button>
 					</form>

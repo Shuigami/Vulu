@@ -10,6 +10,7 @@ import {
 	copyList,
 	deleteList,
 	getList,
+	likeList,
 	LIST_SORTS,
 	type ListSort,
 	parseListInput,
@@ -63,6 +64,12 @@ export const actions: Actions = {
 			parseId(params.id, locals.locale),
 			mediaId
 		);
+	},
+	like: async ({ params, request, locals, url }) => {
+		const like = (await request.formData()).get('like') === 'true';
+		const id = parseId(params.id, locals.locale);
+		if (!(await likeList(db, requireUser(locals, url).id, id, like)))
+			error(404, messages(locals.locale).errors.listNotFound);
 	},
 	// Someone else's list into a private one of the viewer's own (#82)
 	copy: async ({ params, locals, url }) => {

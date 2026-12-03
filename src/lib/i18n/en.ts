@@ -280,6 +280,7 @@ export default {
 		sessions: 'Your other sessions will be signed out.'
 	},
 	errors: {
+		eventNotFound: 'Activity not found',
 		entryNotFound: 'Entry not found',
 		workNotFound: 'Work not found',
 		episodeNotFound: 'Episode not found',
@@ -363,6 +364,18 @@ export default {
 		noActivity:
 			'No activity yet. Find members from the search bar and follow them to see what they watch and read.'
 	},
+	// Reactions and comments on feed events (#80)
+	feed: {
+		react: 'React',
+		reactWith: (emoji: string) => `React with ${emoji}`,
+		reaction: (emoji: string, n: number) => `${emoji} ${n}: press to react or remove yours`,
+		comment: 'Comment',
+		comments: (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`,
+		placeholder: 'Add a comment…',
+		send: 'Send',
+		deleteComment: 'Delete the comment',
+		commentInvalid: 'A comment is 1 to 500 characters.'
+	},
 	activity: {
 		more: 'See more',
 		empty:
@@ -420,6 +433,10 @@ export default {
 	},
 	lists: {
 		copy: 'Copy to my lists',
+		like: 'Like',
+		liked: 'Liked',
+		likes: (n: number) => `${n} ${n === 1 ? 'like' : 'likes'}`,
+		popular: 'Popular lists',
 		nameRequired: 'Give the list a name.',
 		nameTooLong: (n: number) => `The name is at most ${n} characters.`,
 		descriptionTooLong: (n: number) => `The description is at most ${n} characters.`,

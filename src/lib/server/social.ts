@@ -3,7 +3,17 @@ import { and, desc, eq, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import { timeAgo } from './calendar';
 import type { Db } from './db';
-import { activityEvents, follows, libraryEntries, media, reviewLikes, users } from './db/schema';
+import {
+	activityEvents,
+	eventComments,
+	eventReactions,
+	follows,
+	libraryEntries,
+	media,
+	reviewLikes,
+	users
+} from './db/schema';
+import { COMMENT_MAX, REACTIONS } from '../labels';
 
 /**
  * Visibility rule for entries and events (needs `users` and `library_entries` in the query):
@@ -150,7 +160,7 @@ export type FeedItem = Awaited<ReturnType<typeof feed>>['items'][number];
  */
 export async function feed(
 	db: Db,
-	opts: { viewerId: string; userId?: string; before?: Date; limit?: number }
+	opts: { viewerId: string; userId?: string; eventId?: number; before?: Date; limit?: number }
 ) {
 	const limit = opts.limit ?? 30;
 	const rows = await db
@@ -180,15 +190,17 @@ export async function feed(
 		)
 		.where(
 			and(
-				opts.userId
-					? eq(activityEvents.userId, opts.userId)
-					: inArray(
-							activityEvents.userId,
-							db
-								.select({ id: follows.followeeId })
-								.from(follows)
-								.where(eq(follows.followerId, opts.viewerId))
-						),
+				opts.eventId
+					? eq(activityEvents.id, opts.eventId)
+					: opts.userId
+						? eq(activityEvents.userId, opts.userId)
+						: inArray(
+								activityEvents.userId,
+								db
+									.select({ id: follows.followeeId })
+									.from(follows)
+									.where(eq(follows.followerId, opts.viewerId))
+							),
 				visibleTo(opts.viewerId),
 				inArray(activityEvents.kind, [...FEED_KINDS]),
 				ne(activityEvents.source, 'import'),
@@ -224,16 +236,148 @@ export async function feed(
 		if (kind === 'rated') item.score = amount;
 		if (!same) items.push(item);
 	}
+	const social = await eventSocial(
+		db,
+		opts.viewerId,
+		items.map((i) => i.id)
+	);
 	return {
-		items,
+		items: items.map((i) => ({
+			...i,
+			reactions: social.reactions.filter((r) => r.eventId === i.id),
+			comments: social.comments
+				.filter((c) => c.eventId === i.id)
+				// The author and the event's owner may delete a comment
+				.map((c) => ({ ...c, canDelete: c.userId === opts.viewerId || i.userId === opts.viewerId }))
+		})),
 		next: rows.length === limit ? page.at(-1)!.occurredAt : null
 	};
+}
+
+/** Reactions (per emoji, with the viewer's) and comments of feed events, oldest comment first. */
+async function eventSocial(db: Db, viewerId: string, eventIds: number[]) {
+	if (!eventIds.length) return { reactions: [], comments: [] };
+	const [reactions, comments] = await Promise.all([
+		db
+			.select({
+				eventId: eventReactions.eventId,
+				emoji: eventReactions.emoji,
+				count: sql<number>`count(*)::int`,
+				mine: sql<boolean>`bool_or(${eventReactions.userId} = ${viewerId})`
+			})
+			.from(eventReactions)
+			.where(inArray(eventReactions.eventId, eventIds))
+			.groupBy(eventReactions.eventId, eventReactions.emoji)
+			.orderBy(desc(sql`count(*)`), eventReactions.emoji),
+		db
+			.select({
+				id: eventComments.id,
+				eventId: eventComments.eventId,
+				body: eventComments.body,
+				createdAt: eventComments.createdAt,
+				userId: users.id,
+				username: users.username,
+				displayName: users.displayName,
+				avatarUrl: users.avatarUrl
+			})
+			.from(eventComments)
+			.innerJoin(users, eq(users.id, eventComments.userId))
+			.where(inArray(eventComments.eventId, eventIds))
+			.orderBy(eventComments.createdAt, eventComments.id)
+	]);
+	return { reactions, comments };
+}
+
+/** The feed event if `viewerId` may see it (same rules as the feed), for reactions and comments. */
+async function feedEvent(db: Db, viewerId: string, eventId: number) {
+	const [event] = await db
+		.select({ id: activityEvents.id, ownerId: activityEvents.userId })
+		.from(activityEvents)
+		.innerJoin(users, eq(users.id, activityEvents.userId))
+		.innerJoin(
+			libraryEntries,
+			and(
+				eq(libraryEntries.userId, activityEvents.userId),
+				eq(libraryEntries.mediaId, activityEvents.mediaId)
+			)
+		)
+		.where(
+			and(
+				eq(activityEvents.id, eventId),
+				visibleTo(viewerId),
+				inArray(activityEvents.kind, [...FEED_KINDS]),
+				ne(activityEvents.source, 'import')
+			)
+		);
+	return event ?? null;
+}
+
+/** Sets (or with null removes) the user's reaction to a feed event they can see (#80). */
+export async function react(db: Db, userId: string, eventId: number, emoji: string | null) {
+	if (emoji !== null && !REACTIONS.includes(emoji as (typeof REACTIONS)[number])) return false;
+	if (!(await feedEvent(db, userId, eventId))) return false;
+	if (emoji === null)
+		await db
+			.delete(eventReactions)
+			.where(and(eq(eventReactions.userId, userId), eq(eventReactions.eventId, eventId)));
+	else
+		await db
+			.insert(eventReactions)
+			.values({ userId, eventId, emoji })
+			.onConflictDoUpdate({
+				target: [eventReactions.userId, eventReactions.eventId],
+				set: { emoji, createdAt: new Date() }
+			});
+	return true;
+}
+
+/** Adds a comment (trimmed, 1 to COMMENT_MAX characters) to a feed event the user can see. */
+export async function addComment(db: Db, userId: string, eventId: number, body: string) {
+	const text = body.trim();
+	if (!text || text.length > COMMENT_MAX) return false;
+	if (!(await feedEvent(db, userId, eventId))) return false;
+	await db.insert(eventComments).values({ userId, eventId, body: text });
+	return true;
+}
+
+/** Deletes a comment: its author, or the owner of the event it is on. */
+export async function deleteComment(db: Db, userId: string, commentId: number) {
+	const rows = await db
+		.delete(eventComments)
+		.where(
+			and(
+				eq(eventComments.id, commentId),
+				or(
+					eq(eventComments.userId, userId),
+					inArray(
+						eventComments.eventId,
+						db
+							.select({ id: activityEvents.id })
+							.from(activityEvents)
+							.where(eq(activityEvents.userId, userId))
+					)
+				)
+			)
+		)
+		.returning({ id: eventComments.id });
+	return rows.length > 0;
 }
 
 /** Feed items ready for the page: labels and dates formatted on the server. */
 export const feedView = (items: FeedItem[], locale: Locale, now = new Date()) =>
 	items.map((i) => ({
 		key: `${i.id}`,
+		id: i.id,
+		reactions: i.reactions.map(({ emoji, count, mine }) => ({ emoji, count, mine })),
+		comments: i.comments.map((c) => ({
+			id: c.id,
+			username: c.username,
+			name: c.displayName || c.username,
+			avatarUrl: c.avatarUrl,
+			body: c.body,
+			when: timeAgo(c.createdAt, locale, now),
+			canDelete: c.canDelete
+		})),
 		username: i.username,
 		name: i.displayName || i.username,
 		avatarUrl: i.avatarUrl,

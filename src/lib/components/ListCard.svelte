@@ -7,7 +7,16 @@
 	let {
 		list
 	}: {
-		list: { id: number; name: string; count: number; posters: string[]; visibility: string };
+		list: {
+			id: number;
+			name: string;
+			count: number;
+			posters: string[];
+			visibility: string;
+			/** Popular lists (#83): whose list, and its likes */
+			owner?: string;
+			likes?: number;
+		};
 	} = $props();
 </script>
 
@@ -29,7 +38,10 @@
 	<div>
 		<p class="leading-snug font-semibold group-hover:underline">{list.name}</p>
 		<p class="mt-0.5 text-[13px] text-muted">
-			{m.common.works(list.count)}{list.visibility === 'public' ? '' : ` · ${m.common.private}`}
+			{#if list.owner}{m.lists.by(list.owner)} ·
+			{/if}{m.common.works(list.count)}{list.visibility === 'public'
+				? ''
+				: ` · ${m.common.private}`}{list.likes ? ` · ♥ ${list.likes}` : ''}
 		</p>
 	</div>
 </a>

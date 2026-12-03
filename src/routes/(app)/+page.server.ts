@@ -25,6 +25,7 @@ import {
 	type StatusUndo
 } from '#lib/server/library.ts';
 import { feed, feedView } from '#lib/server/social.ts';
+import { popularLists } from '#lib/server/lists.ts';
 import {
 	daysToRelease,
 	RECAP_BANNER_END,
@@ -155,7 +156,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Signed-out visitors only get the discovery shelves
 	const userId = locals.user?.id;
 	const from = startOfToday();
-	const [entries, upcoming, friends, popular] = await Promise.all([
+	const [entries, upcoming, friends, popular, lists] = await Promise.all([
 		userId
 			? listEntries(db, userId, { status: 'in_progress' }).then((r) => withSeasons(db, r))
 			: [],
@@ -169,7 +170,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 				}))
 			: { rows: [], ranges: new Map() },
 		userId ? feed(db, { viewerId: userId, limit: 12 }) : { items: [] },
-		popularOnVulu(db, userId ?? ANONYMOUS_ID)
+		popularOnVulu(db, userId ?? ANONYMOUS_ID),
+		popularLists(db)
 	]);
 	// Streamed: provider lists come from the worker (cached a day) and never block the page
 	const quiet = <T>(p: Promise<T>) =>
@@ -192,6 +194,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 				: null,
 		friends: feedView(friends.items, locals.locale).slice(0, 8),
 		popular,
+		lists: lists.map((l) => ({ ...l, owner: l.displayName || l.username })),
 		// One promise per type, each streamed on its own: the shown type does not wait for the others
 		trending: Object.fromEntries(
 			MEDIA_TYPES.map((type) => [type, quiet(boss.then((b) => trending(db, b, type)))])

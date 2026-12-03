@@ -3,7 +3,7 @@
 import { and, asc, desc, eq, max, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import type { Db } from './db';
-import { libraryEntries, listItems, lists, media, users } from './db/schema';
+import { libraryEntries, listItems, listLikes, lists, media, users } from './db/schema';
 
 export const LIST_NAME_MAX = 80;
 export const LIST_DESCRIPTION_MAX = 500;
@@ -114,20 +114,61 @@ export async function removeFromList(db: Db, userId: string, listId: number, med
 	return true;
 }
 
+const likeCount = sql<number>`(select count(*)::int from ${listLikes} where ${listLikes.listId} = ${lists.id})`;
+const cardFields = {
+	id: lists.id,
+	name: lists.name,
+	description: lists.description,
+	visibility: lists.visibility,
+	count: sql<number>`(select count(*)::int from ${listItems} where ${listItems.listId} = ${lists.id})`,
+	posters: sql<string[]>`array(select m.poster_url from ${listItems} li
+		join ${media} m on m.id = li.media_id
+		where li.list_id = ${lists.id} and m.poster_url is not null
+		order by li.position limit 4)`
+};
+
+/** Likes (or unlikes) someone else's list that `userId` can see (#83); false otherwise. */
+export async function likeList(db: Db, userId: string, listId: number, like: boolean) {
+	const [list] = await db
+		.select({ id: lists.id })
+		.from(lists)
+		.innerJoin(users, eq(users.id, lists.userId))
+		.where(and(eq(lists.id, listId), ne(lists.userId, userId), visibleList(userId)));
+	if (!list) return false;
+	if (like) await db.insert(listLikes).values({ userId, listId }).onConflictDoNothing();
+	else
+		await db
+			.delete(listLikes)
+			.where(and(eq(listLikes.userId, userId), eq(listLikes.listId, listId)));
+	return true;
+}
+
+/** Public lists with the most likes (home page, #83): liked at least once, then the latest. */
+export function popularLists(db: Db, limit = 6) {
+	return db
+		.select({
+			...cardFields,
+			username: users.username,
+			displayName: users.displayName,
+			likes: likeCount
+		})
+		.from(lists)
+		.innerJoin(users, eq(users.id, lists.userId))
+		.where(
+			and(
+				eq(lists.visibility, 'public'),
+				ne(users.profileVisibility, 'private'),
+				sql`exists (select 1 from ${listLikes} where ${listLikes.listId} = ${lists.id})`
+			)
+		)
+		.orderBy(desc(likeCount), desc(lists.updatedAt))
+		.limit(limit);
+}
+
 /** Lists of `ownerId` that `viewerId` may see, most recently changed first, with a few covers. */
 export async function listsOf(db: Db, ownerId: string, viewerId: string) {
 	return db
-		.select({
-			id: lists.id,
-			name: lists.name,
-			description: lists.description,
-			visibility: lists.visibility,
-			count: sql<number>`(select count(*)::int from ${listItems} where ${listItems.listId} = ${lists.id})`,
-			posters: sql<string[]>`array(select m.poster_url from ${listItems} li
-				join ${media} m on m.id = li.media_id
-				where li.list_id = ${lists.id} and m.poster_url is not null
-				order by li.position limit 4)`
-		})
+		.select(cardFields)
 		.from(lists)
 		.innerJoin(users, eq(users.id, lists.userId))
 		.where(and(eq(lists.userId, ownerId), visibleList(viewerId)))
@@ -163,7 +204,9 @@ export async function getList(
 			visibility: lists.visibility,
 			ownerId: users.id,
 			username: users.username,
-			displayName: users.displayName
+			displayName: users.displayName,
+			likes: likeCount,
+			liked: sql<boolean>`exists (select 1 from ${listLikes} where ${listLikes.listId} = ${lists.id} and ${listLikes.userId} = ${viewerId})`
 		})
 		.from(lists)
 		.innerJoin(users, eq(users.id, lists.userId))

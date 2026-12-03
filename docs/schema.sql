@@ -286,6 +286,25 @@ CREATE TABLE review_likes (
 );
 CREATE INDEX review_likes_entry_idx ON review_likes (entry_id);
 
+-- Réactions (une par utilisateur et événement) et commentaires sur le fil (#80)
+CREATE TABLE event_reactions (
+  user_id    uuid   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_id   bigint NOT NULL REFERENCES activity_events(id) ON DELETE CASCADE,
+  emoji      text   NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, event_id)
+);
+CREATE INDEX event_reactions_event_idx ON event_reactions (event_id);
+
+CREATE TABLE event_comments (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  event_id   bigint NOT NULL REFERENCES activity_events(id) ON DELETE CASCADE,
+  user_id    uuid   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body       text   NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX event_comments_event_idx ON event_comments (event_id, created_at);
+
 -- ---------------------------------------------------------------------------
 -- Listes personnalisées
 -- ---------------------------------------------------------------------------
@@ -309,6 +328,15 @@ CREATE TABLE list_items (
   added_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (list_id, media_id)
 );
+
+-- Likes sur les listes (#83)
+CREATE TABLE list_likes (
+  user_id    uuid   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  list_id    bigint NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, list_id)
+);
+CREATE INDEX list_likes_list_idx ON list_likes (list_id);
 
 -- ---------------------------------------------------------------------------
 -- Intégrations et imports
