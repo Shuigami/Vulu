@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import ChallengeGoals from '#lib/components/ChallengeGoals.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
@@ -24,8 +25,16 @@
 
 <Meta
 	title={name}
-	description={`@${p.user.username} · ${m.profile.followers(p.followers)} · ${m.profile.completedWorks(completedCount)}`}
-	card={`/u/${p.user.username}/card.png`}
+	description={data.shared
+		? m.challenge.summary(
+				data.shared.year,
+				data.shared.goals.reduce((n, g) => n + g.done, 0),
+				data.shared.goals.reduce((n, g) => n + g.goal, 0)
+			)
+		: `@${p.user.username} · ${m.profile.followers(p.followers)} · ${m.profile.completedWorks(completedCount)}`}
+	card={data.shared
+		? `/u/${p.user.username}/challenge/card.png?defi=${data.shared.year}`
+		: `/u/${p.user.username}/card.png`}
 	type="profile"
 />
 
@@ -81,6 +90,20 @@
 			{/each}
 		</section>
 	{/if}
+
+	{#each data.challenges as c (c.year)}
+		<section aria-labelledby="challenge-{c.year}" class="flex max-w-xl flex-col gap-4">
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<h2 id="challenge-{c.year}" class="h2">{m.challenge.title(c.year)}</h2>
+				<ShareButton
+					title={`${name} · ${m.challenge.title(c.year)}`}
+					path={`/u/${p.user.username}?defi=${c.year}`}
+					class="btn-ghost min-h-9 text-sm"
+				/>
+			</div>
+			<ChallengeGoals goals={c.goals} />
+		</section>
+	{/each}
 
 	{#if p.favorites.length}
 		<section aria-labelledby="favorites" class="flex flex-col gap-5">

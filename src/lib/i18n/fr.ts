@@ -594,6 +594,20 @@ const fr: Messages = {
 		done: 'Terminées',
 		time: 'Temps'
 	},
+	challenge: {
+		title: (year) => `Défi ${year}`,
+		intro: 'Fixe combien d’œuvres tu veux terminer cette année, par type.',
+		set: 'Fixer mes objectifs',
+		change: 'Modifier mes objectifs',
+		hint: 'Laisse un type vide pour ne pas lui donner d’objectif.',
+		save: 'Enregistrer',
+		saved: 'Objectifs enregistrés.',
+		invalid: 'Les objectifs sont des nombres entiers jusqu’à 10 000.',
+		progress: (type, done, goal) => `${type} : ${done} sur ${goal}`,
+		reached: 'Objectif atteint',
+		summary: (year, done, goal) =>
+			`Défi ${year} : ${done} ${s(done, 'œuvre terminée', 'œuvres terminées')} sur ${goal}`
+	},
 	search: {
 		importFailed: 'L’ajout a échoué, réessaie dans un instant.',
 		notAtProvider: 'Cette œuvre est introuvable chez le fournisseur.',

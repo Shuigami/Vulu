@@ -1,4 +1,10 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import ChallengeGoals from '#lib/components/ChallengeGoals.svelte';
+	import ShareButton from '#lib/components/ShareButton.svelte';
+	import { toast } from '#lib/toast.svelte.ts';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
@@ -6,7 +12,12 @@
 
 	const m = $derived(i18n.m);
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+
+	// Yearly challenge (#81): the form folds away once goals are saved
+	let editing = $state(false);
+	const year = $derived(data.challengeYear);
+	const goalOf = (t: MediaType) => data.challenge.find((g) => g.type === t)?.goal;
 
 	const bg: Record<MediaType, string> = {
 		movie: 'bg-movie',
@@ -56,6 +67,84 @@
 		<p class="eyebrow">{m.stats.since}</p>
 		<h1 class="sr-only">{m.nav.stats}</h1>
 	</div>
+
+	<section class="flex flex-col gap-4 card p-5" aria-labelledby="challenge-title">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<h2 id="challenge-title" class="h2">{m.challenge.title(year)}</h2>
+			{#if data.challengeYears.length > 1}
+				<nav class="flex gap-2" aria-label={m.challenge.title(year)}>
+					{#each data.challengeYears as y (y)}
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- query on a resolved path -->
+						<a
+							href="{resolve('stats')}?defi={y}"
+							class={y === year ? 'chip-on' : 'chip'}
+							aria-current={y === year ? 'page' : undefined}
+							data-sveltekit-noscroll>{y}</a
+						>
+					{/each}
+				</nav>
+			{/if}
+		</div>
+		{#if data.challenge.length}
+			<ChallengeGoals goals={data.challenge} />
+		{:else}
+			<p class="text-sm text-muted">{m.challenge.intro}</p>
+		{/if}
+		{#if editing || !data.challenge.length}
+			<form
+				method="post"
+				action="?/challenge"
+				class="flex flex-col gap-3"
+				use:enhance={() =>
+					async ({ result, update }) => {
+						await update({ reset: false });
+						if (result.type === 'success') {
+							editing = false;
+							toast(m.challenge.saved);
+						}
+					}}
+			>
+				<input type="hidden" name="year" value={year} />
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+					{#each MEDIA_TYPES as t (`${year}-${t}`)}
+						<label class="flex flex-col gap-1.5 text-[13px] text-muted">
+							{m.typePlural[t]}
+							<input
+								name={t}
+								type="number"
+								inputmode="numeric"
+								min="0"
+								max="10000"
+								step="1"
+								value={goalOf(t) ?? ''}
+								class="field tabular-nums"
+							/>
+						</label>
+					{/each}
+				</div>
+				<p class="text-[13px] text-muted">{m.challenge.hint}</p>
+				{#if form?.challengeError}<p role="alert" class="text-sm text-danger">
+						{form.challengeError}
+					</p>{/if}
+				<div class="flex flex-wrap gap-3">
+					<button class="btn-accent">{m.challenge.save}</button>
+					{#if editing}<button type="button" class="btn-ghost" onclick={() => (editing = false)}
+							>{m.common.cancel}</button
+						>{/if}
+				</div>
+			</form>
+		{:else}
+			<div class="flex flex-wrap gap-3">
+				<button type="button" class="btn-ghost" onclick={() => (editing = true)}
+					>{m.challenge.change}</button
+				>
+				{#if page.data.user}<ShareButton
+						title={m.challenge.title(year)}
+						path={`/u/${page.data.user.username}?defi=${year}`}
+					/>{/if}
+			</div>
+		{/if}
+	</section>
 
 	{#if !totalMinutes && !totalCompleted && !data.units.chapter && !data.units.pages}
 		<p class="text-muted">

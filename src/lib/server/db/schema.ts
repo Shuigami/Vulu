@@ -499,6 +499,22 @@ export const notificationSettings = pgTable('notification_settings', {
 	lastReleaseDay: date() // Paris day of the last release notification, so a day is sent once
 });
 
+// Yearly challenge (#81): a goal of completed works per media type and year
+export const challenges = pgTable(
+	'challenges',
+	{
+		userId: userRef(),
+		year: smallint().notNull(),
+		type: mediaType().notNull(),
+		goal: integer().notNull(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		primaryKey({ name: 'challenges_pkey', columns: [t.userId, t.year, t.type] }),
+		check('challenges_goal_check', sql`${t.goal} BETWEEN 1 AND 10000`)
+	]
+);
+
 // Web push subscriptions, one per browser or installed app (PushSubscription from the browser).
 export const pushSubscriptions = pgTable(
 	'push_subscriptions',

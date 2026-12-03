@@ -618,6 +618,20 @@ export default {
 		done: 'Completed',
 		time: 'Time'
 	},
+	challenge: {
+		title: (year: number) => `${year} challenge`,
+		intro: 'Set how many works you want to complete this year, per type.',
+		set: 'Set my goals',
+		change: 'Change my goals',
+		hint: 'Leave a type empty for no goal.',
+		save: 'Save',
+		saved: 'Goals saved.',
+		invalid: 'Goals are whole numbers up to 10,000.',
+		progress: (type: string, done: number, goal: number) => `${type}: ${done} of ${goal}`,
+		reached: 'Goal reached',
+		summary: (year: number, done: number, goal: number) =>
+			`${year} challenge: ${done} of ${goal} works completed`
+	},
 	search: {
 		importFailed: 'Adding failed, try again in a moment.',
 		notAtProvider: 'This work cannot be found at the provider.',

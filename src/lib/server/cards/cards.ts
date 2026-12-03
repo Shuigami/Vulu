@@ -249,3 +249,51 @@ export function compatCard(c: {
 		)
 	);
 }
+
+/** Yearly challenge (#81): one bar per media type with a goal. */
+export function challengeCard(c: {
+	t: Messages;
+	host: string;
+	name: string;
+	avatar: string | null;
+	year: number;
+	goals: { type: MediaType; goal: number; done: number }[];
+}) {
+	const bar = (g: (typeof c.goals)[number]) =>
+		h(
+			{ flexDirection: 'column', gap: 8 },
+			h(
+				{ justifyContent: 'space-between', fontSize: 24 },
+				h({ fontWeight: 600 }, c.t.typePlural[g.type]),
+				h({ color: C.muted }, `${g.done} / ${g.goal}`)
+			),
+			h(
+				{ height: 12, borderRadius: 12, backgroundColor: C.line },
+				h({
+					width: `${Math.min(100, (g.done / g.goal) * 100)}%`,
+					height: 12,
+					borderRadius: 12,
+					backgroundColor: C[g.type]
+				})
+			)
+		);
+	return frame(
+		c.host,
+		h(
+			{ flex: 1, flexDirection: 'column', justifyContent: 'center', gap: 36 },
+			h(
+				{ alignItems: 'center', gap: 24 },
+				avatar(c.avatar, c.name, 80),
+				h(
+					{ flexDirection: 'column', gap: 6 },
+					h(
+						{ fontSize: 22, color: C.accent, fontWeight: 600 },
+						c.t.challenge.title(c.year).toUpperCase()
+					),
+					h({ fontFamily: 'Display', fontSize: 52, lineHeight: 1 }, clip(c.name, 26))
+				)
+			),
+			h({ flexDirection: 'column', gap: 16 }, ...c.goals.map(bar))
+		)
+	);
+}
