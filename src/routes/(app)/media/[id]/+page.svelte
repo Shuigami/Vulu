@@ -26,6 +26,7 @@
 	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { edgefade } from '#lib/edgefade.ts';
 
 	const m = $derived(i18n.m);
 
@@ -244,21 +245,6 @@
 		observer.observe(entryForm);
 		return () => observer.disconnect();
 	});
-	// Statuses scroll sideways on phones: a fade on each side that has more beyond it
-	let statusRow: HTMLElement | undefined = $state();
-	let edges = $state({ start: true, end: true });
-	function updateEdges() {
-		if (!statusRow) return;
-		const { scrollLeft, clientWidth, scrollWidth } = statusRow;
-		edges = { start: scrollLeft <= 2, end: scrollLeft + clientWidth >= scrollWidth - 2 };
-	}
-	$effect(() => {
-		void entry?.id;
-		updateEdges();
-	});
-	const statusFade = $derived(
-		`linear-gradient(to right, ${edges.start ? '#000 0' : 'transparent 0, #000 40px'}, ${edges.end ? '#000 100%' : '#000 calc(100% - 48px), transparent 100%'})`
-	);
 	// Favourite and hidden: one input each, shown at once by the phone and desktop buttons
 	let fav = $state(false);
 	let hidden = $state(false);
@@ -628,10 +614,8 @@
 				<div
 					role="radiogroup"
 					aria-label={m.quickAdd.status}
-					bind:this={statusRow}
-					onscroll={updateEdges}
-					style:--fade={statusFade}
-					class="scroll-row -my-1 py-1 max-md:[mask-image:var(--fade)]"
+					use:edgefade
+					class="scroll-row -my-1 py-1"
 				>
 					{#each ENTRY_STATUSES as s (s)}
 						<label

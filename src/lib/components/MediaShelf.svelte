@@ -7,6 +7,7 @@
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import { opening } from '#lib/opening.svelte.ts';
 	import { scrolltap } from '#lib/longpress.ts';
+	import { edgefade } from '#lib/edgefade.ts';
 
 	/** A work in the catalogue (`mediaId`) or a provider result, imported when opened. */
 	type Item = {
@@ -74,6 +75,7 @@
 	class="-mx-2 -mt-2 flex snap-x scroll-px-2 [scrollbar-width:thin] gap-3.5 overflow-x-auto px-2 pt-2 pb-2"
 	aria-label={label}
 	use:scrolltap
+	use:edgefade
 >
 	{#each items as i, index (i.key)}
 		<li class="w-[118px] shrink-0 snap-start sm:w-[132px]" use:nearby={i.key}>
