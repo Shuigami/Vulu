@@ -48,7 +48,8 @@
 		<a href={resolve('forgot-password')} class="font-semibold">{m.reset.newLink}</a>
 	</p>
 {:else}
-	<form class="flex flex-col gap-3.5" onsubmit={submit}>
+	<!-- POST: submitted before hydration, a GET would put the password in the URL -->
+	<form method="post" class="flex flex-col gap-3.5" onsubmit={submit}>
 		<label class="flex flex-col gap-1.5 text-sm font-medium">
 			{m.reset.title}
 			<input

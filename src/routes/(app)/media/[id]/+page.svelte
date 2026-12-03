@@ -14,6 +14,7 @@
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
+	import StoryButton from '#lib/components/StoryButton.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
@@ -1023,6 +1024,17 @@
 							></path><path d="M12 2v13"></path></svg
 						>{m.common.share}</ShareButton
 					>
+					{#if entry && !entry.isPrivate && data.user}
+						<!-- "I finished X" (#93): the viewer's own entry as a story -->
+						<StoryButton
+							href="{resolve('/(app)/media/[id]/card.png', {
+								id: String(work.id)
+							})}?par={encodeURIComponent(data.user.username)}&format=story"
+							file="vulu-{work.id}.png"
+							title={work.title}
+							class="btn-ghost min-h-10 text-sm"
+						/>
+					{/if}
 					<label for="entry-private" class="btn-ghost min-h-10 text-sm {hidden ? 'border-ink' : ''}"
 						><svg
 							aria-hidden="true"

@@ -40,6 +40,30 @@ export async function createList(db: Db, userId: string, input: ListInput) {
 	return row.id;
 }
 
+/**
+ * A private copy of a list the user can see (#82), items in the same order; the new list's id, or
+ * null when the list is not visible to them.
+ */
+export async function copyList(db: Db, userId: string, listId: number) {
+	const [source] = await db
+		.select({ name: lists.name, description: lists.description })
+		.from(lists)
+		.innerJoin(users, eq(users.id, lists.userId))
+		.where(and(eq(lists.id, listId), visibleList(userId)));
+	if (!source) return null;
+	return db.transaction(async (tx) => {
+		const [copy] = await tx
+			.insert(lists)
+			.values({ userId, name: source.name, description: source.description })
+			.returning({ id: lists.id });
+		await tx.execute(
+			sql`insert into ${listItems} (list_id, media_id, position)
+				select ${copy.id}, media_id, position from ${listItems} where list_id = ${listId}`
+		);
+		return copy.id;
+	});
+}
+
 /** false when the list does not exist or belongs to someone else. */
 export async function updateList(db: Db, userId: string, listId: number, input: ListInput) {
 	const rows = await db

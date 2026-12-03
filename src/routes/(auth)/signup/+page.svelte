@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
 	import { authErrorMessage } from '#lib/auth-errors.ts';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
@@ -10,6 +11,11 @@
 	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
+
+	// Back to the page that sent here (a shared link, #82); only same-site paths, like sign-in
+	const target = page.url.searchParams.get('redirectTo') ?? '/';
+	const redirectTo = target.startsWith('/') && !target.startsWith('//') ? target : '/';
+	const back = redirectTo === '/' ? '' : `?redirectTo=${encodeURIComponent(redirectTo)}`;
 
 	let error = $state('');
 	let pending = $state(false);
@@ -32,7 +38,8 @@
 			return;
 		}
 		await invalidateAll();
-		await goto(resolve(''));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- validated same-site path
+		await goto(redirectTo);
 	}
 </script>
 
@@ -40,7 +47,8 @@
 
 <h1 class="font-display text-[40px] font-extrabold tracking-tight">{m.signup.title}</h1>
 
-<form class="flex flex-col gap-3.5" onsubmit={submit}>
+<!-- POST: submitted before hydration, a GET would put the password in the URL -->
+<form method="post" class="flex flex-col gap-3.5" onsubmit={submit}>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.login.email}
 		<input name="email" type="email" autocomplete="email" required class="field" />
@@ -77,8 +85,10 @@
 	<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.signup.submit}</button>
 </form>
 
-<SocialButtons providers={data.socialProviders} redirectTo="/" />
+<SocialButtons providers={data.socialProviders} {redirectTo} />
 
 <p class="text-center text-sm text-muted">
-	{m.signup.already} <a href={resolve('login')} class="font-semibold">{m.nav.signIn}</a>
+	{m.signup.already}
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- query on a resolved path -->
+	<a href="{resolve('login')}{back}" class="font-semibold">{m.nav.signIn}</a>
 </p>

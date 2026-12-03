@@ -1,14 +1,15 @@
 import { error } from '@sveltejs/kit';
 import { db } from '#lib/server/app.ts';
 import { compatCard } from '#lib/server/cards/cards.ts';
-import { loadImage, OG, pngResponse, renderPng } from '#lib/server/cards/render.ts';
+import { loadImage, OG, pngResponse, renderPng, STORY } from '#lib/server/cards/render.ts';
+import { compatStory } from '#lib/server/cards/stories.ts';
 import { compatibility, compatVerdict } from '#lib/server/compat.ts';
 import { ANONYMOUS_ID } from '#lib/server/guard.ts';
 import { findUser } from '#lib/server/social.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 
-/** `?avec=<username>` is required. Always the signed-out view: the image is shared and cached. */
+/** `?avec=<username>` is required, `?format=story` for 1080x1920. Always the signed-out view: the image is shared and cached. */
 export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const [a, b] = await Promise.all([
 		findUser(db, url.searchParams.get('avec') ?? '', ANONYMOUS_ID),
@@ -22,15 +23,19 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		loadImage(b.avatarUrl, url.origin),
 		...loved.map((l) => loadImage(l.posterUrl, url.origin))
 	]);
-	const card = compatCard({
+	const story = url.searchParams.get('format') === 'story';
+	const data = {
 		t: messages(locals.locale),
 		host: url.host,
+		footer: `${url.host}/u/${b.username}/compat`,
 		a: { name: a.displayName || a.username, avatar: avatarA },
 		b: { name: b.displayName || b.username, avatar: avatarB },
 		percent: result.percent,
 		verdict: result.percent === null ? null : compatVerdict(result.percent, locals.locale),
 		shared: result.shared,
 		posters: loved.map((l, i) => ({ title: l.title, poster: posters[i] }))
-	});
-	return pngResponse(await renderPng(card, OG));
+	};
+	return pngResponse(
+		await renderPng(story ? compatStory(data) : compatCard(data), story ? STORY : OG)
+	);
 };

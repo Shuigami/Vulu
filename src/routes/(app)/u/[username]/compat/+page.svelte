@@ -5,6 +5,8 @@
 	import Meta from '#lib/components/Meta.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
+	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
+	import StoryButton from '#lib/components/StoryButton.svelte';
 	import { toScale } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -62,11 +64,15 @@
 			{m.compat.teaser(other.name)}
 		</p>
 		<div class="flex flex-wrap justify-center gap-2">
-			<a href={resolve('signup')} class="btn-accent px-6">{m.signup.submit}</a>
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- query on a resolved path -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- query on a resolved path -->
+			<a
+				href={`${resolve('signup')}?redirectTo=${encodeURIComponent(back)}`}
+				class="btn-accent px-6">{m.signup.submit}</a
+			>
 			<a href={`${resolve('login')}?redirectTo=${encodeURIComponent(back)}`} class="btn-ghost"
 				>{m.nav.signIn}</a
 			>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
 	{:else if !r}
 		<p class="text-muted">{m.compat.self}</p>
@@ -92,12 +98,30 @@
 	{#if me && r}
 		<div class="flex flex-wrap justify-center gap-2">
 			<ShareButton title={`${me.name} & ${other.name}`} path={sharePath} class="btn-accent" />
+			<StoryButton
+				href="{resolve('/(app)/u/[username]/compat/card.png', {
+					username: other.username
+				})}?avec={encodeURIComponent(me.username)}&format=story"
+				file="vulu-{me.username}-{other.username}.png"
+				title={`${me.name} & ${other.name}`}
+			/>
 			<a href={resolve('/(app)/u/[username]', { username: other.username })} class="btn-ghost"
 				>{m.compat.profileOf(other.name)}</a
 			>
 		</div>
 	{/if}
 </div>
+
+{#if me && !data.user}
+	<!-- Someone's shared comparison: the visitor's own one once signed up -->
+	<div class="mt-10">
+		<SignUpPrompt
+			title={m.prompt.compat(other.name)}
+			text={m.prompt.compatText}
+			back={`/u/${other.username}/compat`}
+		/>
+	</div>
+{/if}
 
 {#if r?.loved.length}
 	<section aria-labelledby="loved" class="mt-12 flex flex-col gap-5">

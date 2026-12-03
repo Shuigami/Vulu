@@ -50,7 +50,8 @@
 	</p>
 {/if}
 
-<form class="flex flex-col gap-3.5" onsubmit={submit}>
+<!-- POST: submitted before hydration, a GET would put the password in the URL -->
+<form method="post" class="flex flex-col gap-3.5" onsubmit={submit}>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.login.email}
 		<input name="email" type="email" autocomplete="email" required class="field" />
@@ -72,5 +73,12 @@
 <SocialButtons providers={data.socialProviders} {redirectTo} />
 
 <p class="text-center text-sm text-muted">
-	{m.login.noAccount} <a href={resolve('signup')} class="font-semibold">{m.login.signUp}</a>
+	{m.login.noAccount}
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- validated same-site path -->
+	<a
+		href="{resolve('signup')}{redirectTo === '/'
+			? ''
+			: `?redirectTo=${encodeURIComponent(redirectTo)}`}"
+		class="font-semibold">{m.login.signUp}</a
+	>
 </p>

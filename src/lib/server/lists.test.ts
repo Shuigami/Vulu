@@ -5,6 +5,7 @@ import { createDb } from './db';
 import { media, users } from './db/schema';
 import {
 	addToList,
+	copyList,
 	createList,
 	deleteList,
 	getList,
@@ -102,6 +103,16 @@ describe('lists in the database', () => {
 		expect(await getList(db, id, other)).toMatchObject({ name: 'Top 2', isOwner: false });
 		expect(await listsOf(db, owner, other)).toMatchObject([{ id, count: 2 }]);
 
+		// Copied once public: a private list of the copier's own, same order
+		const copy = await copyList(db, other, id);
+		expect(await getList(db, copy!, other)).toMatchObject({
+			name: 'Top 2',
+			description: 'Les meilleurs',
+			visibility: 'private',
+			isOwner: true,
+			items: [{ mediaId: b }, { mediaId: a }]
+		});
+
 		expect(await removeFromList(db, other, id, a)).toBe(false);
 		await removeFromList(db, owner, id, a);
 		expect((await getList(db, id, owner))?.items).toHaveLength(1);
@@ -117,5 +128,6 @@ describe('lists in the database', () => {
 		const id = await createList(db, owner, { name: 'Pub', description: '', isPublic: true });
 		expect(await getList(db, id, viewer)).toBeNull();
 		expect(await getList(db, id, owner)).not.toBeNull();
+		expect(await copyList(db, viewer, id)).toBeNull();
 	});
 });

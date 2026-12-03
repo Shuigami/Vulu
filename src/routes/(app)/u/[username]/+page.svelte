@@ -8,6 +8,8 @@
 	import ListCard from '#lib/components/ListCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
+	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
+	import StoryButton from '#lib/components/StoryButton.svelte';
 	import { toScale } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -68,6 +70,11 @@
 		{/if}
 		<ShareButton title={name} />
 		{#if p.isSelf}
+			<StoryButton
+				href="{resolve('/(app)/u/[username]/card.png', { username: p.user.username })}?format=story"
+				file="vulu-{p.user.username}.png"
+				title={name}
+			/>
 			<a href={resolve('settings')} class="btn-ghost">{m.nav.settings}</a>
 		{:else}
 			<form method="post" action={p.isFollowing ? '?/unfollow' : '?/follow'} use:enhance>
@@ -79,6 +86,15 @@
 			</form>
 		{/if}
 	</section>
+
+	{#if !data.user}
+		<!-- Sent to the comparison once signed up -->
+		<SignUpPrompt
+			title={m.prompt.profile(name)}
+			text={m.prompt.profileText}
+			back={`/u/${p.user.username}/compat`}
+		/>
+	{/if}
 
 	{#if p.completed.length}
 		<section aria-label={m.profile.completed} class="flex flex-wrap gap-3">

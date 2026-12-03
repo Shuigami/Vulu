@@ -2,7 +2,8 @@ import { error } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/app.ts';
 import { mediaCard } from '#lib/server/cards/cards.ts';
-import { loadImage, OG, pngResponse, renderPng } from '#lib/server/cards/render.ts';
+import { loadImage, OG, pngResponse, renderPng, STORY } from '#lib/server/cards/render.ts';
+import { mediaStory } from '#lib/server/cards/stories.ts';
 import { libraryEntries, media, users } from '#lib/server/db/schema.ts';
 import { ANONYMOUS_ID } from '#lib/server/guard.ts';
 import { ratingSummary, visibleTo } from '#lib/server/social.ts';
@@ -10,7 +11,10 @@ import { messages } from '#lib/i18n/index.ts';
 import { toScale } from '#lib/labels.ts';
 import type { RequestHandler } from './$types';
 
-/** The work's card; with `?par=<username>`, that member's entry (if public) instead of the average. */
+/**
+ * The work's card; with `?par=<username>`, that member's entry (if public) instead of the average
+ * ("I finished X"). `?format=story` for 1080x1920.
+ */
 export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const t = messages(locals.locale);
 	const id = Number(params.id);
@@ -45,9 +49,11 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 			: entry.status === 'planned'
 				? t.cards.wants(read)
 				: t.cards.doing(read);
-	const card = mediaCard({
+	const story = url.searchParams.get('format') === 'story';
+	const data = {
 		t,
 		host: url.host,
+		footer: `${url.host}/media/${m.id}`,
 		title: m.title,
 		type: m.type,
 		year: m.startDate ? Number(m.startDate.slice(0, 4)) : null,
@@ -61,6 +67,8 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 			: null,
 		average: ratings.average === null ? null : `${toScale(ratings.average, 10)}/10`,
 		ratings: ratings.count
-	});
-	return pngResponse(await renderPng(card, OG));
+	};
+	return pngResponse(
+		await renderPng(story ? mediaStory(data) : mediaCard(data), story ? STORY : OG)
+	);
 };
