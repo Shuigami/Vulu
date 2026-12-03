@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fadeMask } from './edgefade.ts';
+import { fadeWidths } from './edgefade.ts';
 
-describe('fadeMask', () => {
-	it('has no mask when everything fits', () => expect(fadeMask(0, 375, 375)).toBe(''));
-	it('fades the end only at the start', () => {
-		const m = fadeMask(0, 375, 474);
-		expect(m).toContain('#000 0,');
-		expect(m).toContain('transparent 100%');
-	});
-	it('fades both sides in the middle', () => {
-		const m = fadeMask(50, 375, 474);
-		expect(m).toContain('transparent 0');
-		expect(m).toContain('transparent 100%');
-	});
+describe('fadeWidths', () => {
+	it('has no fade when everything fits', () =>
+		expect(fadeWidths(0, 375, 375)).toEqual({ start: 0, end: 0 }));
+	it('fades the end only at the start', () =>
+		expect(fadeWidths(0, 375, 474)).toEqual({ start: 0, end: 48 }));
+	it('fades both sides in the middle', () =>
+		expect(fadeWidths(50, 375, 474)).toEqual({ start: 40, end: 48 }));
 	it('fades the start only at the end', () =>
-		expect(fadeMask(99, 375, 474)).toContain('#000 100%'));
+		expect(fadeWidths(99, 375, 474)).toEqual({ start: 40, end: 0 }));
 });

@@ -24,6 +24,7 @@
 	let { items, label }: { items: Item[]; label: string } = $props();
 	// Opening a work remembers the row: the media page swipes along it
 	const browseFrom = (index: number) => startBrowse(items, index);
+	const forms: HTMLFormElement[] = $state([]);
 	// Room for the hover frame (2 px outline, 2 px offset): the padding keeps it unclipped and
 	// scroll-padding keeps the snap from pushing the first poster against the edge
 	const caption = 'flex flex-col gap-0.5 text-left text-[13px] leading-tight';
@@ -92,9 +93,12 @@
 					</span>
 				</a>
 			{:else}
+				<!-- A link, not a button: a row of <button>s does not scroll on iOS Safari. Without
+				     JavaScript it searches the title; with it, the form imports the work and opens it -->
 				<form
 					method="post"
 					action="{resolve('search')}?/open"
+					bind:this={forms[index]}
 					use:enhance={() => {
 						browseFrom(index);
 						opening.active = true;
@@ -107,13 +111,20 @@
 					<input type="hidden" name="type" value={i.type} />
 					<input type="hidden" name="provider" value={i.provider} />
 					<input type="hidden" name="externalId" value={i.externalId} />
-					<button class="group flex w-full cursor-pointer flex-col gap-2 text-ink">
+					<a
+						href="{resolve('search')}?q={encodeURIComponent(i.title)}"
+						class="group flex flex-col gap-2 text-ink no-underline"
+						onclick={(e) => {
+							e.preventDefault();
+							forms[index]?.requestSubmit();
+						}}
+					>
 						{@render poster(i)}
 						<span class={caption}>
 							<span class="line-clamp-2 font-semibold group-hover:underline">{i.title}</span>
 							{#if i.note}<span class="line-clamp-2 text-muted">{i.note}</span>{/if}
 						</span>
-					</button>
+					</a>
 				</form>
 			{/if}
 		</li>

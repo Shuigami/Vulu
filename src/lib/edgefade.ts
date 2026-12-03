@@ -1,19 +1,21 @@
 // A row scrolled sideways (`use:edgefade`) fades out on each side that has more beyond it, so
-// it reads as scrollable. Nothing when everything fits (wide screens where the row wraps).
+// it reads as scrollable. Nothing when everything fits (wide screens where the row wraps). The
+// fade widths are animated custom properties (`.edge-fade` in layout.css).
 
-/** The mask for a row: a fade on the start side unless at the start, same for the end. */
-export function fadeMask(scrollLeft: number, clientWidth: number, scrollWidth: number) {
-	const start = scrollLeft > 2;
-	const end = scrollLeft + clientWidth < scrollWidth - 2;
-	if (!start && !end) return '';
-	return `linear-gradient(to right, ${start ? 'transparent 0, #000 40px' : '#000 0'}, ${end ? '#000 calc(100% - 48px), transparent 100%' : '#000 100%'})`;
+/** Fade widths in pixels: on the start side unless at the start, same for the end. */
+export function fadeWidths(scrollLeft: number, clientWidth: number, scrollWidth: number) {
+	return {
+		start: scrollLeft > 2 ? 40 : 0,
+		end: scrollLeft + clientWidth < scrollWidth - 2 ? 48 : 0
+	};
 }
 
 export function edgefade(node: HTMLElement) {
+	node.classList.add('edge-fade');
 	const update = () => {
-		const mask = fadeMask(node.scrollLeft, node.clientWidth, node.scrollWidth);
-		node.style.maskImage = mask;
-		node.style.webkitMaskImage = mask;
+		const { start, end } = fadeWidths(node.scrollLeft, node.clientWidth, node.scrollWidth);
+		node.style.setProperty('--fade-start', `${start}px`);
+		node.style.setProperty('--fade-end', `${end}px`);
 	};
 	// The row's width changes with the screen, its content with the items shown
 	const resize = new ResizeObserver(update);

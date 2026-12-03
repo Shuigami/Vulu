@@ -160,6 +160,32 @@
 @utility tile-frame {
 	@apply outline-2 outline-offset-0 outline-transparent group-hover:outline-offset-2 group-hover:outline-accent group-focus-visible:outline-offset-2 group-focus-visible:outline-accent hover:outline-offset-2 hover:outline-accent motion-safe:transition-[outline-color,outline-offset] motion-safe:duration-200;
 }
+/* Rows scrolled sideways (use:edgefade, src/lib/edgefade.ts): each side with more beyond it
+   fades out; registered properties so the fade grows and shrinks smoothly */
+@property --fade-start {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+@property --fade-end {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+.edge-fade {
+	mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		#000 var(--fade-start),
+		#000 calc(100% - var(--fade-end)),
+		transparent 100%
+	);
+	@media (prefers-reduced-motion: no-preference) {
+		transition:
+			--fade-start 0.3s ease,
+			--fade-end 0.3s ease;
+	}
+}
 /* A row of filters: wraps on wide screens; on phones and tablets a single line scrolled
    sideways, running to the screen edges (cancels the page gutter of <main>) */
 @utility scroll-row {
