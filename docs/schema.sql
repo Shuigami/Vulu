@@ -333,6 +333,16 @@ CREATE TABLE notification_settings (
   last_release_day  date                      -- jour (Paris) de la dernière notification, envoyée une fois
 );
 
+-- Défi annuel (#81) : un objectif d'œuvres terminées par type de média et par année
+CREATE TABLE challenges (
+  user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  year        smallint NOT NULL,
+  type        media_type NOT NULL,
+  goal        integer NOT NULL CHECK (goal BETWEEN 1 AND 10000),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, year, type)
+);
+
 -- Abonnements web push, un par navigateur ou application installée
 CREATE TABLE push_subscriptions (
   id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
