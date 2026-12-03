@@ -14,6 +14,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const [u] = await db
 		.select({
+			username: users.username,
 			profileVisibility: users.profileVisibility,
 			ratingScale: users.ratingScale,
 			displayName: users.displayName,

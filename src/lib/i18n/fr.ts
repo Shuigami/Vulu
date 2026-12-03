@@ -414,6 +414,10 @@ const fr: Messages = {
 		signIn: 'J’ai déjà un compte'
 	},
 	lists: {
+		ranked: 'Classée',
+		rankedHelp: 'numérotée dans l’ordre de la liste, comme un top 10',
+		moveUp: (title: string) => `Monter ${title}`,
+		moveDown: (title: string) => `Descendre ${title}`,
 		copy: 'Copier dans mes listes',
 		like: 'J’aime',
 		liked: 'Aimée',
@@ -459,6 +463,8 @@ const fr: Messages = {
 		empty: 'Cette liste est vide.'
 	},
 	cards: {
+		now: 'En cours en ce moment',
+		nothingNow: 'Rien en cours pour le moment',
 		completed: (type, n) =>
 			`${{ movie: 'film', tv: 'série', anime: 'anime', manga: 'manga', book: 'livre' }[type]}${n > 1 && type !== 'anime' ? 's' : ''} ${type === 'tv' ? 'terminée' : 'terminé'}${n > 1 ? 's' : ''}`,
 		followers: (n) => s(n, 'abonné', 'abonnés'),
@@ -677,6 +683,11 @@ const fr: Messages = {
 		none: (q) => `Aucun résultat pour « ${q} ».`
 	},
 	settings: {
+		widget: 'Widget « en cours »',
+		widgetHelp:
+			'Une image de ce que tu regardes et lis, toujours à jour : à coller dans une bio Discord, un README GitHub ou une signature de forum. Les œuvres privées n’y apparaissent pas.',
+		widgetPrivate: 'Ton profil est privé : le widget n’est disponible qu’avec un profil public.',
+		widgetUrl: 'Adresse de l’image',
 		badImage: 'Choisis une image PNG, JPEG ou WebP.',
 		heavyImage: 'Cette image est trop lourde.',
 		badVisibility: 'Visibilité invalide.',

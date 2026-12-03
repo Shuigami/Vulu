@@ -71,6 +71,39 @@ export async function findUser(db: Db, username: string, viewerId: string) {
 }
 
 /** A profile as seen by `viewerId`, or null when it does not exist or is private. */
+/**
+ * What a member is watching and reading (the `now.png` widget, #79): their latest in-progress
+ * entries as a signed-out visitor (`anonymousId`) sees them; null for an unknown or private profile.
+ */
+export async function nowInProgress(db: Db, username: string, anonymousId: string, limit = 3) {
+	const [user] = await db
+		.select({ ...publicUser, profileVisibility: users.profileVisibility })
+		.from(users)
+		.where(eq(users.username, username));
+	if (!user || user.profileVisibility === 'private') return null;
+	const items = await db
+		.select({
+			type: media.type,
+			title: media.title,
+			posterUrl: media.posterUrl,
+			progress: libraryEntries.progress,
+			total: sql<number | null>`coalesce(${libraryEntries.totalUnitsOverride}, ${media.totalUnits})`
+		})
+		.from(libraryEntries)
+		.innerJoin(users, eq(users.id, libraryEntries.userId))
+		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+		.where(
+			and(
+				eq(libraryEntries.userId, user.id),
+				eq(libraryEntries.status, 'in_progress'),
+				visibleTo(anonymousId)
+			)
+		)
+		.orderBy(desc(libraryEntries.updatedAt))
+		.limit(limit);
+	return { user, items };
+}
+
 export async function profileByUsername(db: Db, username: string, viewerId: string) {
 	const [user] = await db
 		.select({

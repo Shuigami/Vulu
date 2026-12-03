@@ -2,7 +2,7 @@
 // Same data as the link previews in cards.ts, stacked for a phone screen.
 import type { Messages } from '../../i18n';
 import type { MediaType } from '../../labels';
-import { avatar, clip, poster, scoreLine, wordmark } from './cards';
+import { avatar, clip, poster, ranked, scoreLine, wordmark } from './cards';
 import { C, h, STORY, type El } from './render';
 
 type Posters = { title: string; poster: string | null }[];
@@ -36,11 +36,14 @@ function story(footer: string, ...content: (El | null | false | '')[]) {
 const stat = (value: number, text: string, color = C.ink) =>
 	h({ flexDirection: 'column' }, big(value, 96, color), h({ fontSize: 32, color: C.muted }, text));
 
-// Three per row: 3 x 293 + 2 gaps fill the 920 px inside the padding
-const grid = (posters: Posters, width = 293) =>
+// Three per row: 3 x 293 + 2 gaps fill the 920 px inside the padding; four with 215
+const grid = (posters: Posters, width = 293, ranks = false) =>
 	h(
 		{ flexWrap: 'wrap', gap: 20 },
-		...posters.map((p) => poster(p.poster, p.title, width, width * 1.5))
+		...posters.map((p, i) => {
+			const el = poster(p.poster, p.title, width, width * 1.5);
+			return ranks ? ranked(i + 1, el, width / 7) : el;
+		})
 	);
 
 export function profileStory(p: {
@@ -77,17 +80,23 @@ export function listStory(l: {
 	name: string;
 	owner: string;
 	count: number;
+	isRanked: boolean;
 	posters: Posters;
 }) {
+	// A top 10 (#78) needs more room: four per row, up to twelve
+	const many = l.isRanked && l.posters.length > 6;
 	return story(
 		l.footer,
 		h(
 			{ flexDirection: 'column', gap: 24 },
-			label(l.t.cards.list),
-			big(clip(l.name, 60), 100),
+			label(l.isRanked ? l.t.cards.top(l.count) : l.t.cards.list),
+			big(clip(l.name, 60), many ? 80 : 100),
 			h({ fontSize: 40, color: C.muted }, l.t.cards.listBy(l.owner, l.count))
 		),
-		l.posters.length > 0 && grid(l.posters.slice(0, 6))
+		l.posters.length > 0 &&
+			(many
+				? grid(l.posters.slice(0, 12), 215, true)
+				: grid(l.posters.slice(0, 6), 293, l.isRanked))
 	);
 }
 

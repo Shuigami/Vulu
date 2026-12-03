@@ -432,6 +432,10 @@ export default {
 		signIn: 'I have an account'
 	},
 	lists: {
+		ranked: 'Ranked',
+		rankedHelp: 'numbered in list order, like a top 10',
+		moveUp: (title: string) => `Move ${title} up`,
+		moveDown: (title: string) => `Move ${title} down`,
 		copy: 'Copy to my lists',
 		like: 'Like',
 		liked: 'Liked',
@@ -476,6 +480,8 @@ export default {
 		empty: 'This list is empty.'
 	},
 	cards: {
+		now: 'Watching and reading now',
+		nothingNow: 'Nothing in progress right now',
 		completed: (type: 'movie' | 'tv' | 'anime' | 'manga' | 'book', n: number) =>
 			`${n === 1 ? { movie: 'movie', tv: 'TV show', anime: 'anime', manga: 'manga', book: 'book' }[type] : { movie: 'movies', tv: 'TV shows', anime: 'anime', manga: 'manga', book: 'books' }[type]} completed`,
 		followers: (n: number): string => (n === 1 ? 'follower' : 'followers'),
@@ -703,6 +709,11 @@ export default {
 		none: (q: string) => `No results for “${q}”.`
 	},
 	settings: {
+		widget: 'Now watching / reading widget',
+		widgetHelp:
+			'An image of what you are watching and reading, kept up to date: paste it in a Discord bio, a GitHub README or a forum signature. Works marked private are left out.',
+		widgetPrivate: 'Your profile is private: the widget is only available for a public profile.',
+		widgetUrl: 'Image URL',
 		badImage: 'Pick a PNG, JPEG or WebP image.',
 		heavyImage: 'This image is too heavy.',
 		badVisibility: 'Invalid visibility.',

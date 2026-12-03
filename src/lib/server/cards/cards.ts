@@ -18,6 +18,29 @@ export function poster(src: string | null, title: string, width: number, height:
 	);
 }
 
+/** A poster with its rank in the corner (ranked lists, #78). */
+export const ranked = (rank: number, el: El, size: number) =>
+	h(
+		{ position: 'relative' },
+		el,
+		h(
+			{
+				position: 'absolute',
+				top: size * 0.3,
+				left: size * 0.3,
+				minWidth: size * 1.6,
+				justifyContent: 'center',
+				padding: `${size * 0.1}px ${size * 0.3}px`,
+				borderRadius: size * 0.4,
+				backgroundColor: 'rgba(18,17,20,0.85)',
+				color: C.accent,
+				fontFamily: 'Display',
+				fontSize: size
+			},
+			String(rank)
+		)
+	);
+
 export function avatar(src: string | null, name: string, size: number): El {
 	const frame = { width: size, height: size, borderRadius: size };
 	if (src) return img(src, { ...frame, objectFit: 'cover' });
@@ -148,19 +171,26 @@ export function listCard(l: {
 	name: string;
 	owner: string;
 	count: number;
+	isRanked: boolean;
 	posters: { title: string; poster: string | null }[];
 }) {
 	return frame(
 		l.host,
 		h(
 			{ width: 720, flexDirection: 'column', justifyContent: 'center', gap: 16 },
-			h({ fontSize: 24, color: C.accent, fontWeight: 600 }, l.t.cards.list),
+			h(
+				{ fontSize: 24, color: C.accent, fontWeight: 600 },
+				l.isRanked ? l.t.cards.top(l.count).toUpperCase() : l.t.cards.list
+			),
 			h({ fontFamily: 'Display', fontSize: 64, lineHeight: 1.05 }, clip(l.name, 50)),
 			h({ fontSize: 26, color: C.muted }, l.t.cards.listBy(l.owner, l.count))
 		),
 		h(
 			{ flexWrap: 'wrap', width: 3 * 104 + 2 * 10, gap: 10, alignContent: 'center' },
-			...l.posters.slice(0, 9).map((p) => poster(p.poster, p.title, 104, 150))
+			...l.posters.slice(0, 9).map((p, i) => {
+				const el = poster(p.poster, p.title, 104, 150);
+				return l.isRanked ? ranked(i + 1, el, 22) : el;
+			})
 		)
 	);
 }
@@ -295,5 +325,77 @@ export function challengeCard(c: {
 			),
 			h({ flexDirection: 'column', gap: 16 }, ...c.goals.map(bar))
 		)
+	);
+}
+
+export const NOW = { width: 1200, height: 352 };
+
+/** "Now watching / reading" widget (#79) for a bio, a README or a forum signature. */
+export function nowCard(n: {
+	t: Messages;
+	host: string;
+	name: string;
+	username: string;
+	avatar: string | null;
+	items: {
+		type: MediaType;
+		title: string;
+		poster: string | null;
+		progress: number;
+		total: number | null;
+	}[];
+}) {
+	const item = (i: (typeof n.items)[number]) => {
+		const unit = n.t.unit[i.type];
+		const share = i.total ? Math.min(1, i.progress / i.total) : null;
+		return h(
+			{ width: 336, gap: 18 },
+			poster(i.poster, i.title, 120, 180),
+			h(
+				{ flex: 1, flexDirection: 'column', justifyContent: 'center', gap: 10 },
+				h({ fontSize: 18, fontWeight: 600, color: C[i.type] }, n.t.type[i.type].toUpperCase()),
+				h({ fontSize: 26, fontWeight: 600, lineHeight: 1.15 }, clip(i.title, 36)),
+				unit &&
+					h(
+						{ fontSize: 20, color: C.muted },
+						`${i.progress}${i.total ? ` / ${i.total}` : ''} ${unit}`
+					),
+				share !== null &&
+					h(
+						{ height: 8, borderRadius: 8, backgroundColor: C.line },
+						h({ width: `${share * 100}%`, height: 8, borderRadius: 8, backgroundColor: C[i.type] })
+					)
+			)
+		);
+	};
+	return h(
+		{
+			...NOW,
+			flexDirection: 'column',
+			gap: 28,
+			padding: 44,
+			backgroundColor: C.bg,
+			color: C.ink,
+			fontFamily: 'Sans'
+		},
+		h(
+			{ alignItems: 'center', gap: 18 },
+			avatar(n.avatar, n.name, 56),
+			h(
+				{ flex: 1, flexDirection: 'column' },
+				h({ fontFamily: 'Display', fontSize: 30, lineHeight: 1 }, clip(n.name, 30)),
+				h(
+					{ fontSize: 20, color: C.muted, marginTop: 4 },
+					`${n.t.cards.now} · ${n.host}/u/${n.username}`
+				)
+			),
+			wordmark(30)
+		),
+		n.items.length
+			? h({ gap: 32 }, ...n.items.slice(0, 3).map(item))
+			: h(
+					{ flex: 1, alignItems: 'center', justifyContent: 'center', fontSize: 30, color: C.muted },
+					n.t.cards.nothingNow
+				)
 	);
 }
