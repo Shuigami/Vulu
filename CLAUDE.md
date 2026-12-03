@@ -47,7 +47,7 @@ src/lib/server/search.ts local fuzzy search, then providers through the worker
 src/lib/server/calendar.ts upcoming episodes, Paris-time formatting (server-side)
 src/lib/server/episodes.ts TV seasons and episodes on the media page, mark an episode or a season seen
 src/lib/server/social.ts follows, profiles, activity feed, community ratings (visibility rule)
-src/lib/server/stats.ts  stats page: time, units and completions per month from activity_events
+src/lib/server/stats.ts  stats page (#103): filters (types, period), heatmap, month calendar, charts, streaks
 src/lib/server/export.ts full JSON/CSV export (/settings/export.json|csv)
 src/lib/server/lists.ts  custom lists: CRUD, owner checks, visibility (public list + non-private profile)
 src/lib/server/profile.ts display name, avatars (bytes in `avatars`, served by src/routes/avatars/[id])
@@ -100,7 +100,7 @@ https://dev.vulu.shuii.net runs one branch at a time to try it before merging (s
 - Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), small and focused commits. Work on a branch, never directly on `main`.
 - Never commit secrets or API keys. `.env` is git-ignored; document new variables in `.env.example`.
 - Shared server code must not import `$app/*` or other SvelteKit-only modules, and uses relative imports, so the worker (run with tsx) can load it. Pass config (e.g. the database URL) in as arguments. Only `src/lib/server/app.ts` and SvelteKit files read `$app/env/private`.
-- SvelteKit 3: environment variables are declared in `src/env.ts`; `resolve()` from `$app/paths` takes paths without a leading slash (`resolve('login')`).
+- SvelteKit 3: environment variables are declared in `src/env.ts`; `resolve()` from `$app/paths` takes paths without a leading slash (`resolve('login')`); links that keep the scroll use `data-sveltekit-reset="false"` (`noscroll`/`keepfocus` are gone).
 - Auth: Better Auth uses the `users` table (`name` -> `display_name`, `image` -> `avatar_url`) and `sessions`, `accounts`, `verifications`. Sign-up is open (password, Google or GitHub; the `invites` table is unused). Signing in with Google (or GitHub with a verified e-mail) on an existing password account links it and drops the password and sessions (local e-mails are unverified: `accountLinking` + account hook); the username is chosen at password sign-up and derived from the e-mail for OAuth. Only password reset sends e-mails (one-hour link, other sessions revoked); no e-mail verification yet. Browsing needs no account: public loads use `viewerId(locals)` (signed-out = `ANONYMOUS_ID`, sees only public data), personal pages and every action call `requireUser(locals, url)`, which redirects to `/login?redirectTo=`.
 - Database changes: edit `schema.ts`, run `pnpm db:generate`, commit the generated migration. Things drizzle-kit cannot express (extensions, functions, triggers) go in a custom migration: `pnpm drizzle-kit generate --custom --name <name>`. Keep `docs/schema.sql` in sync when the schema changes.
 - Drizzle uses `casing: 'snake_case'`: camelCase in TypeScript, snake_case in SQL.
