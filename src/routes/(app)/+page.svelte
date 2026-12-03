@@ -371,13 +371,18 @@
 			class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4"
 		>
 			<h2 id="trending" class="h2">{m.home.trending}</h2>
-			<div class="scroll-row" role="group" aria-label={m.home.trendingType} use:edgefade>
+			<!-- Radios like the media page statuses: a row of <button>s does not scroll on iOS Safari -->
+			<div class="scroll-row" role="radiogroup" aria-label={m.home.trendingType} use:edgefade>
 				{#each MEDIA_TYPES as t (t)}
-					<button
-						type="button"
-						class={trendType === t ? 'chip-on' : 'chip'}
-						aria-pressed={trendType === t}
-						onclick={() => (trendType = t)}>{m.typePlural[t]}</button
+					<label
+						class="relative chip cursor-pointer has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
+						><input
+							type="radio"
+							name="trendType"
+							value={t}
+							bind:group={trendType}
+							class="sr-only"
+						/>{m.typePlural[t]}</label
 					>
 				{/each}
 			</div>
