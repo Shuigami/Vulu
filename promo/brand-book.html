@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vulu brand book</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, chaleureux et direct, comme l'app
+   IDEA l'étagère de Vulu : un fond sombre « nuit de séance », le point ambre qui marque où l'on en est
+   PICTURE le logo dessiné sur sa grille de construction, au-dessus d'une étagère de cinq tranches (les cinq formats)
+   COLOUR fond Ambre clair #f7f4ee / nuit #121114, encre #1c1a1f, accent ambre #f0b44c, couleurs des cinq formats
+   TYPE Bricolage Grotesque 800 (titres, wordmark) + Instrument Sans (texte), les polices de l'app
+   LAYOUT bande sombre plein écran : titre en haut, planche du logo et étagère dessous ; sections en colonnes, une seule sous 600px */
+:root{color-scheme:light dark;--bg:light-dark(#f7f4ee,#121114);--surface:light-dark(#fff,#1b1a1f);--s2:light-dark(#efeae2,#25232a);--line:light-dark(#e2dcd2,#2f2c35);--ink:light-dark(#1c1a1f,#f2efe9);--muted:light-dark(#6a6470,#a9a3b0);--accent:#f0b44c;--on-accent:#1a1407;--accent-ink:light-dark(#8a5a00,#f0b44c);--night:#1c1a1f;--cream:#f2efe9;--movie:light-dark(#2f5fb3,#8db4ff);--tv:light-dark(#1f7a5c,#7fd4b5);--anime:light-dark(#b2366e,#f59ac0);--manga:light-dark(#6b48b8,#c9a7ff);--book:light-dark(#a2512a,#e8a37a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Instrument Sans',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.wm{font-family:'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h2{font-size:clamp(32px,4.4vw,48px);font-weight:800;text-wrap:balance}
+h3{font-size:20px;font-weight:700}
+p{margin:0 0 12px;max-width:66ch}
+a{color:var(--accent-ink)}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.lead{font-size:18px;color:var(--muted);margin-top:14px}
+.muted{color:var(--muted)}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.two{display:grid;gap:clamp(24px,4vw,56px);grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;margin-top:32px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+.sec-head{display:grid;gap:10px;max-width:760px}
+/* Couverture */
+.cover{background:var(--night);color:var(--cream)}
+.cover .lead{color:#c9c3cf}
+.cover h1{font-size:clamp(56px,10vw,120px);font-weight:800}
+.cover h1 i{font-style:normal;color:var(--accent)}
+.plate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:24px;margin-top:40px;align-items:end}
+.fig{position:relative;aspect-ratio:1;max-height:380px;width:100%;justify-self:center}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.shelf{display:flex;align-items:flex-end;gap:10px;height:clamp(220px,30vw,380px);border-bottom:6px solid #3a363f;padding:0 6px}
+.spine{flex:1;border-radius:8px 8px 3px 3px;display:flex;align-items:flex-end;justify-content:center;padding:14px 8px;color:#fff;font:700 14px 'Instrument Sans',sans-serif;writing-mode:vertical-rl;transform:rotate(180deg);position:relative}
+.spine::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,rgba(255,255,255,.18),transparent 30%,rgba(0,0,0,.18))}
+.spine.on{outline:3px solid var(--accent);outline-offset:3px}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.toc .in{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:10px max(5vw,16px)}
+nav.toc a{flex:none;padding:10px 14px;border-radius:10px;color:var(--muted);text-decoration:none;font-weight:600;font-size:14px}
+nav.toc a:hover{color:var(--ink);background:var(--s2)}
+@media(max-width:899px){nav.toc{position:static}}
+/* Logo */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:16px}
+.tile{border-radius:16px;border:1px solid var(--line);padding:24px;display:grid;place-items:center;gap:12px;aspect-ratio:1}
+.tile small{font-size:13px;color:inherit;opacity:.75}
+.wm{font-weight:800;font-size:clamp(40px,6vw,64px)}
+.wm b{color:var(--accent)}
+ul.rules{padding:0;margin:0;list-style:none;display:grid;gap:10px}
+ul.rules li{padding-left:28px;position:relative}
+ul.rules li::before{content:"";position:absolute;left:4px;top:.5em;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+ul.no li::before{background:none;border:2px solid var(--muted);border-radius:2px;transform:rotate(45deg)}
+.donts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:14px;margin-top:16px}
+.dont{text-align:center;font-size:14px;color:var(--muted)}
+.dont div{background:var(--s2);border-radius:14px;padding:18px;display:grid;place-items:center;margin-bottom:8px;position:relative}
+.dont div::after{content:"";position:absolute;left:12%;right:12%;top:50%;height:3px;background:#d64545;transform:rotate(-20deg);border-radius:2px}
+/* Couleurs */
+.sw{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px;margin-top:20px}
+.chip-c{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);text-align:left;font:inherit;color:inherit;padding:0;cursor:pointer}
+.chip-c:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chip-c .c{height:84px;display:flex;align-items:flex-end;padding:8px 10px;font-size:13px;font-weight:600}
+.chip-c .t{padding:10px 12px;display:grid;gap:2px;font-size:14px}
+.chip-c code{font-size:13px;color:var(--muted)}
+.ratio{display:flex;height:48px;border-radius:12px;overflow:hidden;margin-top:16px;border:1px solid var(--line)}
+.ratio span{display:grid;place-items:center;font-size:13px;font-weight:600;padding:0 10px;min-width:max-content}
+h3.sub{margin:40px 0 4px}
+/* Typo */
+.spec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px 24px;align-items:baseline;margin-top:24px;border-top:1px solid var(--line);padding-top:24px}
+.spec dt{font-size:13px;color:var(--muted);white-space:nowrap}
+.spec dd{margin:0}
+.big{font:800 clamp(40px,7vw,84px)/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em}
+/* Composants */
+.btn{display:inline-flex;min-height:44px;align-items:center;gap:8px;border-radius:12px;padding:0 16px;font:600 15px 'Instrument Sans',sans-serif;border:1px solid transparent;cursor:pointer;transition:transform 120ms ease-out}
+.btn:active{transform:scale(.95)}
+.b-acc{background:var(--accent);color:var(--on-accent)}
+.b-ink{background:var(--ink);color:var(--bg)}
+.b-gh{background:var(--s2);color:var(--ink);border-color:var(--line)}
+.pill{display:inline-flex;min-height:40px;align-items:center;padding:0 16px;border-radius:999px;border:1px solid var(--line);font-weight:600;font-size:14px}
+.pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.resume{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center}
+.poster{aspect-ratio:2/3;border-radius:10px;position:relative;overflow:hidden}
+.poster::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.25),transparent 45%,rgba(0,0,0,.25))}
+.tag{font-size:13px;font-weight:700}
+.bar{height:6px;border-radius:3px;background:var(--s2);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.cmp h3{margin-bottom:14px}
+/* Voix */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td.y{font-weight:600}
+td.n{color:var(--muted);text-decoration:line-through;text-decoration-color:#d64545}
+/* Applications */
+.apps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:end;margin-top:28px}
+.story{background:var(--night);color:var(--cream);border-radius:22px;aspect-ratio:9/16;padding:22px;display:flex;flex-direction:column;gap:12px}
+.story .wm{font-size:26px}
+.story .p3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:auto}
+.home{background:linear-gradient(160deg,#3b3443,#1c1a1f);border-radius:22px;aspect-ratio:9/16;padding:24px 18px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 12px;align-content:start}
+.app{display:grid;justify-items:center;gap:6px;font-size:12px;color:#eee}
+.app span{width:100%;aspect-ratio:1;border-radius:22%;background:rgba(255,255,255,.12)}
+.app svg{width:100%;height:auto}
+footer{background:var(--night);color:#c9c3cf;font-size:14px}
+footer .in{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;align-items:center}
+.toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;transition:.2s;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:900px){.apps{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.apps>:last-child{grid-column:1/-1}}
+@media(max-width:700px){.two,.plate{grid-template-columns:minmax(0,1fr)}.fig{max-height:320px}}
+@media(max-width:600px){.apps{grid-template-columns:minmax(0,1fr)}.spec{grid-template-columns:minmax(0,1fr);gap:6px}.spec dd{margin-bottom:14px}th,td{padding:8px 4px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:no-preference){#dot{animation:land .9s cubic-bezier(.3,1.6,.5,1) .3s both}}
+@keyframes land{from{transform:translateY(-180px);opacity:0}}
+</style>
+</head>
+<body>
+
+<header class="band cover">
+  <div class="in">
+    <h1>vulu<i>.</i></h1>
+    <p class="lead" style="font-size:clamp(18px,2.2vw,24px);max-width:34ch">Films, séries, anime, mangas et livres. Une seule bibliothèque.</p>
+    <p class="lead" style="margin:0">Brand book, décembre 2026. Tiré de l'app : palette « Ambre », polices et textes en production.</p>
+    <div class="plate">
+      <div class="fig" aria-label="Le logo Vulu sur sa grille de construction">
+        <svg viewBox="-40 -40 592 592" role="img" aria-hidden="true">
+          <g stroke="#4a4552" stroke-width="1.5" fill="none">
+            <rect width="512" height="512" rx="112" stroke-dasharray="6 6"/>
+            <line x1="150" y1="-30" x2="150" y2="542"/><line x1="322" y1="-30" x2="322" y2="542"/><line x1="236" y1="-30" x2="236" y2="542"/>
+            <line x1="-30" y1="170" x2="542" y2="170"/><line x1="-30" y1="352" x2="542" y2="352"/>
+          </g>
+          <rect x="6" y="6" width="500" height="500" rx="106" fill="#26232b"/>
+          <path d="M150 170 236 352 322 170" fill="none" stroke="#f2efe9" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="372" cy="322" r="34" fill="#f0b44c" stroke="#f0b44c" stroke-width="1.5" stroke-dasharray="4 4" id="dot"/>
+          <g fill="#a9a3b0" font-family="Instrument Sans,sans-serif" font-size="24">
+            <text x="150" y="-14" text-anchor="middle">150</text><text x="236" y="-14" text-anchor="middle">236</text><text x="322" y="-14" text-anchor="middle">322</text>
+            <text x="-34" y="176">170</text><text x="-34" y="358">352</text>
+            <text x="420" y="286">r 34</text><text x="250" y="420">trait 60, bouts ronds</text>
+          </g>
+        </svg>
+      </div>
+      <div class="shelf" aria-label="Les cinq formats sur une étagère">
+        <div class="spine" style="background:#2f5fb3;height:88%">Films</div>
+        <div class="spine" style="background:#1f7a5c;height:74%">Séries</div>
+        <div class="spine on" style="background:#b2366e;height:96%">Anime</div>
+        <div class="spine" style="background:#6b48b8;height:66%">Mangas</div>
+        <div class="spine" style="background:#a2512a;height:80%">Livres</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="in">
+  <a href="#essence">Essence</a><a href="#logo">Logo</a><a href="#couleurs">Couleurs</a><a href="#typo">Typographie</a><a href="#composants">Composants</a><a href="#voix">Voix</a><a href="#mouvement">Mouvement</a><a href="#applications">Applications</a>
+</div></nav>
+
+<section class="band" id="essence"><div class="in">
+  <div class="sec-head">
+    <h2>Une étagère pour tout ce qu'on regarde et lit</h2>
+    <p class="lead">Vulu remplace cinq applis de suivi par une seule. On cherche un titre, on l'ajoute, on fait +1. Le reste (statut, dates, sorties) suit tout seul.</p>
+  </div>
+  <div class="two">
+    <div>
+      <h3 style="margin-bottom:12px">Pour qui</h3>
+      <p>Les gens qui passent d'une série à un manga puis à un roman dans la même semaine, et qui en ont assez de tenir trois listes. Souvent francophones, souvent sur téléphone, souvent avec un Jellyfin à la maison.</p>
+      <h3 style="margin:24px 0 12px">Ce que la marque promet</h3>
+      <ul class="rules">
+        <li>Un geste suffit : le +1 est le cœur de l'app et de la marque.</li>
+        <li>Les cinq formats sont égaux : aucun ne domine les couleurs ni les textes.</li>
+        <li>Chaleureux, jamais bruyant : une salle de cinéma à l'entracte, pas une fête foraine.</li>
+      </ul>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>Une progression, cinq formats</h3><p class="muted" style="margin-top:8px">Épisodes, chapitres, pages : un +1 suffit, le statut et les dates suivent tout seuls.</p></div>
+      <div class="card"><h3>Ce qui sort, au bon moment</h3><p class="muted" style="margin-top:8px">Le calendrier réunit les prochains épisodes de tout ce que tu suis.</p></div>
+      <div class="card"><h3>Arrive avec ton historique</h3><p class="muted" style="margin-top:8px">Importe ta bibliothèque en quelques clics, et Jellyfin coche les épisodes pour toi.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="logo" style="background:var(--s2)"><div class="in">
+  <div class="sec-head">
+    <h2>Un V et un point ambre</h2>
+    <p class="lead">Le V de « vu », tracé d'un seul trait comme une coche. Le point ambre, c'est l'endroit où tu en es : le même point termine le wordmark <b>vulu.</b> dans l'en-tête de l'app.</p>
+  </div>
+  <div class="tiles" style="margin-top:28px">
+    <div class="tile" style="background:#1c1a1f;color:#f2efe9"><svg width="96" height="96" viewBox="0 0 512 512"><use href="#mark"/></svg><small>Icône principale</small></div>
+    <div class="tile" style="background:#f7f4ee;color:#1c1a1f"><svg width="96" height="96" viewBox="0 0 512 512"><path d="M150 170 236 352 322 170" fill="none" stroke="#1c1a1f" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/><circle cx="372" cy="322" r="34" fill="#f0b44c"/></svg><small>Sans tuile, fond clair</small></div>
+    <div class="tile" style="background:var(--surface)"><span class="wm">vulu<b>.</b></span><small>Wordmark</small></div>
+    <div class="tile" style="background:#f0b44c;color:#1a1407"><svg width="96" height="96" viewBox="0 0 512 512"><path d="M150 170 236 352 322 170" fill="none" stroke="#1a1407" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/><circle cx="372" cy="322" r="34" fill="#1a1407"/></svg><small>Monochrome</small></div>
+  </div>
+  <div class="two">
+    <div>
+      <h3 style="margin-bottom:12px">Règles</h3>
+      <ul class="rules">
+        <li>Zone de protection : la largeur du point (68 unités sur 512) tout autour de la tuile.</li>
+        <li>Taille minimum : 24 px pour la tuile, 20 px de corps pour le wordmark.</li>
+        <li>Le wordmark est en minuscules, Bricolage Grotesque 800, approche serrée (−0,02 em).</li>
+        <li>Le point reste ambre, sauf en monochrome où il prend la couleur du trait.</li>
+        <li>Fichiers : <code>static/icons/icon.svg</code>, PNG 192, 512 et maskable 512.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>À éviter</h3>
+      <div class="donts">
+        <div class="dont"><div><svg width="64" height="64" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#1c1a1f"/><path d="M150 170 236 352 322 170" fill="none" stroke="#f2efe9" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/><circle cx="372" cy="322" r="34" fill="#b2366e"/></svg></div>Changer la couleur du point</div>
+        <div class="dont"><div><svg width="64" height="64" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#1c1a1f"/><path d="M150 170 236 352 322 170" fill="none" stroke="#f2efe9" stroke-width="24" stroke-linejoin="miter"/><circle cx="372" cy="322" r="34" fill="#f0b44c"/></svg></div>Amincir ou durcir le trait</div>
+        <div class="dont"><div><svg width="64" height="64" viewBox="0 0 512 512" style="transform:scaleY(.7)"><rect width="512" height="512" rx="112" fill="#1c1a1f"/><path d="M150 170 236 352 322 170" fill="none" stroke="#f2efe9" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/><circle cx="372" cy="322" r="34" fill="#f0b44c"/></svg></div>Déformer la tuile</div>
+        <div class="dont"><div><span class="wm" style="font-size:30px;letter-spacing:.1em">VULU</span></div>Capitales ou approche large</div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="couleurs"><div class="in">
+  <div class="sec-head">
+    <h2>Ambre sur papier, ambre dans le noir</h2>
+    <p class="lead">Un fond crème le jour, presque noir la nuit, une encre prune et un seul accent ambre. Cliquer une couleur copie son hexadécimal.</p>
+  </div>
+  <div class="ratio" aria-label="Proportions : fond 60 %, surfaces 20 %, encre 14 %, ambre 6 %">
+    <span style="flex:60;background:#f7f4ee;color:#1c1a1f">Fond 60 %</span><span style="flex:20;background:#efeae2;color:#1c1a1f">Surfaces 20 %</span><span style="flex:14;background:#1c1a1f;color:#f2efe9">Encre 14 %</span><span style="flex:6;background:#f0b44c;color:#1a1407">6 %</span>
+  </div>
+  <h3 class="sub">Base</h3><p class="muted">Clair / sombre. Variables CSS de <code>src/routes/layout.css</code>.</p>
+  <div class="sw" id="base"></div>
+  <h3 class="sub">Les cinq formats</h3><p class="muted">Une couleur par type de média, pour les étiquettes, les tranches et les graphiques de stats. Jamais en fond de page.</p>
+  <div class="sw" id="media"></div>
+  <h3 class="sub">États</h3>
+  <div class="sw" id="state"></div>
+</div></section>
+
+<section class="band" id="typo" style="background:var(--s2)"><div class="in">
+  <div class="sec-head">
+    <h2>Une grotesque qui a du caractère, une autre qui se fait oublier</h2>
+    <p class="lead">Bricolage Grotesque pour les titres, les chiffres et le wordmark. Instrument Sans pour tout le reste. Les deux sont libres (OFL) et servies par <code>@fontsource-variable</code>.</p>
+  </div>
+  <dl class="spec">
+    <dt>Affiche</dt><dd class="big">Ép. 12/24</dd>
+    <dt>Titre de page<br>48 px, 800</dt><dd><span style="font:800 clamp(30px,4vw,48px)/1.05 'Bricolage Grotesque';letter-spacing:-.02em">Frieren</span></dd>
+    <dt>Titre de section<br>26 px, 700</dt><dd><span style="font:700 26px/1.1 'Bricolage Grotesque'">Ce qui sort cette semaine</span></dd>
+    <dt>Texte<br>15 px, 400</dt><dd>Épisodes, chapitres, pages : un +1 suffit, le statut et les dates suivent tout seuls.</dd>
+    <dt>Libellé<br>13–14 px, 600</dt><dd><span style="font-weight:600;font-size:14px">Reprendre</span> · <span class="muted" style="font-size:13px">Il y a 2 jours</span></dd>
+  </dl>
+  <p class="muted" style="margin-top:20px">Chiffres de progression en <code>tabular-nums</code>. Libellés en casse de phrase, jamais en capitales espacées.</p>
+</div></section>
+
+<section class="band" id="composants"><div class="in">
+  <div class="sec-head">
+    <h2>Rond, épais, à portée de pouce</h2>
+    <p class="lead">Cibles de 44 px minimum, coins de 12 px (boutons) à 16 px (cartes), pastilles entièrement rondes. Les classes existent déjà : <code>btn-accent</code>, <code>btn-ink</code>, <code>btn-ghost</code>, <code>chip</code>, <code>card</code>.</p>
+  </div>
+  <div class="grid" style="margin-top:28px">
+    <div class="card cmp"><h3>Boutons</h3>
+      <div class="row"><button class="btn b-acc">+1 épisode</button><button class="btn b-ink">Ajouter</button><button class="btn b-gh">Annuler</button></div>
+      <p class="muted" style="margin:14px 0 0;font-size:14px">L'ambre est réservé à l'action qui fait avancer : +1, Terminé, S'inscrire. Un seul par écran.</p>
+    </div>
+    <div class="card cmp"><h3>Filtres</h3>
+      <div class="row"><span class="pill on">Tout</span><span class="pill">Films</span><span class="pill">Anime</span><span class="pill">Livres</span></div>
+      <p class="muted" style="margin:14px 0 0;font-size:14px">Le filtre actif passe à l'encre, pas à l'ambre.</p>
+    </div>
+    <div class="card cmp"><h3>Carte « Reprendre »</h3>
+      <div class="resume">
+        <div class="poster" style="background:linear-gradient(170deg,#e8c9e0,#b2366e)"></div>
+        <div><span class="tag" style="color:var(--anime)">Anime</span><div style="font:700 17px/1.2 'Bricolage Grotesque'">Titre de l'œuvre</div><div class="muted" style="font-size:14px">S2 · Ép. 7/12</div><div class="bar"><i style="width:58%"></i></div></div>
+      </div>
+      <p class="muted" style="margin:14px 0 0;font-size:14px">Affiche d'exemple : dans l'app, les affiches viennent des CDN des fournisseurs.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="voix" style="background:var(--s2)"><div class="in">
+  <div class="two" style="margin-top:0">
+    <div class="sec-head">
+      <h2>On parle comme un ami qui tient bien ses listes</h2>
+      <p class="lead">Tutoiement, phrases courtes, verbes concrets. On dit ce qui se passe et ce qu'il faut faire, sans s'exclamer.</p>
+      <ul class="rules" style="margin-top:8px">
+        <li>Tutoiement partout en français, « you » en anglais.</li>
+        <li>Le mot exact du format : épisode, chapitre, page. Pas « contenu ».</li>
+        <li>Guillemets français « » et apostrophe typographique ’.</li>
+        <li>Pas d'emoji dans l'interface, hors réactions du fil.</li>
+        <li>Anglais de référence dans <code>en.ts</code>, le français suit dans <code>fr.ts</code>.</li>
+      </ul>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Moment</th><th>Oui</th><th>Non</th></tr></thead>
+      <tbody>
+        <tr><td>Accroche</td><td class="y">Une seule bibliothèque.</td><td class="n">La plateforme ultime pour vos médias !</td></tr>
+        <tr><td>Confirmation</td><td class="y">Les chapitres 11 à 100 seront comptés comme lus.</td><td class="n">Êtes-vous sûr de vouloir continuer ?</td></tr>
+        <tr><td>Toast</td><td class="y">« Dune » ajouté (À voir). Annuler</td><td class="n">Succès ! Élément ajouté à votre collection.</td></tr>
+        <tr><td>Connexion</td><td class="y">Mot de passe changé. Connecte-toi avec le nouveau.</td><td class="n">Votre mot de passe a été mis à jour avec succès.</td></tr>
+        <tr><td>Notification</td><td class="y">Ton épisode sort aujourd'hui.</td><td class="n">🔥 Ne manquez pas le nouvel épisode !!</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</div></section>
+
+<section class="band" id="mouvement"><div class="in">
+  <div class="sec-head">
+    <h2>Ça s'enfonce sous le doigt, puis ça repart</h2>
+    <p class="lead">Le mouvement confirme un geste, il ne décore pas. Tout se coupe avec <code>prefers-reduced-motion</code>.</p>
+  </div>
+  <div class="grid" style="margin-top:28px">
+    <div class="card"><h3>Appui</h3><p class="muted" style="margin-top:8px">Tout ce qui se clique descend à 95 % en 120 ms, ease-out. Essaie les boutons plus haut.</p></div>
+    <div class="card"><h3>En attente</h3><p class="muted" style="margin-top:8px">Un bouton dont l'action part « respire » (opacité, 0,9 s en aller-retour) jusqu'à la réponse.</p></div>
+    <div class="card"><h3>Swipe</h3><p class="muted" style="margin-top:8px">La fiche voisine est déjà là, la ligne glisse jusqu'à elle. Retour haptique au tap sur mobile.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="applications" style="background:var(--s2)"><div class="in">
+  <div class="sec-head">
+    <h2>Partout où Vulu apparaît</h2>
+    <p class="lead">Les cartes partagées (profil, liste, récap) sortent en 1080×1920 avec <code>?format=story</code>. Les reels suivent la même règle : fond nuit, une phrase, le point ambre.</p>
+  </div>
+  <div class="apps">
+    <div class="home" aria-label="Écran d'accueil d'un téléphone avec l'icône Vulu">
+      <div class="app"><span></span>Photos</div><div class="app"><span></span>Musique</div><div class="app"><svg viewBox="0 0 512 512"><use href="#mark"/></svg>Vulu</div><div class="app"><span></span>Jellyfin</div>
+      <div class="app"><span></span>Mail</div><div class="app"><span></span>Météo</div><div class="app"><span></span>Notes</div><div class="app"><span></span>Plans</div>
+    </div>
+    <div class="story" aria-label="Story de liste classée">
+      <span class="wm">vulu<b>.</b></span>
+      <div style="font:800 30px/1.05 'Bricolage Grotesque';letter-spacing:-.02em">Top 3 des anime de l'automne</div>
+      <div class="muted" style="color:#a9a3b0;font-size:14px">par @exemple</div>
+      <div class="p3">
+        <div class="poster" style="background:linear-gradient(170deg,#f59ac0,#b2366e)"></div>
+        <div class="poster" style="background:linear-gradient(170deg,#c9a7ff,#6b48b8)"></div>
+        <div class="poster" style="background:linear-gradient(170deg,#8db4ff,#2f5fb3)"></div>
+      </div>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="background:#1c1a1f;color:#f2efe9;padding:28px 24px;display:grid;gap:10px">
+        <span style="font:800 34px/1.05 'Bricolage Grotesque';letter-spacing:-.02em">8h. Ton épisode sort<b style="color:#f0b44c">.</b></span>
+        <span style="color:#a9a3b0;font-size:14px">Couverture de reel : une phrase, le point ambre en ponctuation</span>
+      </div>
+      <div style="padding:20px 24px;display:grid;gap:8px;font-size:15px">
+        <b>Notification push</b>
+        <div style="display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px">
+          <svg viewBox="0 0 512 512" width="40" height="40"><use href="#mark"/></svg>
+          <div><b style="font-size:14px">Vulu</b><div style="font-size:14px">Aujourd'hui : 2 épisodes de ce que tu suis.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:16px;font-size:14px">Affiches, pseudo et liste ci-dessus : exemples.</p>
+</div></section>
+
+<footer class="band"><div class="in">
+  <span class="wm" style="font-size:32px;color:#f2efe9">vulu<b>.</b></span>
+  <span>Source de vérité : <code>src/routes/layout.css</code>, <code>static/icons/icon.svg</code>, <code>src/lib/i18n/</code></span>
+</div></footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="mark"><rect width="512" height="512" rx="112" fill="#1c1a1f"/><path d="M150 170 236 352 322 170" fill="none" stroke="#f2efe9" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/><circle cx="372" cy="322" r="34" fill="#f0b44c"/></g></defs></svg>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+  const base = [
+    ['Fond', '--c-bg', '#f7f4ee', '#121114'],
+    ['Surface', '--c-surface', '#ffffff', '#1b1a1f'],
+    ['Surface 2', '--c-surface-2', '#efeae2', '#25232a'],
+    ['Filet', '--c-line', '#e2dcd2', '#2f2c35'],
+    ['Encre', '--c-ink', '#1c1a1f', '#f2efe9'],
+    ['Atténué', '--c-muted', '#6a6470', '#a9a3b0'],
+    ['Ambre', '--c-accent', '#f0b44c', '#f0b44c'],
+    ['Sur ambre', '--c-on-accent', '#1a1407', '#1a1407'],
+    ['Lien ambre', '--c-accent-ink', '#8a5a00', '#f0b44c']
+  ];
+  const media = [
+    ['Films', '--c-movie', '#2f5fb3', '#8db4ff'],
+    ['Séries', '--c-tv', '#1f7a5c', '#7fd4b5'],
+    ['Anime', '--c-anime', '#b2366e', '#f59ac0'],
+    ['Mangas', '--c-manga', '#6b48b8', '#c9a7ff'],
+    ['Livres', '--c-book', '#a2512a', '#e8a37a']
+  ];
+  const state = [
+    ['Succès', '--c-success', '#1f7a5c', '#7fd4b5'],
+    ['Danger', '--c-danger', '#b42318', '#ff8f8f']
+  ];
+  const lum = (h) => { const n = parseInt(h.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const fg = (h) => lum(h) > .4 ? '#1c1a1f' : '#f2efe9';
+  const half = (h, label) => `<span style="flex:1;background:${h};color:${fg(h)};display:flex;align-items:flex-end;padding:8px 10px">${label}</span>`;
+  const card = ([name, v, l, d]) => `<button class="chip-c" data-hex="${l}" aria-label="Copier ${name} ${l}">
+    <div class="c" style="padding:0">${half(l, 'Clair')}${half(d, 'Sombre')}</div>
+    <div class="t"><b>${name}</b><code>${v}</code><code>${l}${l === d ? '' : ' / ' + d}</code></div></button>`;
+  document.getElementById('base').innerHTML = base.map(card).join('');
+  document.getElementById('media').innerHTML = media.map(card).join('');
+  document.getElementById('state').innerHTML = state.map(card).join('');
+  const toast = document.getElementById('toast');
+  let t;
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('.chip-c');
+    if (!b) return;
+    let msg = b.dataset.hex + ' copié';
+    try { await navigator.clipboard.writeText(b.dataset.hex); } catch { msg = 'Copie refusée : ' + b.dataset.hex; }
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(t);
+    t = setTimeout(() => toast.classList.remove('show'), 1600);
+  });
+}
+</script>
+</body>
+</html>
