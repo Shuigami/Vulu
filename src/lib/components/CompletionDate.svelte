@@ -76,7 +76,9 @@
 	onclick={(e) => e.target === dialog && dialog.close()}
 	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
 >
-	<div class="flex flex-col gap-4 p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-5">
+	<div
+		class="flex flex-col gap-4 p-4 pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))] sm:p-5"
+	>
 		<span aria-hidden="true" class="h-1.5 w-10 self-center rounded-full bg-line md:hidden"></span>
 		<div class="flex items-center justify-between gap-3">
 			<h2 id="completion-title" class="h2">
