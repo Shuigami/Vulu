@@ -33,8 +33,12 @@
 		const t = target;
 		if (!t || pending || !halves) return;
 		pending = true;
-		const action = `${resolve('/(app)/media/[id]', { id: String(t.mediaId) })}?/rate`;
-		const res = await postAction(action, { halves, review }).catch(() => null);
+		// An episode: stars only, on the episode page's action
+		const action = t.episode
+			? `${resolve('/(app)/media/[id]/episodes/[episodeId]', { id: String(t.mediaId), episodeId: String(t.episode.id) })}?/rate`
+			: `${resolve('/(app)/media/[id]', { id: String(t.mediaId) })}?/rate`;
+		const fields = t.episode ? { halves } : { halves, review };
+		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? deserialize(await res.text()) : null;
 		pending = false;
 		if (result?.type !== 'success') return toastError(m.rate.failed);
@@ -63,22 +67,25 @@
 		<span aria-hidden="true" class="h-1.5 w-10 self-center rounded-full bg-line md:hidden"></span>
 		<div class="flex flex-col gap-1">
 			<h2 id="rate-title" class="h2 outline-none" tabindex="-1" bind:this={heading}>
-				{m.rate.title(read)}
+				{target?.episode ? m.rate.episodeTitle(target.episode.label) : m.rate.title(read)}
 			</h2>
-			<p class="line-clamp-2 text-sm text-muted">{target?.title}</p>
+			<p class="line-clamp-2 text-sm text-muted">
+				{target?.title}{#if target?.episode?.title}
+					· {target.episode.title}{/if}
+			</p>
 		</div>
 		<div class="flex justify-center py-1">
 			<StarRating rated={halves} onrate={(h) => (halves = h === halves ? 0 : h)} size={40} />
 		</div>
-		<label class="flex flex-col gap-1.5 text-sm text-muted">
-			{m.rate.review}
-			<textarea
-				bind:value={review}
-				name="review"
-				rows="2"
-				maxlength="5000"
-				class="field min-h-20 resize-y py-2 text-ink"></textarea>
-		</label>
+		{#if !target?.episode}<label class="flex flex-col gap-1.5 text-sm text-muted">
+				{m.rate.review}
+				<textarea
+					bind:value={review}
+					name="review"
+					rows="2"
+					maxlength="5000"
+					class="field min-h-20 resize-y py-2 text-ink"></textarea>
+			</label>{/if}
 		<div class="grid grid-cols-2 gap-2">
 			<button type="button" class="btn-ghost" onclick={() => dialog?.close()}>{m.rate.later}</button
 			>

@@ -103,6 +103,8 @@ const fr: Messages = {
 	rate: {
 		done: (read: boolean): string => (read ? 'Lecture terminée' : 'Visionnage terminé'),
 		cta: 'Noter',
+		episodeSeen: 'Épisode vu',
+		episodeTitle: (label) => `Ton avis sur ${label} ?`,
 		dismiss: 'Pas maintenant',
 		title: (read: boolean) => (read ? 'Terminé ! Ta lecture ?' : 'Terminé ! Ton avis ?'),
 		review: 'Un mot dessus ? (facultatif, une critique que les autres membres peuvent lire)',

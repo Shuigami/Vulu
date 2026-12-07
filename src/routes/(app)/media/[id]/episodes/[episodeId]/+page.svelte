@@ -10,6 +10,9 @@
 	import { scrolltap } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { postAction, toastError } from '#lib/toast.svelte.ts';
+	import { deserialize } from '$app/forms';
+	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
+	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { bottombar } from '#lib/bottombar.ts';
@@ -45,10 +48,14 @@
 	async function send(action: 'episode' | 'rate', fields: Record<string, string | number>) {
 		busy = true;
 		const res = await postAction(`?/${action}`, fields).catch(() => null);
-		const result = res?.ok ? await res.json() : null;
+		const result = res?.ok ? deserialize(await res.text()) : null;
 		await invalidateAll();
 		busy = false;
-		if (result?.type !== 'success') toastError(m.quickAdd.failed);
+		if (result?.type !== 'success') return toastError(m.quickAdd.failed);
+		const episode = result.data?.episode as EpisodeToRate | null | undefined;
+		// Seen here, where the stars are: asked on the next page if still not rated (#123)
+		if (action === 'episode' && episode) askRating({ ...work, episode }, null, { later: true });
+		if (action === 'rate') forgetRating(work.id, ep.id);
 	}
 	// The season strip opens on this episode, without scrolling the page itself, then slides
 	// to each episode reached from it (previous / next, the strip itself)

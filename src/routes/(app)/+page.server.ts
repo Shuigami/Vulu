@@ -15,7 +15,7 @@ import {
 	trending,
 	type DiscoverItem
 } from '#lib/server/discover.ts';
-import { seasonRanges, withSeasons } from '#lib/server/episodes.ts';
+import { episodeToRate, seasonRanges, withSeasons } from '#lib/server/episodes.ts';
 import { seasonAt, type SeasonRange } from '#lib/seasons.ts';
 import { changeStatus, incrementProgress, setProgress, listEntries } from '#lib/server/library.ts';
 import { feed, feedView } from '#lib/server/social.ts';
@@ -175,9 +175,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 export const actions: Actions = {
 	increment: async ({ request, locals, url }) => {
 		const entryId = Number((await request.formData()).get('entryId'));
-		const change = await incrementProgress(db, requireUser(locals, url).id, entryId);
+		const userId = requireUser(locals, url).id;
+		const change = await incrementProgress(db, userId, entryId);
 		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
-		return { completed: change.completed, score: change.score };
+		const { completed, score, mediaId, progress } = change;
+		// The episode just seen, to rate (#123); a finished work is rated instead
+		const episode = completed
+			? null
+			: await episodeToRate(db, userId, mediaId, { absolute: progress }, locals.locale);
+		return { completed, score, episode };
 	},
 	// "Page reached" sheet of a "Reprendre" card (#138)
 	progress: async ({ request, locals, url }) => {

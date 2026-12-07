@@ -31,7 +31,7 @@ import {
 	parseListInput,
 	removeFromList
 } from '#lib/server/lists.ts';
-import { markEpisode, markSeason, seasonList } from '#lib/server/episodes.ts';
+import { episodeToRate, markEpisode, markSeason, seasonList } from '#lib/server/episodes.ts';
 import { likeReview, mediaEntries, ratingSummary } from '#lib/server/social.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { fromScale, isEntryStatus } from '#lib/labels.ts';
@@ -369,14 +369,16 @@ export const actions: Actions = {
 		const episodeId = Number(form.get('episodeId'));
 		if (!Number.isInteger(episodeId)) return fail(400);
 		const userId = requireUser(locals, url).id;
-		const ok = await markEpisode(
-			db,
-			userId,
-			parseId(params.id, locals.locale),
-			episodeId,
-			form.get('seen') === 'true'
-		);
-		if (!ok) error(404, messages(locals.locale).errors.episodeNotFound);
+		const mediaId = parseId(params.id, locals.locale);
+		const seen = form.get('seen') === 'true';
+		if (!(await markEpisode(db, userId, mediaId, episodeId, seen)))
+			error(404, messages(locals.locale).errors.episodeNotFound);
+		// Seen: the episode to rate (#123), unless rated already
+		return {
+			episode: seen
+				? await episodeToRate(db, userId, mediaId, { id: episodeId }, locals.locale)
+				: null
+		};
 	},
 
 	season: async ({ params, request, locals, url }) => {

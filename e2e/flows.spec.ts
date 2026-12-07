@@ -1,6 +1,6 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
 import { expect, test } from '@playwright/test';
-import { seedInProgress, seedMedia, signUp, unique } from './fixtures.ts';
+import { seedEpisodes, seedInProgress, seedMedia, signUp, unique } from './fixtures.ts';
 
 test('signing up lands on the home page, signed in', async ({ page }) => {
 	const username = `e2e_${unique()}`;
@@ -63,6 +63,39 @@ test('a public profile is readable signed out', async ({ page, browser }) => {
 	await expect(visitor.getByRole('heading', { level: 1, name: user.username })).toBeVisible();
 	await expect(visitor.getByText(title).first()).toBeVisible();
 	await visitor.close();
+});
+
+test('an episode seen with +1 is rated from the notice, stars only (#123)', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `Show ${unique()}`;
+	const mediaId = await seedMedia('tv', title, 3);
+	const [e1, e2] = await seedEpisodes(mediaId, 3);
+	await seedInProgress(user.id, mediaId);
+	await page.goto('/library');
+	await page.getByRole('button', { name: `+1 for ${title}` }).click();
+	const notice = page.getByRole('status').filter({ hasText: 'Episode seen' });
+	await expect(notice).toContainText(`${title} · S1E1`);
+	await notice.getByRole('button', { name: 'Rate it' }).click();
+	const rate = page.getByRole('dialog', { name: 'What did you think of S1E1?' });
+	await expect(rate).toContainText('Episode 1');
+	await expect(rate.getByRole('textbox')).toHaveCount(0);
+	await rate.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
+	await rate.getByRole('button', { name: 'Save' }).click();
+	await expect(rate).toBeHidden();
+
+	// Seen on its own page, where the stars are: asked on the next page instead
+	await page.goto(`/media/${mediaId}/episodes/${e2}`);
+	await page.getByRole('button', { name: 'Mark seen' }).first().click();
+	await expect(page.getByRole('button', { name: 'Seen', exact: true }).first()).toBeVisible();
+	await expect(notice).toBeHidden();
+	await page.getByRole('link', { name: 'Library' }).first().click();
+	await expect(notice).toContainText(`${title} · S1E2`);
+
+	await page.goto(`/media/${mediaId}/episodes/${e1}`);
+	await expect(page.getByRole('button', { name: '4 stars out of 5', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
 });
 
 test('a book jumps to the page reached from the home card, then is finished and rated', async ({

@@ -8,7 +8,7 @@ import {
 	listEntries,
 	type LibrarySort
 } from '#lib/server/library.ts';
-import { withSeasons } from '#lib/server/episodes.ts';
+import { episodeToRate, withSeasons } from '#lib/server/episodes.ts';
 import { isEntryStatus, isMediaType } from '#lib/labels.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -56,8 +56,14 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 export const actions: Actions = {
 	increment: async ({ request, locals, url }) => {
 		const entryId = Number((await request.formData()).get('entryId'));
-		const change = await incrementProgress(db, requireUser(locals, url).id, entryId);
+		const userId = requireUser(locals, url).id;
+		const change = await incrementProgress(db, userId, entryId);
 		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
-		return { completed: change.completed, score: change.score };
+		const { completed, score, mediaId, progress } = change;
+		// The episode just seen, to rate (#123); a finished work is rated instead
+		const episode = completed
+			? null
+			: await episodeToRate(db, userId, mediaId, { absolute: progress }, locals.locale);
+		return { completed, score, episode };
 	}
 };

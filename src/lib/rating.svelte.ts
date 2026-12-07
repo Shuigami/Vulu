@@ -1,16 +1,23 @@
 /**
- * The rating asked when a work is finished (#123): first a discreet notice (RatePrompt.svelte,
+ * The rating asked when a work is finished, or an episode seen (#123): first a discreet notice (RatePrompt.svelte,
  * nothing blocked, gone after a few seconds), whose tap opens the rating sheet (RateSheet.svelte).
  * Both live in the app layout.
  */
 import type { MediaType } from './labels';
+import type { EpisodeToRate } from './server/episodes';
 
 export type RatingTarget = {
 	mediaId: number;
 	title: string;
 	type: MediaType;
 	posterUrl?: string | null;
+	/** An episode seen, rated on its own (stars only), instead of the work. */
+	episode?: EpisodeToRate | null;
 };
+
+/** The page whose stars rate the target: no need to ask there. */
+const pageOf = (t: RatingTarget) =>
+	t.episode ? `/media/${t.mediaId}/episodes/${t.episode.id}` : `/media/${t.mediaId}`;
 
 /** Kept for the session: a work finished on its own page is asked about on the next page. */
 const KEY = 'vulu:rate-next';
@@ -51,16 +58,21 @@ export function askRating(
 	else sessionStorage.setItem(KEY, JSON.stringify(target));
 }
 
-/** Rated (or removed) meanwhile: nothing left to ask. */
-export function forgetRating(mediaId: number) {
-	if (pending()?.mediaId === mediaId) sessionStorage.removeItem(KEY);
-	if (rating.prompt?.mediaId === mediaId) rating.prompt = null;
+/**
+ * Rated meanwhile: nothing left to ask. `episodeId`: an episode rated, null the work itself, 'all'
+ * the work removed (its episodes too).
+ */
+export function forgetRating(mediaId: number, episodeId: number | null | 'all' = null) {
+	const matches = (t: RatingTarget | null) =>
+		t?.mediaId === mediaId && (episodeId === 'all' || (t.episode?.id ?? null) === episodeId);
+	if (matches(pending())) sessionStorage.removeItem(KEY);
+	if (matches(rating.prompt)) rating.prompt = null;
 }
 
 /** After each navigation (app layout): asks about a work finished on the page left. */
 export function askPendingRating(pathname: string) {
 	const next = pending();
-	if (!next || pathname === `/media/${next.mediaId}`) return;
+	if (!next || pathname === pageOf(next)) return;
 	sessionStorage.removeItem(KEY);
 	if (!rating.target) rating.prompt = next;
 }

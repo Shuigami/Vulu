@@ -33,7 +33,7 @@
 	{#key prompt.mediaId}
 		<div
 			role="group"
-			aria-label={m.rate.done(read)}
+			aria-label={prompt.episode ? m.rate.episodeSeen : m.rate.done(read)}
 			in:fly|global={{ y: 48, duration: reduced() ? 0 : 420, easing: backOut, opacity: 0 }}
 			out:fly|global={{ y: 24, duration: reduced() ? 0 : 200, easing: cubicIn, opacity: 0 }}
 			onpointerenter={(e) => e.pointerType === 'mouse' && (hovered = true)}
@@ -52,8 +52,14 @@
 					class="w-9 rounded-md"
 				/>
 				<span class="flex min-w-0 flex-col">
-					<span class="text-xs font-semibold text-success">{m.rate.done(read)}</span>
-					<span class="truncate text-sm font-semibold text-ink">{prompt.title}</span>
+					<span class="text-xs font-semibold text-success"
+						>{prompt.episode ? m.rate.episodeSeen : m.rate.done(read)}</span
+					>
+					<span class="truncate text-sm font-semibold text-ink"
+						>{prompt.title}{#if prompt.episode}<span class="font-normal text-muted"
+								>{` · ${prompt.episode.label}`}</span
+							>{/if}</span
+					>
 				</span>
 			</button>
 			<button type="button" class="btn-accent min-h-9 shrink-0 px-3 text-sm" onclick={openRating}

@@ -503,14 +503,14 @@ describe('library entries in the database', () => {
 			).map((e) => `${e.kind}${e.amount ? `:${e.amount}` : ''}`);
 
 		const jump = await setProgress(db, userId, id, 2);
-		expect(jump).toEqual({ completed: false, score: null });
+		expect(jump).toMatchObject({ completed: false, score: null, progress: 2 });
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'in_progress', progress: 2 }]);
 		// One event for the jump, not one per unit
 		expect(await kinds()).toEqual(['episode:2', 'started']);
 
 		// Past the end: capped at the total, and the work is finished
 		const end = await setProgress(db, userId, id, 99);
-		expect(end).toEqual({ completed: true, score: null });
+		expect(end).toMatchObject({ completed: true, score: null, progress: 3 });
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'completed', progress: 3 }]);
 		expect(await kinds()).toEqual(['episode:2', 'started', 'episode:1', 'completed']);
 
@@ -533,7 +533,7 @@ describe('library entries in the database', () => {
 		const before = await kinds();
 		expect(before).toEqual(['episode', 'started']);
 
-		expect(await changeStatus(db, userId, id, 'paused')).toEqual({ completed: false, score: null });
+		expect(await changeStatus(db, userId, id, 'paused')).toMatchObject({ completed: false });
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'paused', progress: 1 }]);
 		expect(await kinds()).toEqual([...before, 'status_changed']);
 

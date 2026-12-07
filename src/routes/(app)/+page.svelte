@@ -28,6 +28,7 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import type { EntryChange } from '#lib/server/library.ts';
+	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 
 	const m = $derived(i18n.m);
 
@@ -117,12 +118,15 @@
 		return result.data;
 	}
 	/** Asks for a rating when a change finished the work (#123). */
-	const rateIfDone = (e: Resume, change: { completed?: unknown; score?: unknown } | undefined) => {
-		if (change?.completed)
-			askRating(
-				{ mediaId: e.mediaId, title: e.title, type: e.type, posterUrl: e.posterUrl },
-				change.score as number | null
-			);
+	/** Or, after a +1, for the episode just seen when it has no score yet. */
+	const rateIfDone = (
+		e: Resume,
+		change: { completed?: unknown; score?: unknown; episode?: unknown } | undefined
+	) => {
+		const target = { mediaId: e.mediaId, title: e.title, type: e.type, posterUrl: e.posterUrl };
+		if (change?.completed) askRating(target, change.score as number | null);
+		else if (change?.episode)
+			askRating({ ...target, episode: change.episode as EpisodeToRate }, null);
 	};
 	// "Page reached" sheet (#138): a long press on +1, or a tap on the figure
 	let sheet = $state<Resume | null>(null);

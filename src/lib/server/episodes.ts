@@ -425,3 +425,42 @@ export async function rateEpisode(
 		});
 	return true;
 }
+
+/** An episode just marked seen, for the rating notice (#123). */
+export type EpisodeToRate = { id: number; label: string; title: string | null };
+
+/**
+ * The episode of `mediaId` given by id, or by absolute number (a +1 on the home page), unless the
+ * user rated it already: then (or when there is no such episode) null.
+ */
+export async function episodeToRate(
+	db: Db,
+	userId: string,
+	mediaId: number,
+	which: { id: number } | { absolute: number },
+	locale: Locale
+): Promise<EpisodeToRate | null> {
+	const [ep] = await db
+		.select({
+			id: episodes.id,
+			number: episodes.number,
+			title: episodes.title,
+			seasonNumber: seasons.number,
+			rated: episodeRatings.score
+		})
+		.from(episodes)
+		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
+		.leftJoin(
+			episodeRatings,
+			and(eq(episodeRatings.episodeId, episodes.id), eq(episodeRatings.userId, userId))
+		)
+		.where(
+			and(
+				eq(episodes.mediaId, mediaId),
+				'id' in which ? eq(episodes.id, which.id) : eq(episodes.absoluteNumber, which.absolute)
+			)
+		)
+		.limit(1);
+	if (!ep || ep.rated !== null) return null;
+	return { id: ep.id, label: episodeLabel(ep, locale), title: ep.title };
+}

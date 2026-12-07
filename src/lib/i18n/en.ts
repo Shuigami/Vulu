@@ -114,6 +114,8 @@ export default {
 	rate: {
 		done: (read: boolean): string => (read ? 'Finished reading' : 'Finished watching'),
 		cta: 'Rate it',
+		episodeSeen: 'Episode seen',
+		episodeTitle: (label: string) => `What did you think of ${label}?`,
 		dismiss: 'Not now',
 		title: (read: boolean): string =>
 			read ? 'Finished! How was the read?' : 'Finished! How was it?',

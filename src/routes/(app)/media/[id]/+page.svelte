@@ -2,7 +2,7 @@
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
 	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -29,6 +29,7 @@
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
+	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { bottombar } from '#lib/bottombar.ts';
@@ -224,13 +225,27 @@
 		const before = progress;
 		if (upTo != null) progress = Math.max(progress, upTo);
 		const res = await postAction(`?/${action}`, fields).catch(() => null);
-		const result = res?.ok ? await res.json() : null;
+		const result = res?.ok ? deserialize(await res.text()) : null;
 		const was = data.entry?.status;
 		await invalidateAll();
 		marking = false;
 		if (result?.type === 'success') {
 			haptic('success');
 			toastCompleted(was);
+			// The episode just seen, when it has no score (#123): its stars are on its own page.
+			// A finished work is rated instead.
+			const episode = result.data?.episode as EpisodeToRate | null | undefined;
+			if (episode && data.entry?.status !== 'completed')
+				askRating(
+					{
+						mediaId: work.id,
+						title: work.title,
+						type: work.type,
+						posterUrl: work.posterUrl,
+						episode
+					},
+					null
+				);
 		} else {
 			progress = before;
 			toastError(m.quickAdd.failed);
@@ -603,7 +618,7 @@
 					await update({ reset: false });
 					if (action.search === '?/update' && result.type === 'success') toastCompleted(was);
 					if (action.search === '?/remove' && result.type === 'success') {
-						forgetRating(work.id);
+						forgetRating(work.id, 'all');
 						done();
 					}
 					if (action.search === '?/rewatch' && result.type === 'success') done();

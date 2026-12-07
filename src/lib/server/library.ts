@@ -366,6 +366,9 @@ export type EntryChange = {
 	completed: boolean;
 	/** The entry's score after the change, null when not rated. */
 	score: number | null;
+	mediaId: number;
+	/** The progress after the change. */
+	progress: number;
 };
 
 /** Applies `patch` through `updateEntry`; null when the entry is not the user's. */
@@ -380,7 +383,9 @@ export async function changeEntry(
 		onApplied: ({ previous, next }) => {
 			change = {
 				completed: previous.status !== 'completed' && next.status === 'completed',
-				score: next.score
+				score: next.score,
+				mediaId: next.mediaId,
+				progress: next.progress
 			};
 		}
 	});

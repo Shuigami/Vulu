@@ -4,7 +4,7 @@ import { db, getBoss } from '#lib/server/app.ts';
 import { QUEUES } from '#lib/server/jobs.ts';
 import { requireUser, viewerId as viewerOf } from '#lib/server/guard.ts';
 import { libraryEntries, media } from '#lib/server/db/schema.ts';
-import { episodePage, markEpisode, rateEpisode } from '#lib/server/episodes.ts';
+import { episodePage, episodeToRate, markEpisode, rateEpisode } from '#lib/server/episodes.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { fromScale } from '#lib/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -52,31 +52,42 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const seen = (await request.formData()).get('seen') === 'true';
 		const { locale } = locals;
-		const ok = await markEpisode(
-			db,
-			userId,
-			parseId(params.id, locale),
-			parseId(params.episodeId, locale),
-			seen
-		);
-		if (!ok) error(404, messages(locale).errors.episodeNotFound);
+		const mediaId = parseId(params.id, locale);
+		const episodeId = parseId(params.episodeId, locale);
+		if (!(await markEpisode(db, userId, mediaId, episodeId, seen)))
+			error(404, messages(locale).errors.episodeNotFound);
+		// Seen: to rate (#123), unless rated already
+		return {
+			episode: seen ? await episodeToRate(db, userId, mediaId, { id: episodeId }, locale) : null
+		};
 	},
 
-	// The score travels in the user's scale; empty clears it
+	// The score travels in the user's scale; empty clears it. The rating sheet (#123) sends half
+	// stars instead (`halves`, 1 to 10).
 	rate: async ({ params, request, locals, url }) => {
 		const user = requireUser(locals, url);
 		const scale = user.ratingScale ?? 5;
-		const raw = String((await request.formData()).get('score') ?? '').replace(',', '.');
-		const value = Number(raw);
+		const form = await request.formData();
 		const { locale } = locals;
-		if (raw !== '' && !(value >= 0 && value <= scale))
-			return fail(400, { error: messages(locale).media.scoreRange(scale) });
+		let score: number | null;
+		if (form.has('halves')) {
+			const halves = Number(form.get('halves'));
+			if (!Number.isInteger(halves) || halves < 1 || halves > 10)
+				return fail(400, { error: messages(locale).media.scoreRange(scale) });
+			score = halves * 10;
+		} else {
+			const raw = String(form.get('score') ?? '').replace(',', '.');
+			const value = Number(raw);
+			if (raw !== '' && !(value >= 0 && value <= scale))
+				return fail(400, { error: messages(locale).media.scoreRange(scale) });
+			score = raw === '' ? null : fromScale(value, scale);
+		}
 		const ok = await rateEpisode(
 			db,
 			user.id,
 			parseId(params.id, locale),
 			parseId(params.episodeId, locale),
-			raw === '' ? null : fromScale(value, scale)
+			score
 		);
 		if (!ok) error(404, messages(locale).errors.episodeNotFound);
 	}
