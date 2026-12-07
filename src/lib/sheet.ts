@@ -11,9 +11,12 @@ const FLICK = 0.6; // px/ms
 // While a sheet is open on a phone the page under it cannot scroll. Otherwise iOS, focusing a field
 // again after the keyboard was closed, scrolls the page past the bottom of the layout viewport,
 // where fixed elements (the sheet, its veil) are not drawn: the page shows under the keyboard.
+// Whatever iOS still shows beyond the page (under and around the keys) is the root's background:
+// it takes the sheet's colour meanwhile (the body keeps the page's own).
 let locks = 0;
 let lockedAt = 0;
-function lockPage() {
+function lockPage(color: string) {
+	document.documentElement.style.backgroundColor = color;
 	if (locks++ > 0) return;
 	lockedAt = scrollY;
 	const body = document.body.style;
@@ -27,6 +30,7 @@ function unlockPage() {
 	locks = 0;
 	const body = document.body.style;
 	body.position = body.top = body.left = body.right = body.overflow = '';
+	document.documentElement.style.backgroundColor = '';
 	scrollTo({ top: lockedAt, behavior: 'instant' });
 }
 
@@ -122,7 +126,7 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 		const lock = dialog.open && matchMedia(PHONE).matches;
 		if (lock === locked) return;
 		locked = lock;
-		if (lock) lockPage();
+		if (lock) lockPage(getComputedStyle(dialog).backgroundColor);
 		else unlockPage();
 	}
 	const openObserver = new MutationObserver(followOpen);
