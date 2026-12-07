@@ -24,17 +24,73 @@ const SEQUEL =
 	/\b(season|saison|part|partie|cour|tome|vol|volume) \d+\b|\b\d+(st|nd|rd|th) season\b| (ii|iii|iv)$/;
 export const isSequel = (title: string) => SEQUEL.test(normalize(title));
 
+/** Latin-script queries ("frieren") rank titles in other scripts ("葬送のフリーレン") lower. */
+const LATIN = /\p{Script=Latin}/u;
+
 /**
- * Sorted copy, most relevant first, then works before their sequels; other ties keep their
- * order (providers rank them already).
+ * How noisy a result looks, on top of its relevance: no poster, or a title in another script
+ * than a Latin query. Items without a `posterUrl` field are not judged on it.
  */
-export const byRelevance = <T extends { title: string }>(query: string, items: T[]) =>
+const noise = (query: string, item: { title: string; posterUrl?: string | null }) =>
+	+('posterUrl' in item && !item.posterUrl) + +(LATIN.test(query) && !LATIN.test(item.title));
+
+/**
+ * Sorted copy, most relevant first, then cleaner results (poster, same script as the query),
+ * then works before their sequels; other ties keep their order (providers rank them already).
+ */
+export const byRelevance = <T extends { title: string; posterUrl?: string | null }>(
+	query: string,
+	items: T[]
+) =>
 	items
 		.map((item, i) => ({
 			item,
 			i,
 			r: relevance(query, item.title),
+			noise: noise(query, item),
 			sequel: +isSequel(item.title)
 		}))
-		.sort((a, b) => b.r - a.r || a.sequel - b.sequel || a.i - b.i)
+		.sort((a, b) => b.r - a.r || a.noise - b.noise || a.sequel - b.sequel || a.i - b.i)
 		.map((x) => x.item);
+
+/** "Frieren - Tome 02", "葬送のフリーレン 12", "Dune vol. 3": the series and the volume number. */
+const VOLUME = /^(.+?) (?:(?:tome|t|vol|volume|book|livre|band) )?(\d{1,3})$/;
+export function volumeOf(title: string) {
+	const m = VOLUME.exec(normalize(title));
+	return m ? { series: m[1], number: Number(m[2]) } : null;
+}
+
+/**
+ * Books that are numbered volumes of one series (Open Library lists every volume and edition)
+ * collapse into one result, at the place of the first one: the first volume with a cover,
+ * with `volumes` set to their count (1 for every other result).
+ */
+export function groupVolumes<T extends { title: string; type: string; posterUrl?: string | null }>(
+	items: T[]
+): (T & { volumes: number })[] {
+	const series = new Map<string, { item: T; number: number }[]>();
+	for (const item of items) {
+		const v = item.type === 'book' ? volumeOf(item.title) : null;
+		if (v) series.set(v.series, [...(series.get(v.series) ?? []), { item, number: v.number }]);
+	}
+	const out: (T & { volumes: number })[] = [];
+	const done = new Set<string>();
+	for (const item of items) {
+		const v = item.type === 'book' ? volumeOf(item.title) : null;
+		const group = v ? series.get(v.series)! : null;
+		if (!v || !group || group.length < 2) {
+			out.push({ ...item, volumes: 1 });
+			continue;
+		}
+		if (done.has(v.series)) continue;
+		done.add(v.series);
+		const first = (list: typeof group) =>
+			list.reduce<(typeof group)[number] | null>(
+				(best, x) => (!best || x.number < best.number ? x : best),
+				null
+			);
+		const pick = first(group.filter((x) => x.item.posterUrl)) ?? first(group)!;
+		out.push({ ...pick.item, volumes: group.length });
+	}
+	return out;
+}

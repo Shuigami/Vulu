@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { blankOnError } from '#lib/img.ts';
 	import Poster from '#lib/components/Poster.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import type { MediaType } from '#lib/labels.ts';
@@ -36,6 +37,7 @@
 						src={work.backdropUrl}
 						alt=""
 						referrerpolicy="no-referrer"
+						use:blankOnError
 						class="h-52 w-full bg-surface-2 object-cover sm:h-80"
 					/>
 					<div

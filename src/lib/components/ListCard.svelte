@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { blankOnError } from '#lib/img.ts';
 	import { resolve } from '$app/paths';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
@@ -29,7 +30,13 @@
 	>
 		{#each [0, 1, 2, 3] as i (i)}
 			{#if list.posters[i]}
-				<img src={list.posters[i]} alt="" loading="lazy" class="h-full w-full object-cover" />
+				<img
+					src={list.posters[i]}
+					alt=""
+					loading="lazy"
+					use:blankOnError
+					class="h-full w-full object-cover"
+				/>
 			{:else}
 				<span class="bg-surface-2"></span>
 			{/if}

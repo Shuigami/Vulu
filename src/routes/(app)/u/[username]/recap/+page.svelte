@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { blankOnError } from '#lib/img.ts';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
@@ -295,6 +296,7 @@
 										src={w.posterUrl}
 										alt=""
 										referrerpolicy="no-referrer"
+										use:blankOnError
 										class="aspect-[2/3] w-full rounded-lg bg-surface-2 object-cover"
 									/>
 								{/each}

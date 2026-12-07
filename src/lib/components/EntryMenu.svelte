@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import type { EntryStatus } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 
 	const m = $derived(i18n.m);
 
@@ -10,6 +11,8 @@
 		/** The work's title: the menu's accessible name (the card itself stays visible). */
 		title: string;
 		status: EntryStatus;
+		/** The work's media type, for its status names ("Plan to read"). */
+		type?: string;
 		/** The pressed card: left clear of the veil, the menu floats right under it (or above). */
 		anchor: Rect;
 		/** The work's page ("Ouvrir la fiche"). */
@@ -19,7 +22,16 @@
 		onselect: (status: EntryStatus) => void;
 		onclose: () => void;
 	};
-	let { title, status, anchor, href, confirmComplete = null, onselect, onclose }: Props = $props();
+	let {
+		title,
+		status,
+		type,
+		anchor,
+		href,
+		confirmComplete = null,
+		onselect,
+		onclose
+	}: Props = $props();
 
 	// Most common first; dropping, the one that is hard to take back, last and in red
 	const ORDER: EntryStatus[] = ['in_progress', 'paused', 'completed', 'planned', 'dropped'];
@@ -197,7 +209,7 @@
 						stroke-linejoin="round"
 						class={s === 'dropped' ? '' : 'text-muted'}><path d={ICONS[s]} /></svg
 					>
-					{m.status[s]}
+					{statusName(m, s, type)}
 				</button>
 			{/each}
 			{#if href}
