@@ -5,12 +5,20 @@ export default {
 	type: { movie: 'Movie', tv: 'TV show', anime: 'Anime', manga: 'Manga', book: 'Book' },
 	typePlural: { movie: 'Movies', tv: 'TV shows', anime: 'Anime', manga: 'Manga', book: 'Books' },
 	status: {
-		planned: 'Plan to watch',
+		planned: 'Planned',
 		in_progress: 'In progress',
 		completed: 'Completed',
 		paused: 'Paused',
 		dropped: 'Dropped'
 	},
+	/** Status names for one media type ("Plan to read" for manga and books); `status` when the type is unknown or mixed. */
+	statusPlanned: {
+		movie: 'Plan to watch',
+		tv: 'Plan to watch',
+		anime: 'Plan to watch',
+		manga: 'Plan to read',
+		book: 'Plan to read'
+	} as Record<string, string>,
 	releaseStatus: {
 		announced: 'Announced',
 		releasing: 'Releasing',
@@ -696,6 +704,7 @@ export default {
 			`${year} challenge: ${done} of ${goal} works completed`
 	},
 	search: {
+		volumes: (n: number) => `${n} volumes`,
 		importFailed: 'Adding failed, try again in a moment.',
 		notAtProvider: 'This work cannot be found at the provider.',
 		hint: 'Type a title in the search bar at the top.',

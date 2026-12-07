@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byRelevance, isSequel, relevance } from './relevance';
+import { byRelevance, groupVolumes, isSequel, relevance, volumeOf } from './relevance';
 
 describe('relevance', () => {
 	it('ranks exact, prefix, whole word, then other matches', () => {
@@ -40,5 +40,66 @@ describe('relevance', () => {
 		]);
 		expect(isSequel('Rocky II')).toBe(true);
 		expect(isSequel('Part of the World')).toBe(false);
+	});
+});
+
+describe('noisy results', () => {
+	it('ranks results without a poster, then in another script, lower on ties', () => {
+		const items = [
+			{ title: '葬送のフリーレン 12', posterUrl: 'a.jpg' },
+			{ title: 'Frieren Tome 1', posterUrl: null },
+			{ title: 'Kleine Frieren auch im Sommer', posterUrl: 'b.jpg' },
+			{ title: 'Sousou no Frieren', posterUrl: 'c.jpg' }
+		];
+		expect(byRelevance('frieren', items).map((i) => i.title)).toEqual([
+			'Frieren Tome 1',
+			'Kleine Frieren auch im Sommer',
+			'Sousou no Frieren',
+			'葬送のフリーレン 12'
+		]);
+	});
+
+	it("keeps titles in the query's script on par", () => {
+		const items = [{ title: '葬送のフリーレン 2' }, { title: '葬送のフリーレン 1' }];
+		expect(byRelevance('葬送のフリーレン', items).map((i) => i.title)).toEqual([
+			'葬送のフリーレン 2',
+			'葬送のフリーレン 1'
+		]);
+	});
+});
+
+describe('volumes', () => {
+	it('reads the series and the volume number', () => {
+		expect(volumeOf('Frieren - Tome 02')).toEqual({ series: 'frieren', number: 2 });
+		expect(volumeOf('Frieren Tome 1')).toEqual({ series: 'frieren', number: 1 });
+		expect(volumeOf('葬送のフリーレン 12')).toEqual({ series: '葬送のフリーレン', number: 12 });
+		expect(volumeOf('Dune vol. 3')).toEqual({ series: 'dune', number: 3 });
+		expect(volumeOf('Blade Runner 2049')).toBeNull();
+		expect(volumeOf('Dune')).toBeNull();
+	});
+
+	it('collapses the volumes of a series into its first volume with a cover', () => {
+		const book = (title: string, posterUrl: string | null = null) => ({
+			title,
+			type: 'book',
+			posterUrl
+		});
+		const grouped = groupVolumes([
+			{ title: 'Frieren', type: 'anime', posterUrl: 'x.jpg' },
+			book('葬送のフリーレン 12'),
+			book('Frieren Tome 1'),
+			book('葬送のフリーレン 2', 'b.jpg'),
+			book('葬送のフリーレン 1'),
+			book('Frieren - Tome 02', 'f.jpg'),
+			book('Dune 2'),
+			{ title: 'Frieren 2', type: 'manga', posterUrl: null }
+		]);
+		expect(grouped.map((r) => [r.title, r.volumes])).toEqual([
+			['Frieren', 1],
+			['葬送のフリーレン 2', 3],
+			['Frieren - Tome 02', 2],
+			['Dune 2', 1],
+			['Frieren 2', 1]
+		]);
 	});
 });

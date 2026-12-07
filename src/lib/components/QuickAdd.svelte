@@ -8,6 +8,7 @@
 	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
 	import { changeDate } from '#lib/completion.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 
 	const m = $derived(i18n.m);
 
@@ -176,7 +177,7 @@
 			r.entry = { status: as, progress: as === 'completed' ? (r.totalUnits ?? 0) : n };
 			const id = r.id;
 			toast(
-				m.quickAdd.added(r.title, m.status[as].toLowerCase()),
+				m.quickAdd.added(r.title, statusName(m, as, r.type).toLowerCase()),
 				undefined,
 				// Finished today unless the user says when (#102)
 				as === 'completed' && id !== null
@@ -237,8 +238,8 @@
 		const e = r.entry!;
 		const u = m.unitOne[r.type];
 		return e.status === 'in_progress' && u && e.progress
-			? `${m.status[e.status]} · ${u.toLowerCase()} ${e.progress}`
-			: m.status[e.status];
+			? `${statusName(m, e.status, r.type)} · ${u.toLowerCase()} ${e.progress}`
+			: statusName(m, e.status, r.type);
 	};
 	const meta = (r: Result) =>
 		[r.year, r.totalUnits && m.unit[r.type] ? `${r.totalUnits} ${m.unit[r.type]}` : null]
@@ -418,7 +419,7 @@
 									{#if r.entry}
 										<span
 											class="absolute bottom-1.5 left-1.5 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-[#7fd4b5]"
-											>{m.status[r.entry.status]}</span
+											>{statusName(m, r.entry.status, r.type)}</span
 										>
 									{/if}
 								</span>
@@ -477,7 +478,7 @@
 								type="button"
 								disabled={pending}
 								class="{s === 'completed' ? 'btn-accent' : 'btn-ghost'} min-h-12 px-2"
-								onclick={() => current && add(current, s)}>{m.status[s]}</button
+								onclick={() => current && add(current, s)}>{statusName(m, s, current?.type)}</button
 							>
 						{/each}
 					</div>
@@ -619,7 +620,7 @@
 											bind:group={status}
 											class="sr-only"
 										/>
-										{m.status[s]}
+										{statusName(m, s, current.type)}
 									</label>
 								{/each}
 							</div>

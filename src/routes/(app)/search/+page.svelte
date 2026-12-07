@@ -7,7 +7,7 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES } from '#lib/labels.ts';
 	import { opening } from '#lib/opening.svelte.ts';
-	import { byRelevance, relevance } from '#lib/relevance.ts';
+	import { byRelevance, groupVolumes, relevance } from '#lib/relevance.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { edgefade } from '#lib/edgefade.ts';
@@ -64,12 +64,15 @@
 		)
 	);
 	const strong = (r: { title: string }) => relevance(data.q, r.title) >= 2;
-	const results = $derived([
-		...local.filter(strong),
-		...remote.filter(strong),
-		...remote.filter((r) => !strong(r)),
-		...local.filter((r) => !strong(r))
-	]);
+	// The volumes of a book series (Open Library lists each one) take a single row (#121)
+	const results = $derived(
+		groupVolumes([
+			...local.filter(strong),
+			...remote.filter(strong),
+			...remote.filter((r) => !strong(r)),
+			...local.filter((r) => !strong(r))
+		])
+	);
 	// Per-type counts, only meaningful on "Tous" (a type filter searches that type alone)
 	const count = (type?: string) =>
 		data.type ? null : type ? results.filter((r) => r.type === type).length : results.length;
@@ -178,7 +181,9 @@
 									</form>
 								{/if}
 								<p class="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
-									<TypeTag type={r.type} />{r.year ?? ''}
+									<TypeTag type={r.type} />{r.year ?? ''}{#if r.volumes > 1}<span
+											>{m.search.volumes(r.volumes)}</span
+										>{/if}
 								</p>
 								{#if r.id && data.inLibrary.includes(r.id)}
 									<p class="mt-1 text-[13px] font-semibold text-success">{m.quickAdd.inLibrary}</p>

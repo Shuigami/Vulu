@@ -10,6 +10,7 @@
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 
 	const m = $derived(i18n.m);
@@ -130,7 +131,7 @@
 					href={href({ status: s })}
 					class={tab(data.status === s)}
 					aria-current={data.status === s ? 'page' : undefined}
-					>{m.status[s]}
+					>{statusName(m, s, data.type)}
 					<span class="ml-1 text-muted tabular-nums">{data.counts[s] ?? 0}</span></a
 				>
 			{/each}
@@ -197,7 +198,7 @@
 								title={m.type[e.type]}
 								><span class="size-2 shrink-0 rounded-full {typeDot[e.type]}" aria-hidden="true"
 								></span><span class="sr-only">{m.type[e.type]} ·</span><span class="truncate"
-									>{m.status[e.status]}</span
+									>{statusName(m, e.status, e.type)}</span
 								></span
 							>
 							{#if e.isFavorite}

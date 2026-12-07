@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { MediaType } from '#lib/labels.ts';
+	import { onImageError } from '#lib/img.ts';
 
 	// Hot-linked from the provider CDN (no re-hosting, see docs/v1-spec.md).
 	let {
@@ -16,6 +17,15 @@
 		/** Delay of the fade-in (ms), to reveal a row one poster after the other. */
 		delay?: number;
 	} = $props();
+
+	// A poster that fails to load shows the title placeholder, like a work without poster (#119)
+	let failed = $state<string | null>(null);
+	const shown = $derived(src && failed !== src ? src : null);
+
+	function fallback(img: HTMLImageElement) {
+		const url = img.getAttribute('src');
+		return onImageError(img, () => (failed = url));
+	}
 
 	// Fades in once loaded. Without a delay, images already loaded (cached, or before
 	// hydration) show at once; without JavaScript nothing is hidden.
@@ -39,13 +49,14 @@
 	}
 </script>
 
-{#if src}
+{#if shown}
 	<img
-		{src}
+		src={shown}
 		alt=""
 		loading="lazy"
 		referrerpolicy="no-referrer"
 		use:fadeIn
+		use:fallback
 		class="{cls} aspect-[2/3] shrink-0 bg-surface-2 object-cover motion-safe:transition-opacity motion-safe:duration-300"
 	/>
 {:else}

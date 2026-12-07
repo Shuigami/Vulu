@@ -21,3 +21,11 @@ export const intlLocale: Record<Locale, string> = { en: 'en-GB', fr: 'fr-FR' };
 
 /** Native name of each language, for the picker. */
 export const localeName: Record<Locale, string> = { en: 'English', fr: 'Français' };
+
+/**
+ * A status's name for a work of one media type: "Plan to read" for manga and books.
+ * Without a type (lists mixing every type) the neutral name of `m.status`.
+ */
+export const statusName = (m: Messages, status: string, type?: string | null): string =>
+	(status === 'planned' && type && m.statusPlanned[type]) ||
+	m.status[status as keyof Messages['status']];

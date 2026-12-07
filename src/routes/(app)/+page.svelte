@@ -27,6 +27,7 @@
 	import type { StatusUndo } from '#lib/server/library.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 
 	const m = $derived(i18n.m);
 
@@ -118,7 +119,7 @@
 		try {
 			const { undo } = (await post('?/status', { entryId: e.id, status })) as { undo: StatusUndo };
 			toast(
-				m.home.statusChanged(e.title, m.status[status].toLowerCase()),
+				m.home.statusChanged(e.title, statusName(m, status, e.type).toLowerCase()),
 				() => restore(e, undo),
 				// Finished today unless the user says when (#102)
 				status === 'completed'
@@ -358,6 +359,7 @@
 			<EntryMenu
 				title={e.title}
 				status={e.status}
+				type={e.type}
 				anchor={menu.anchor}
 				href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
 				confirmComplete={completeJump(e)}

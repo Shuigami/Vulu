@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -27,6 +28,7 @@
 	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 
 	const m = $derived(i18n.m);
@@ -339,8 +341,6 @@
 	card={`/media/${work.id}/card.png${data.by ? `?par=${encodeURIComponent(data.by)}` : ''}`}
 />
 
-/>
-
 <BrowseNav mediaId={work.id} />
 
 <!-- Opened from a row of works (library, home shelves, a list, search): swiping moves along it.
@@ -376,6 +376,7 @@
 					src={work.backdropUrl}
 					alt=""
 					referrerpolicy="no-referrer"
+					use:blankOnError
 					class="h-52 w-full bg-surface-2 object-cover sm:h-80"
 				/>
 				<div
@@ -568,7 +569,7 @@
 			{/if}
 			<div class="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap">
 				<button name="status" value="planned" class="btn-accent px-5 max-md:flex-[1.4]"
-					>{m.status.planned}</button
+					>{statusName(m, 'planned', work.type)}</button
 				>
 				{#if work.type !== 'movie'}
 					<button name="status" value="in_progress" class="btn-ghost max-md:flex-1 max-md:px-2"
@@ -628,7 +629,7 @@
 								value={s}
 								checked={entry.status === s}
 								class="sr-only"
-							/>{m.status[s]}</label
+							/>{statusName(m, s, work.type)}</label
 						>
 					{/each}
 				</div>
@@ -1580,14 +1581,14 @@
 									<a
 										href={resolve('/(app)/u/[username]', { username: f.username })}
 										class="flex items-center gap-2 card rounded-full py-1 pr-3.5 pl-1 text-sm text-ink no-underline hover:border-muted"
-										title="{name} · {m.status[f.status]}"
+										title="{name} · {statusName(m, f.status, work.type)}"
 									>
 										<Avatar src={f.avatarUrl} {name} class="size-7 text-xs" />
 										<span class="font-semibold">{name}</span>
 										<span class="text-muted"
 											>{f.score !== null
 												? `★ ${toScale(f.score, scale)}`
-												: m.status[f.status]}</span
+												: statusName(m, f.status, work.type)}</span
 										>
 									</a>
 								</li>

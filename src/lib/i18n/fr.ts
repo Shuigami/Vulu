@@ -8,12 +8,20 @@ const fr: Messages = {
 	type: { movie: 'Film', tv: 'Série', anime: 'Anime', manga: 'Manga', book: 'Livre' },
 	typePlural: { movie: 'Films', tv: 'Séries', anime: 'Anime', manga: 'Mangas', book: 'Livres' },
 	status: {
-		planned: 'À voir',
+		planned: 'Prévu',
 		in_progress: 'En cours',
 		completed: 'Terminé',
 		paused: 'En pause',
 		dropped: 'Abandonné'
 	},
+	/** Status names for one media type ("Plan to read" for manga and books); `status` when the type is unknown or mixed. */
+	statusPlanned: {
+		movie: 'À voir',
+		tv: 'À voir',
+		anime: 'À voir',
+		manga: 'À lire',
+		book: 'À lire'
+	} as Record<string, string>,
 	releaseStatus: {
 		announced: 'Annoncé',
 		releasing: 'En cours de sortie',
@@ -670,6 +678,7 @@ const fr: Messages = {
 			`Défi ${year} : ${done} ${s(done, 'œuvre terminée', 'œuvres terminées')} sur ${goal}`
 	},
 	search: {
+		volumes: (n: number) => `${n} tomes`,
 		importFailed: 'L’ajout a échoué, réessaie dans un instant.',
 		notAtProvider: 'Cette œuvre est introuvable chez le fournisseur.',
 		hint: 'Tape un titre dans la barre de recherche, en haut.',
