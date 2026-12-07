@@ -73,7 +73,6 @@ const fr: Messages = {
 	},
 	common: {
 		cancel: 'Annuler',
-		undo: 'Annuler',
 		save: 'Enregistrer',
 		saved: 'Enregistré',
 		delete: 'Supprimer',
@@ -99,8 +98,6 @@ const fr: Messages = {
 			`+${n} ${{ book: 'pages', manga: 'chapitres' }[type] ?? 'épisodes'}`,
 		finished: (read: boolean) => (read ? 'Lecture terminée' : 'Terminé'),
 		confirmFinished: 'Oui, terminé',
-		saved: (title: string, type: string, n: number) =>
-			`« ${title} » : ${{ book: 'page', manga: 'chapitre' }[type] ?? 'épisode'} ${n}`,
 		openLabel: (title: string) => `Saisir la progression de ${title}`
 	},
 	rate: {
@@ -110,12 +107,10 @@ const fr: Messages = {
 		title: (read: boolean) => (read ? 'Terminé ! Ta lecture ?' : 'Terminé ! Ton avis ?'),
 		review: 'Un mot dessus ? (facultatif, une critique que les autres membres peuvent lire)',
 		later: 'Plus tard',
-		saved: 'Note enregistrée.',
 		failed: 'La note n’a pas pu être enregistrée.'
 	},
 	completion: {
 		title: (read: boolean) => (read ? 'Lu quand ?' : 'Vu quand ?'),
-		change: 'Changer la date',
 		today: 'Aujourd’hui',
 		yesterday: 'Hier',
 		atRelease: 'À sa sortie',
@@ -127,8 +122,6 @@ const fr: Messages = {
 		other: 'Ou une autre date',
 		precision: 'Précision',
 		precisions: { day: 'Jour', month: 'Mois', year: 'Année' },
-		logged: (read: boolean) => (read ? 'Lu aujourd’hui' : 'Vu aujourd’hui'),
-		saved: 'Date modifiée',
 		unknownDate: 'date inconnue',
 		failed: 'Impossible de changer la date',
 		label: (
@@ -152,8 +145,6 @@ const fr: Messages = {
 		remove: 'Retirer',
 		add: (read: boolean) => (read ? 'Je l’ai relu' : 'Je l’ai revu'),
 		addTitle: (read: boolean) => (read ? 'Relu quand ?' : 'Revu quand ?'),
-		added: (read: boolean) => (read ? 'Lecture ajoutée' : 'Visionnage ajouté'),
-		removed: (read: boolean) => (read ? 'Lecture retirée' : 'Visionnage retiré'),
 		times: (n: number) => `${n} fois`,
 		before: (n: number, read: boolean) => `${read ? 'Lu' : 'Vu'} ${n} fois avant`,
 		addedOn: (date: string) => `Ajouté le ${date}`,
@@ -231,10 +222,8 @@ const fr: Messages = {
 		adding: 'Ajout…',
 		addToLibrary: 'Ajouter à ma bibliothèque',
 		pick: 'Choisis une œuvre à gauche pour la voir ici et l’ajouter.',
-		added: (title, status) => `« ${title} » ajouté (${status})`,
 		addFailed: 'L’ajout a échoué, réessaie.',
-		failed: 'Échec, réessaie.',
-		enjoy: (title, read) => `${read ? 'Bonne relecture' : 'Bon visionnage'} de « ${title} »`
+		failed: 'Échec, réessaie.'
 	},
 	nav: {
 		home: 'Accueil',
@@ -305,7 +294,6 @@ const fr: Messages = {
 		invalidWork: 'Œuvre invalide',
 		invalidStatus: 'Statut invalide.',
 		invalidProgress: 'Progression invalide.',
-		invalidUndo: 'Annulation invalide.',
 		invalidSubscription: 'Abonnement invalide.',
 		traktLink: 'Lien de connexion Trakt invalide.'
 	},
@@ -338,9 +326,7 @@ const fr: Messages = {
 			}
 			return `Les ${unit}s ${first} à ${total} seront compté${feminine ? 'es' : 's'} comme ${seen}s.`;
 		},
-		statusChanged: (title, status) => `« ${title} » : ${status}`,
 		statusFailed: 'Le statut n’a pas pu être changé.',
-		undoFailed: 'L’annulation a échoué.',
 		because: (title) => `Parce que tu as aimé ${title}`,
 		types: 'Types suivis',
 		hero: 'Tout ce que tu regardes et lis,',
@@ -696,7 +682,6 @@ const fr: Messages = {
 		change: 'Modifier mes objectifs',
 		hint: 'Laisse un type vide pour ne pas lui donner d’objectif.',
 		save: 'Enregistrer',
-		saved: 'Objectifs enregistrés.',
 		invalid: 'Les objectifs sont des nombres entiers jusqu’à 10 000.',
 		progress: (type, done, goal) => `${type} : ${done} sur ${goal}`,
 		reached: 'Objectif atteint',
@@ -950,12 +935,9 @@ const fr: Messages = {
 		upNext: 'À voir ensuite',
 		upNextShort: 'À voir',
 		markAll: 'Marquer toute la série comme vue',
-		added: 'Ajouté à ta bibliothèque',
 		pickWhere: 'Choisis directement où tu en es.',
 		freeAccount: 'Crée un compte gratuit pour suivre cette œuvre.',
 		already: (read) => (read ? 'Déjà lu' : 'Déjà vu'),
-		removed: 'Retiré de ta bibliothèque',
-		enjoy: (read) => (read ? 'Bonne relecture' : 'Bon visionnage'),
 		hide: 'Masquer de mon profil',
 		removeQ: 'Retirer cette œuvre de ta bibliothèque ?',
 		removeFromLibrary: 'Retirer de ma bibliothèque',
@@ -989,8 +971,6 @@ const fr: Messages = {
 		notes: 'Notes privées',
 		notesHelp: 'visibles par toi seul',
 		journal: 'Mon journal',
-		addedTo: (name) => `Ajouté à « ${name} »`,
-		removedFrom: (name) => `Retiré de « ${name} »`,
 		newListName: 'Nom de la nouvelle liste',
 		info: 'Fiche',
 		readingTime: 'Mon temps de lecture',

@@ -21,15 +21,12 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
-	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
-	import { changeDate } from '#lib/completion.svelte.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { seasonPosition } from '#lib/seasons.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
-	import type { StatusUndo } from '#lib/server/library.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { statusName } from '#lib/i18n/index.ts';
-	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
 	import type { EntryChange } from '#lib/server/library.ts';
 
 	const m = $derived(i18n.m);
@@ -136,13 +133,7 @@
 		pending = e.id;
 		try {
 			const change = (await post('?/progress', { entryId: e.id, progress })) as EntryChange;
-			if (change.completed)
-				toast(
-					m.home.statusChanged(e.title, statusName(m, 'completed', e.type).toLowerCase()),
-					() => restore(e, change.undo),
-					changeDate({ mediaId: e.mediaId, type: e.type }, m.completion.change)
-				);
-			else toast(m.progressSheet.saved(e.title, e.type, progress), () => restore(e, change.undo));
+			done();
 			rateIfDone(e, change);
 			await invalidateAll();
 		} catch {
@@ -154,35 +145,18 @@
 	async function setStatus(e: Resume, status: EntryStatus) {
 		removed[e.id] = true;
 		try {
-			const { undo } = (await post('?/status', { entryId: e.id, status })) as { undo: StatusUndo };
+			await post('?/status', { entryId: e.id, status });
 			if (status === 'completed')
 				askRating(
 					{ mediaId: e.mediaId, title: e.title, type: e.type, posterUrl: e.posterUrl },
 					e.score
 				);
-			toast(
-				m.home.statusChanged(e.title, statusName(m, status, e.type).toLowerCase()),
-				() => restore(e, undo),
-				// Finished today unless the user says when (#102)
-				status === 'completed'
-					? changeDate({ mediaId: e.mediaId, type: e.type }, m.completion.change)
-					: undefined
-			);
+			done();
 			await invalidateAll();
 		} catch {
 			toastError(m.home.statusFailed);
 		}
 		delete removed[e.id];
-	}
-	async function restore(e: Resume, undo: StatusUndo) {
-		// Not finished any more: no rating to ask
-		forgetRating(e.mediaId);
-		try {
-			await post('?/undoStatus', { entryId: e.id, undo: JSON.stringify(undo) });
-		} catch {
-			toastError(m.home.undoFailed);
-		}
-		await invalidateAll();
 	}
 	// +1 reloads the page data: keep the first provider lists, or every shelf would load again
 	const { trending, discoveries } = untrack(() => data);

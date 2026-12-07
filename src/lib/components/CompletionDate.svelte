@@ -6,7 +6,7 @@
 	import { completion } from '#lib/completion.svelte.ts';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -62,7 +62,7 @@
 		pending = false;
 		if (result?.type !== 'success') return toastError(m.completion.failed);
 		dialog?.close();
-		toast(t.add ? m.views.added(read) : m.completion.saved);
+		done();
 		await invalidateAll();
 	}
 </script>

@@ -80,7 +80,6 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	await expect(sheet).toBeVisible();
 	await sheet.getByRole('spinbutton').fill('187');
 	await sheet.getByRole('spinbutton').press('Enter');
-	await expect(page.getByText(`“${title}”: page 187`)).toBeVisible();
 	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
 		'187 / 300'
 	);
@@ -108,7 +107,7 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	await expect(rate).toBeVisible();
 	await rate.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
 	await rate.getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByText('Rating saved.')).toBeVisible();
+	await expect(rate).toBeHidden();
 
 	await page.goto(`/media/${mediaId}`);
 	await expect(page.getByRole('button', { name: '4 stars out of 5', exact: true })).toHaveAttribute(
@@ -137,11 +136,12 @@ test('a movie finished on its page is rated on the next page, and can be removed
 	await notice.getByRole('button', { name: 'Not now' }).click();
 	await expect(notice).toBeHidden();
 
-	// Removing it stays on the page, with a toast
+	// Removing it stays on the page, which offers to add it again (no toast)
 	await page.goto(`/media/${mediaId}`);
 	await page.getByRole('button', { name: 'Remove' }).first().click();
 	await page.locator('button[formaction="?/remove"]').click();
-	await expect(page.getByText('Removed from your library')).toBeVisible();
+	await expect(page.locator('form[action="?/add"]')).toBeVisible();
+	await expect(page.getByRole('status')).not.toContainText('Removed');
 	await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 });
 
@@ -168,7 +168,7 @@ test.describe('on iOS', () => {
 		// bubbled to the form saved on change), and the page fell on "Error 204"
 		await page.getByRole('button', { name: 'Remove' }).first().click();
 		await page.locator('button[formaction="?/remove"]').click();
-		await expect(page.getByText('Removed from your library')).toBeVisible();
+		await expect(page.locator('form[action="?/add"]')).toBeVisible();
 		await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 		expect(saves).toEqual(['?/remove']);
 	});

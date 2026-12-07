@@ -360,9 +360,8 @@ export async function updateEntry(
 	});
 }
 
-/** A change made from a card, and what it did: "Annuler" puts `undo` back (`undoStatus`). */
+/** What a change made from a card did. */
 export type EntryChange = {
-	undo: StatusUndo;
 	/** The change finished the work (it was not completed before): time to ask for a rating. */
 	completed: boolean;
 	/** The entry's score after the change, null when not rated. */
@@ -378,11 +377,9 @@ export async function changeEntry(
 ): Promise<EntryChange | null> {
 	let change: EntryChange | null = null;
 	const ok = await updateEntry(db, userId, entryId, patch, {
-		onApplied: ({ previous, next, eventIds }) => {
-			const { status, progress, startedOn, completedOn } = previous;
+		onApplied: ({ previous, next }) => {
 			change = {
-				undo: { status, progress, startedOn, completedOn, events: eventIds },
-				completed: status !== 'completed' && next.status === 'completed',
+				completed: previous.status !== 'completed' && next.status === 'completed',
 				score: next.score
 			};
 		}
@@ -398,26 +395,9 @@ export const incrementProgress = (db: Db, userId: string, entryId: number) =>
 export const setProgress = (db: Db, userId: string, entryId: number, progress: number) =>
 	changeEntry(db, userId, entryId, { progress });
 
-/** What a status change replaced, so "Annuler" can put it back (`undoStatus`). */
-export type StatusUndo = Pick<Entry, 'status' | 'progress' | 'startedOn' | 'completedOn'> & {
-	events: number[];
-};
-
-/** Quick status change (home page menu); returns what `undoStatus` needs, null if not theirs. */
-export async function changeStatus(
-	db: Db,
-	userId: string,
-	entryId: number,
-	status: Entry['status']
-): Promise<StatusUndo | null> {
-	return (await changeEntry(db, userId, entryId, { status }))?.undo ?? null;
-}
-
-/** "Annuler" after `changeStatus`: the previous state comes back and its events are deleted. */
-export const undoStatus = (db: Db, userId: string, entryId: number, undo: StatusUndo) => {
-	const { events, ...previous } = undo;
-	return updateEntry(db, userId, entryId, previous, { revert: events });
-};
+/** Quick status change (home page menu); null if the entry is not the user's. */
+export const changeStatus = (db: Db, userId: string, entryId: number, status: Entry['status']) =>
+	changeEntry(db, userId, entryId, { status });
 
 /** "Revoir" / "Relire" on a completed entry. */
 export const rewatchEntry = (db: Db, userId: string, entryId: number) =>

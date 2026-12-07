@@ -24,8 +24,8 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
-	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
-	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
+	import { editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
@@ -163,10 +163,6 @@
 		await tick();
 		save();
 	}
-	const undoAdd = async (entryId: number) => {
-		await postAction('?/remove', { entryId });
-		await invalidateAll();
-	};
 	const showGrid = $derived(
 		!!entry &&
 			!!total &&
@@ -299,22 +295,20 @@
 		!!entry && entry.status !== 'completed' && entry.status !== 'planned' && runs > 0
 	);
 	let viewBusy = $state(false);
-	async function viewAction(action: string, fields: Record<string, string | number>, done: string) {
+	async function viewAction(action: string, fields: Record<string, string | number>) {
 		viewBusy = true;
 		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
 		await invalidateAll();
 		viewBusy = false;
-		if (result?.type === 'success') toast(done);
+		if (result?.type === 'success') done();
 		else toastError(m.views.failed);
 	}
-	const removeView = (eventId: number) =>
-		viewAction('?/removeView', { eventId }, m.views.removed(read));
-	const rewatchNow = () => viewAction('?/rewatch', {}, m.media.enjoy(read));
-	/** Logging a work as finished dates it today; the toast offers to change that (#102). */
+	const removeView = (eventId: number) => viewAction('?/removeView', { eventId });
+	const rewatchNow = () => viewAction('?/rewatch', {});
+	/** Logging a work as finished: its rating is asked on the next page (#123). */
 	const toastCompleted = (was: string | undefined) => {
 		if (was !== 'completed' && data.entry?.status === 'completed') {
-			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
 			// The stars are right here: asked on the next page, if still not rated by then
 			askRating(
 				{ mediaId: work.id, title: work.title, type: work.type, posterUrl: work.posterUrl },
@@ -565,12 +559,7 @@
 								later: true
 							}
 						);
-					if (result.type === 'success' && added)
-						toast(
-							m.media.added,
-							() => undoAdd(added.id),
-							added.status === 'completed' ? changeDate(dateTarget, m.completion.change) : undefined
-						);
+					if (result.type === 'success' && added) done();
 				}}
 			use:bottombar
 			class="flex flex-wrap items-center gap-x-7 gap-y-4 card rounded-[22px] px-6 py-5 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom]"
@@ -615,10 +604,9 @@
 					if (action.search === '?/update' && result.type === 'success') toastCompleted(was);
 					if (action.search === '?/remove' && result.type === 'success') {
 						forgetRating(work.id);
-						toast(m.media.removed);
+						done();
 					}
-					if (action.search === '?/rewatch' && result.type === 'success')
-						toast(m.media.enjoy(work.type === 'manga' || work.type === 'book'));
+					if (action.search === '?/rewatch' && result.type === 'success') done();
 				};
 			}}
 			onchange={save}
@@ -1523,14 +1511,7 @@
 								use:enhance={() =>
 									async ({ result, update }) => {
 										await update();
-										if (result.type !== 'success') return;
-										// `l` is refreshed: `has` is the new state, the undo posts it to toggle back
-										const { id, name, has } = l;
-										const undo = async () => {
-											await postAction('?/toggleList', { listId: id, has: String(has) });
-											await invalidateAll();
-										};
-										toast(has ? m.media.addedTo(name) : m.media.removedFrom(name), undo);
+										if (result.type === 'success') done();
 									}}
 							>
 								<input type="hidden" name="listId" value={l.id} />

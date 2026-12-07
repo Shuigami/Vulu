@@ -16,7 +16,6 @@ import {
 	listViews,
 	redateView,
 	removeView,
-	undoStatus,
 	updateEntry
 } from './library';
 
@@ -491,7 +490,7 @@ describe('library entries in the database', () => {
 		expect(await listEntries(db, owner.userId)).toMatchObject([{ progress: 0 }]);
 	});
 
-	it('jumps to a page from the home card, capped, and undoes it (#138)', async () => {
+	it('jumps to a page from the home card, capped (#138)', async () => {
 		const { userId, mediaId } = await fixture();
 		const id = await addToLibrary(db, userId, mediaId);
 		const kinds = async () =>
@@ -504,24 +503,22 @@ describe('library entries in the database', () => {
 			).map((e) => `${e.kind}${e.amount ? `:${e.amount}` : ''}`);
 
 		const jump = await setProgress(db, userId, id, 2);
-		expect(jump).toMatchObject({ completed: false, score: null, undo: { progress: 0 } });
+		expect(jump).toEqual({ completed: false, score: null });
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'in_progress', progress: 2 }]);
 		// One event for the jump, not one per unit
 		expect(await kinds()).toEqual(['episode:2', 'started']);
 
 		// Past the end: capped at the total, and the work is finished
 		const end = await setProgress(db, userId, id, 99);
-		expect(end).toMatchObject({ completed: true, undo: { status: 'in_progress', progress: 2 } });
+		expect(end).toEqual({ completed: true, score: null });
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'completed', progress: 3 }]);
-		await undoStatus(db, userId, id, end!.undo);
-		expect(await listEntries(db, userId)).toMatchObject([{ status: 'in_progress', progress: 2 }]);
-		expect(await kinds()).toEqual(['episode:2', 'started']);
+		expect(await kinds()).toEqual(['episode:2', 'started', 'episode:1', 'completed']);
 
 		const other = await fixture();
 		expect(await setProgress(db, other.userId, id, 1)).toBeNull();
 	});
 
-	it('changes the status from the home menu, and undoes it without a trace', async () => {
+	it('changes the status from the home menu', async () => {
 		const { userId, mediaId } = await fixture();
 		const id = await addToLibrary(db, userId, mediaId);
 		await incrementProgress(db, userId, id);
@@ -536,34 +533,17 @@ describe('library entries in the database', () => {
 		const before = await kinds();
 		expect(before).toEqual(['episode', 'started']);
 
-		const paused = await changeStatus(db, userId, id, 'paused');
-		expect(paused).toMatchObject({ status: 'in_progress', progress: 1, completedOn: null });
+		expect(await changeStatus(db, userId, id, 'paused')).toEqual({ completed: false, score: null });
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'paused', progress: 1 }]);
 		expect(await kinds()).toEqual([...before, 'status_changed']);
-		expect(await undoStatus(db, userId, id, paused!)).toBe(true);
-		expect(await listEntries(db, userId)).toMatchObject([{ status: 'in_progress', progress: 1 }]);
-		expect(await kinds()).toEqual(before);
 
-		// "Terminé" fills the progress; undoing it puts the progress and dates back
-		const done = await changeStatus(db, userId, id, 'completed');
+		// "Terminé" fills the progress
+		expect(await changeStatus(db, userId, id, 'completed')).toMatchObject({ completed: true });
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'completed', progress: 3 }]);
-		expect(await kinds()).toEqual([...before, 'episode', 'completed']);
-		await undoStatus(db, userId, id, done!);
-		const [entry] = await db.select().from(libraryEntries).where(eq(libraryEntries.id, id));
-		expect(entry).toMatchObject({ status: 'in_progress', progress: 1, completedOn: null });
-		expect(await kinds()).toEqual(before);
+		expect(await kinds()).toEqual([...before, 'status_changed', 'episode', 'completed']);
 
-		// Someone else's entry, or their events, cannot be touched
+		// Someone else's entry cannot be touched
 		const other = await fixture();
 		expect(await changeStatus(db, other.userId, id, 'dropped')).toBeNull();
-		const otherId = await addToLibrary(db, other.userId, other.mediaId);
-		const [theirs] = await db
-			.insert(activityEvents)
-			.values({ userId: other.userId, mediaId: other.mediaId, kind: 'started' })
-			.returning({ id: activityEvents.id });
-		await undoStatus(db, userId, id, { ...done!, events: [theirs.id] });
-		expect(await undoStatus(db, userId, otherId, done!)).toBe(false);
-		const kept = await db.select().from(activityEvents).where(eq(activityEvents.id, theirs.id));
-		expect(kept).toHaveLength(1);
 	});
 });

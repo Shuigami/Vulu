@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { toast } from '#lib/toast.svelte.ts';
+	import { done } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
 	const m = $derived(i18n.m);
@@ -24,6 +24,9 @@
 		children?: Snippet;
 	} = $props();
 
+	// No toast: the button itself says the link was copied, for a moment
+	let copied = $state(false);
+
 	async function share() {
 		const url = new URL(path, page.url.origin).href;
 		if (navigator.share) {
@@ -35,10 +38,13 @@
 			return;
 		}
 		await navigator.clipboard.writeText(url);
-		toast(m.common.linkCopied);
+		done();
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
 	}
 </script>
 
 <button type="button" class={cls} aria-label={label} onclick={share}
-	>{#if children}{@render children()}{:else}{m.common.share}{/if}</button
+	>{#if copied}{m.common.linkCopied}{:else if children}{@render children()}{:else}{m.common
+			.share}{/if}</button
 >

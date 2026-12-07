@@ -5,8 +5,7 @@
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
-	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
-	import { changeDate } from '#lib/completion.svelte.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
@@ -186,14 +185,7 @@
 						later: true
 					}
 				);
-			toast(
-				m.quickAdd.added(r.title, statusName(m, as, r.type).toLowerCase()),
-				undefined,
-				// Finished today unless the user says when (#102)
-				as === 'completed' && id !== null
-					? changeDate({ mediaId: id, type: r.type }, m.completion.change)
-					: undefined
-			);
+			done();
 		} else if (result?.type === 'redirect') {
 			dialog?.close();
 			await goto(result.location);
@@ -213,7 +205,7 @@
 		// A movie stays completed (one more viewing logged); the rest starts over
 		if (r.type !== 'movie') r.entry = { status: 'in_progress', progress: 0 };
 		dialog?.close();
-		toast(m.quickAdd.enjoy(r.title, r.type === 'manga' || r.type === 'book'));
+		done();
 	}
 
 	/** Imports a provider result through the search page's `open` action; returns its catalogue id. */
