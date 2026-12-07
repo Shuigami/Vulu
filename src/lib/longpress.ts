@@ -15,6 +15,8 @@ export type LongpressOptions = {
 	delay?: number;
 	/** Pixels the finger may move before the press becomes a scroll. */
 	tolerance?: number;
+	/** Presses starting on these keep their own behaviour; `IGNORED` by default. */
+	ignore?: string;
 };
 
 /** Presses starting on these keep their own behaviour (the "+1" button, fields). */
@@ -97,7 +99,8 @@ export function longpress(node: HTMLElement, options: LongpressOptions) {
 		lastTouch = e.timeStamp;
 		cancel();
 		fired = false;
-		if (!e.isPrimary || (e.target as Element | null)?.closest(IGNORED)) return;
+		const ignore = opts.ignore ?? IGNORED;
+		if (!e.isPrimary || (ignore && (e.target as Element | null)?.closest(ignore))) return;
 		start = { x: e.clientX, y: e.clientY, id: e.pointerId };
 		listen(true);
 		const delay = opts.delay ?? 500;
@@ -113,6 +116,8 @@ export function longpress(node: HTMLElement, options: LongpressOptions) {
 	};
 	const onContextMenu = (e: MouseEvent) => {
 		e.preventDefault();
+		// Handled here: a card around (its own long press) does not open its menu too
+		e.stopPropagation();
 		// Android sends its own long press as a context menu: it opens ours if the finger is still down
 		if (e.timeStamp - lastTouch < 1500) {
 			if (timer) fire();

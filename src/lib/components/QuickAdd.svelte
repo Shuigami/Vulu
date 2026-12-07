@@ -5,10 +5,10 @@
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
-	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
-	import { changeDate } from '#lib/completion.svelte.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -176,14 +176,16 @@
 		if (result?.type === 'success') {
 			r.entry = { status: as, progress: as === 'completed' ? (r.totalUnits ?? 0) : n };
 			const id = r.id;
-			toast(
-				m.quickAdd.added(r.title, statusName(m, as, r.type).toLowerCase()),
-				undefined,
-				// Finished today unless the user says when (#102)
-				as === 'completed' && id !== null
-					? changeDate({ mediaId: id, type: r.type }, m.completion.change)
-					: undefined
-			);
+			// Finished without stars: asked on the next page (#123)
+			if (as === 'completed' && id !== null)
+				askRating(
+					{ mediaId: id, title: r.title, type: r.type, posterUrl: r.posterUrl },
+					rating ? rating * 10 : null,
+					{
+						later: true
+					}
+				);
+			done();
 		} else if (result?.type === 'redirect') {
 			dialog?.close();
 			await goto(result.location);
@@ -203,7 +205,7 @@
 		// A movie stays completed (one more viewing logged); the rest starts over
 		if (r.type !== 'movie') r.entry = { status: 'in_progress', progress: 0 };
 		dialog?.close();
-		toast(m.quickAdd.enjoy(r.title, r.type === 'manga' || r.type === 'book'));
+		done();
 	}
 
 	/** Imports a provider result through the search page's `open` action; returns its catalogue id. */

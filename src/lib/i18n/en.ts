@@ -83,7 +83,6 @@ export default {
 	},
 	common: {
 		cancel: 'Cancel',
-		undo: 'Undo',
 		save: 'Save',
 		saved: 'Saved',
 		delete: 'Delete',
@@ -99,9 +98,33 @@ export default {
 		language: 'Language'
 	},
 	// When a work was watched or read (#102); `read`: manga and books
+	progressSheet: {
+		title: (type: string) =>
+			({ book: 'Page reached', manga: 'Chapter reached' })[type] ?? 'Episode reached',
+		unit: (type: string) => ({ book: 'Page', manga: 'Chapter' })[type] ?? 'Episode',
+		mode: 'Type a number or a percentage',
+		equals: (type: string, n: number) =>
+			`${{ book: 'page', manga: 'chapter' }[type] ?? 'episode'} ${n}`,
+		add: (type: string, n: number) =>
+			`+${n} ${{ book: 'pages', manga: 'chapters' }[type] ?? 'episodes'}`,
+		finished: (read: boolean): string => (read ? 'Finished reading' : 'Finished'),
+		confirmFinished: 'Yes, finished',
+		openLabel: (title: string) => `Set the progress of ${title}`
+	},
+	rate: {
+		done: (read: boolean): string => (read ? 'Finished reading' : 'Finished watching'),
+		cta: 'Rate it',
+		episodeSeen: 'Episode seen',
+		episodeTitle: (label: string) => `What did you think of ${label}?`,
+		dismiss: 'Not now',
+		title: (read: boolean): string =>
+			read ? 'Finished! How was the read?' : 'Finished! How was it?',
+		review: 'A word about it? (optional, a review other members can read)',
+		later: 'Later',
+		failed: 'The rating could not be saved.'
+	},
 	completion: {
 		title: (read: boolean): string => (read ? 'When did you read it?' : 'When did you watch it?'),
-		change: 'Change date',
 		today: 'Today',
 		yesterday: 'Yesterday',
 		atRelease: 'At release',
@@ -113,8 +136,6 @@ export default {
 		other: 'Or another date',
 		precision: 'Precision',
 		precisions: { day: 'Day', month: 'Month', year: 'Year' },
-		logged: (read: boolean): string => (read ? 'Read today' : 'Watched today'),
-		saved: 'Date changed',
 		unknownDate: 'date unknown',
 		failed: 'Could not change the date',
 		label: (
@@ -141,8 +162,6 @@ export default {
 		add: (read: boolean): string => (read ? 'I reread it' : 'I rewatched it'),
 		addTitle: (read: boolean): string =>
 			read ? 'When did you reread it?' : 'When did you rewatch it?',
-		added: (read: boolean): string => (read ? 'Read added' : 'Viewing added'),
-		removed: (read: boolean): string => (read ? 'Read removed' : 'Viewing removed'),
 		times: (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`),
 		before: (n: number, read: boolean) =>
 			`${read ? 'Read' : 'Watched'} ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`} before`,
@@ -227,10 +246,8 @@ export default {
 		adding: 'Adding…',
 		addToLibrary: 'Add to my library',
 		pick: 'Pick a work on the left to see it here and add it.',
-		added: (title: string, status: string) => `“${title}” added (${status})`,
 		addFailed: 'Adding failed, try again.',
-		failed: 'Failed, try again.',
-		enjoy: (title: string, read: boolean) => `Enjoy ${read ? 'rereading' : 'rewatching'} “${title}”`
+		failed: 'Failed, try again.'
 	},
 	nav: {
 		home: 'Home',
@@ -298,7 +315,7 @@ export default {
 		listNotFound: 'List not found',
 		invalidWork: 'Invalid work',
 		invalidStatus: 'Invalid status.',
-		invalidUndo: 'Invalid undo.',
+		invalidProgress: 'Invalid progress.',
 		invalidSubscription: 'Invalid subscription.',
 		traktLink: 'Invalid Trakt sign-in link.'
 	},
@@ -329,9 +346,7 @@ export default {
 				? `${unit[0].toUpperCase()}${unit.slice(1)} ${total} will be counted as ${seen}.`
 				: `${unit[0].toUpperCase()}${unit.slice(1)}s ${first} to ${total} will be counted as ${seen}.`;
 		},
-		statusChanged: (title: string, status: string) => `“${title}”: ${status}`,
 		statusFailed: 'The status could not be changed.',
-		undoFailed: 'Undo failed.',
 		because: (title: string) => `Because you liked ${title}`,
 		types: 'Tracked types',
 		hero: 'Everything you watch and read,',
@@ -696,7 +711,6 @@ export default {
 		change: 'Change my goals',
 		hint: 'Leave a type empty for no goal.',
 		save: 'Save',
-		saved: 'Goals saved.',
 		invalid: 'Goals are whole numbers up to 10,000.',
 		progress: (type: string, done: number, goal: number) => `${type}: ${done} of ${goal}`,
 		reached: 'Goal reached',
@@ -948,12 +962,9 @@ export default {
 		upNext: 'Up next',
 		upNextShort: 'Up next',
 		markAll: 'Mark the whole show as seen',
-		added: 'Added to your library',
 		pickWhere: 'Pick where you are right away.',
 		freeAccount: 'Create a free account to track this work.',
 		already: (read: boolean): string => (read ? 'Already read' : 'Already seen'),
-		removed: 'Removed from your library',
-		enjoy: (read: boolean): string => (read ? 'Enjoy rereading' : 'Enjoy rewatching'),
 		hide: 'Hide from my profile',
 		removeQ: 'Remove this work from your library?',
 		removeFromLibrary: 'Remove from my library',
@@ -988,8 +999,6 @@ export default {
 		notes: 'Private notes',
 		notesHelp: 'visible to you only',
 		journal: 'My journal',
-		addedTo: (name: string) => `Added to “${name}”`,
-		removedFrom: (name: string) => `Removed from “${name}”`,
 		newListName: 'Name of the new list',
 		info: 'Details',
 		readingTime: 'My reading time',

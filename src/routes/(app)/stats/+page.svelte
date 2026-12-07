@@ -7,7 +7,7 @@
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import { edgefade } from '#lib/edgefade.ts';
-	import { toast } from '#lib/toast.svelte.ts';
+	import { done } from '#lib/toast.svelte.ts';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
@@ -283,7 +283,7 @@
 						await update({ reset: false });
 						if (result.type === 'success') {
 							editing = false;
-							toast(m.challenge.saved);
+							done();
 						}
 					}}
 			>

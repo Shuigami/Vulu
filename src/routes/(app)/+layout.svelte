@@ -6,6 +6,8 @@
 	import { followNavigation, sliding } from '#lib/browse.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import CompletionDate from '#lib/components/CompletionDate.svelte';
+	import RateSheet from '#lib/components/RateSheet.svelte';
+	import { askPendingRating } from '#lib/rating.svelte.ts';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
@@ -22,6 +24,8 @@
 
 	// The row of works a media page was opened from lives while browsing its works (#97)
 	afterNavigate(followNavigation);
+	// A work finished on the page just left is asked about here (#123)
+	afterNavigate(({ to }) => to && askPendingRating(to.url.pathname));
 
 	// Placeholder while a work loads, only past a short delay so fast loads do not flash
 	// (not while swiping to the next work: the placeholder beside the page stands in)
@@ -325,4 +329,4 @@
 </nav>
 
 <Toaster />
-{#if data.user}<CompletionDate />{/if}
+{#if data.user}<CompletionDate /><RateSheet />{/if}

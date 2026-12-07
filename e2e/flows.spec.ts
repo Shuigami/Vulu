@@ -1,6 +1,6 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
 import { expect, test } from '@playwright/test';
-import { seedInProgress, seedMedia, signUp, unique } from './fixtures.ts';
+import { seedEpisodes, seedInProgress, seedMedia, signUp, unique } from './fixtures.ts';
 
 test('signing up lands on the home page, signed in', async ({ page }) => {
 	const username = `e2e_${unique()}`;
@@ -63,4 +63,169 @@ test('a public profile is readable signed out', async ({ page, browser }) => {
 	await expect(visitor.getByRole('heading', { level: 1, name: user.username })).toBeVisible();
 	await expect(visitor.getByText(title).first()).toBeVisible();
 	await visitor.close();
+});
+
+test('an episode seen with +1 is rated from the notice, stars only (#123)', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `Show ${unique()}`;
+	const mediaId = await seedMedia('tv', title, 3);
+	const [e1, e2] = await seedEpisodes(mediaId, 3);
+	await seedInProgress(user.id, mediaId);
+	await page.goto('/library');
+	await page.getByRole('button', { name: `+1 for ${title}` }).click();
+	const notice = page.getByRole('status').filter({ hasText: 'Episode seen' });
+	await expect(notice).toContainText(`${title} · S1E1`);
+	await notice.getByRole('button', { name: 'Rate it' }).click();
+	const rate = page.getByRole('dialog', { name: 'What did you think of S1E1?' });
+	await expect(rate).toContainText('Episode 1');
+	await expect(rate.getByRole('textbox')).toHaveCount(0);
+	await rate.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
+	await rate.getByRole('button', { name: 'Save' }).click();
+	await expect(rate).toBeHidden();
+
+	// Seen on its own page, where the stars are: asked on the next page instead
+	await page.goto(`/media/${mediaId}/episodes/${e2}`);
+	await page.getByRole('button', { name: 'Mark seen' }).first().click();
+	await expect(page.getByRole('button', { name: 'Seen', exact: true }).first()).toBeVisible();
+	await expect(notice).toBeHidden();
+	await page.getByRole('link', { name: 'Library' }).first().click();
+	await expect(notice).toContainText(`${title} · S1E2`);
+	await notice.getByRole('button', { name: 'Rate it' }).click();
+	const rate2 = page.getByRole('dialog', { name: 'What did you think of S1E2?' });
+	await rate2.getByRole('button', { name: '3 stars out of 5', exact: true }).click();
+	await rate2.getByRole('button', { name: 'Save' }).click();
+	await expect(rate2).toBeHidden();
+	await page.goto(`/media/${mediaId}/episodes/${e2}`);
+	await expect(
+		page.getByRole('button', { name: '3 stars out of 5', exact: true }).first()
+	).toHaveAttribute('aria-pressed', 'true');
+
+	await page.goto(`/media/${mediaId}/episodes/${e1}`);
+	await expect(page.getByRole('button', { name: '4 stars out of 5', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+});
+
+test('a book jumps to the page reached from the home card, then is finished and rated', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Book ${unique()}`;
+	const mediaId = await seedMedia('book', title, 300);
+	await seedInProgress(user.id, mediaId);
+	await page.goto('/');
+
+	// A right click on +1 (a long press on touch screens) opens "Page reached" (#138)
+	await page.getByRole('button', { name: `+1 page for ${title}` }).click({ button: 'right' });
+	const sheet = page.getByRole('dialog', { name: 'Page reached' });
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole('spinbutton').fill('187');
+	await sheet.getByRole('spinbutton').press('Enter');
+	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
+		'187 / 300'
+	);
+
+	// A percentage stands for the page it reaches
+	await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
+	await sheet.getByRole('radio', { name: '%' }).click();
+	await sheet.getByRole('spinbutton').fill('80');
+	await expect(sheet).toContainText('page 240');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
+		'240 / 300'
+	);
+
+	// "Finished reading" asks first, then the rating sheet comes up (#123)
+	await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
+	await sheet.getByRole('button', { name: 'Finished reading' }).click();
+	await expect(sheet).toContainText('Pages 241 to 300 will be counted as read.');
+	await sheet.getByRole('button', { name: 'Yes, finished' }).click();
+	// A discreet notice first, blocking nothing; its tap opens the rating sheet
+	const notice = page.getByRole('status').filter({ hasText: 'Rate it' });
+	await expect(notice).toContainText(title);
+	await notice.getByRole('button', { name: new RegExp(title) }).click();
+	const rate = page.getByRole('dialog', { name: 'Finished! How was the read?' });
+	await expect(rate).toBeVisible();
+	await rate.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
+	await rate.getByRole('button', { name: 'Save' }).click();
+	await expect(rate).toBeHidden();
+
+	await page.goto(`/media/${mediaId}`);
+	await expect(page.getByRole('button', { name: '4 stars out of 5', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+});
+
+test('a movie finished on its page is rated on the next page, and can be removed', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Movie ${unique()}`;
+	const mediaId = await seedMedia('movie', title, 1);
+	await seedInProgress(user.id, mediaId);
+	await page.goto(`/media/${mediaId}`);
+
+	// Finished on its own page: the stars are right there, so the rating waits for the next page (#123)
+	const saved = page.waitForResponse((r) => r.url().includes('?/update') && r.ok());
+	await page.locator('label', { hasText: 'Completed' }).click();
+	await saved;
+	const notice = page.getByRole('status').filter({ hasText: 'Rate it' });
+	await expect(notice).toBeHidden();
+	await page.getByRole('link', { name: 'Library' }).first().click();
+	await expect(notice).toContainText(title);
+	await notice.getByRole('button', { name: 'Not now' }).click();
+	await expect(notice).toBeHidden();
+
+	// Removing it stays on the page, which offers to add it again (no toast)
+	await page.goto(`/media/${mediaId}`);
+	await page.getByRole('button', { name: 'Remove' }).first().click();
+	await page.locator('button[formaction="?/remove"]').click();
+	await expect(page.locator('form[action="?/add"]')).toBeVisible();
+	await expect(page.getByRole('status')).not.toContainText('Removed');
+	await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+});
+
+test.describe('on iOS', () => {
+	// iOS Safari has no vibrate(): haptics.ts puts an invisible switch in every button instead
+	test.use({
+		userAgent:
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+	});
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript(() => delete (Navigator.prototype as { vibrate?: unknown }).vibrate);
+	});
+
+	test('the haptic switches do not submit the tracking card again', async ({ page }) => {
+		const user = await signUp(page);
+		const title = `Movie ${unique()}`;
+		const mediaId = await seedMedia('movie', title, 1);
+		await seedInProgress(user.id, mediaId);
+		const saves: string[] = [];
+		page.on('request', (r) => r.method() === 'POST' && saves.push(new URL(r.url()).search));
+		await page.goto(`/media/${mediaId}`);
+
+		// Removing used to post "?/update" right after "?/remove" (the switch's change event
+		// bubbled to the form saved on change), and the page fell on "Error 204"
+		await page.getByRole('button', { name: 'Remove' }).first().click();
+		await page.locator('button[formaction="?/remove"]').click();
+		await expect(page.locator('form[action="?/add"]')).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+		expect(saves).toEqual(['?/remove']);
+	});
+
+	test('"Rate it" on the notice opens the rating sheet', async ({ page }) => {
+		const user = await signUp(page);
+		const title = `Book ${unique()}`;
+		await seedInProgress(user.id, await seedMedia('book', title, 100));
+		await page.goto('/');
+		await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
+		const sheet = page.getByRole('dialog', { name: 'Page reached' });
+		await sheet.getByRole('spinbutton').fill('100');
+		await sheet.getByRole('spinbutton').press('Enter');
+		// The switch the haptics put in each button must not shrink what can be tapped
+		await page.getByRole('button', { name: '★ Rate it' }).click();
+		await expect(page.getByRole('dialog', { name: 'Finished! How was the read?' })).toBeVisible();
+	});
 });

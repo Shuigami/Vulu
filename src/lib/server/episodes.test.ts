@@ -14,6 +14,7 @@ import { createDb } from './db';
 import { activityEvents, episodes, episodeViews, libraryEntries, media, users } from './db/schema';
 import {
 	episodePage,
+	episodeToRate,
 	markEpisode,
 	markSeason,
 	rateEpisode,
@@ -504,6 +505,20 @@ describe('episodes in the database', () => {
 
 		// Another media's episode is refused
 		expect(await markEpisode(db, userId, await newMedia(10), s1e2, true)).toBe(false);
+
+		// The episode to rate after it is seen (#123): by id or absolute number, until rated
+		expect(await episodeToRate(db, userId, id, { id: s1e2 }, 'en')).toEqual({
+			id: s1e2,
+			label: 'S1E2',
+			title: null
+		});
+		expect(await episodeToRate(db, userId, id, { absolute: 3 }, 'en')).toMatchObject({
+			label: 'S2E1'
+		});
+		await rateEpisode(db, userId, id, s1e2, 80);
+		expect(await episodeToRate(db, userId, id, { id: s1e2 }, 'en')).toBeNull();
+		expect(await episodeToRate(db, userId, id, { absolute: 99 }, 'en')).toBeNull();
+		expect(await episodeToRate(db, userId, await newMedia(11), { id: s1e2 }, 'en')).toBeNull();
 	});
 
 	it('gives the season ranges of series, specials and other media left out', async () => {

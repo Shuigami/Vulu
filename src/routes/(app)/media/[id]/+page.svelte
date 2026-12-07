@@ -2,7 +2,7 @@
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
 	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -24,12 +24,15 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
-	import { postAction, toast, toastError } from '#lib/toast.svelte.ts';
-	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
+	import { editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
+	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
+	import { bottombar } from '#lib/bottombar.ts';
 
 	const m = $derived(i18n.m);
 
@@ -157,13 +160,10 @@
 	async function rate(h: number) {
 		// Clicking the current rating again clears it
 		score = h === rated ? null : toScale(h * 10, scale);
+		forgetRating(work.id);
 		await tick();
 		save();
 	}
-	const undoAdd = async (entryId: number) => {
-		await postAction('?/remove', { entryId });
-		await invalidateAll();
-	};
 	const showGrid = $derived(
 		!!entry &&
 			!!total &&
@@ -225,13 +225,27 @@
 		const before = progress;
 		if (upTo != null) progress = Math.max(progress, upTo);
 		const res = await postAction(`?/${action}`, fields).catch(() => null);
-		const result = res?.ok ? await res.json() : null;
+		const result = res?.ok ? deserialize(await res.text()) : null;
 		const was = data.entry?.status;
 		await invalidateAll();
 		marking = false;
 		if (result?.type === 'success') {
 			haptic('success');
 			toastCompleted(was);
+			// The episode just seen, when it has no score (#123): its stars are on its own page.
+			// A finished work is rated instead.
+			const episode = result.data?.episode as EpisodeToRate | null | undefined;
+			if (episode && data.entry?.status !== 'completed')
+				askRating(
+					{
+						mediaId: work.id,
+						title: work.title,
+						type: work.type,
+						posterUrl: work.posterUrl,
+						episode
+					},
+					null
+				);
 		} else {
 			progress = before;
 			toastError(m.quickAdd.failed);
@@ -296,22 +310,29 @@
 		!!entry && entry.status !== 'completed' && entry.status !== 'planned' && runs > 0
 	);
 	let viewBusy = $state(false);
-	async function viewAction(action: string, fields: Record<string, string | number>, done: string) {
+	async function viewAction(action: string, fields: Record<string, string | number>) {
 		viewBusy = true;
 		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
 		await invalidateAll();
 		viewBusy = false;
-		if (result?.type === 'success') toast(done);
+		if (result?.type === 'success') done();
 		else toastError(m.views.failed);
 	}
-	const removeView = (eventId: number) =>
-		viewAction('?/removeView', { eventId }, m.views.removed(read));
-	const rewatchNow = () => viewAction('?/rewatch', {}, m.media.enjoy(read));
-	/** Logging a work as finished dates it today; the toast offers to change that (#102). */
+	const removeView = (eventId: number) => viewAction('?/removeView', { eventId });
+	const rewatchNow = () => viewAction('?/rewatch', {});
+	/** Logging a work as finished: its rating is asked on the next page (#123). */
 	const toastCompleted = (was: string | undefined) => {
-		if (was !== 'completed' && data.entry?.status === 'completed')
-			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
+		if (was !== 'completed' && data.entry?.status === 'completed') {
+			// The stars are right here: asked on the next page, if still not rated by then
+			askRating(
+				{ mediaId: work.id, title: work.title, type: work.type, posterUrl: work.posterUrl },
+				data.entry.score,
+				{
+					later: true
+				}
+			);
+		}
 	};
 	// The details line: start (not for movies), earlier runs, the edition's count
 	const startedLabel = $derived(
@@ -545,13 +566,17 @@
 				async ({ result, update }) => {
 					await update();
 					const added = data.entry;
-					if (result.type === 'success' && added)
-						toast(
-							m.media.added,
-							() => undoAdd(added.id),
-							added.status === 'completed' ? changeDate(dateTarget, m.completion.change) : undefined
+					if (result.type === 'success' && added?.status === 'completed')
+						askRating(
+							{ mediaId: work.id, title: work.title, type: work.type, posterUrl: work.posterUrl },
+							added.score,
+							{
+								later: true
+							}
 						);
+					if (result.type === 'success' && added) done();
 				}}
+			use:bottombar
 			class="flex flex-wrap items-center gap-x-7 gap-y-4 card rounded-[22px] px-6 py-5 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom]"
 		>
 			<!-- Phones: a bar fixed above the tab bar, so the synopsis stays in view -->
@@ -592,9 +617,11 @@
 				return async ({ result, update }) => {
 					await update({ reset: false });
 					if (action.search === '?/update' && result.type === 'success') toastCompleted(was);
-					if (action.search === '?/remove' && result.type === 'success') toast(m.media.removed);
-					if (action.search === '?/rewatch' && result.type === 'success')
-						toast(m.media.enjoy(work.type === 'manga' || work.type === 'book'));
+					if (action.search === '?/remove' && result.type === 'success') {
+						forgetRating(work.id, 'all');
+						done();
+					}
+					if (action.search === '?/rewatch' && result.type === 'success') done();
 				};
 			}}
 			onchange={save}
@@ -803,7 +830,28 @@
 									{` · ${m.media.leftAbout(duration((total - progress) * work.runtimeMinutes))}`}{/if}</span
 							>
 						{:else if total}
-							<Progress value={progress} max={total} label={m.quickAdd.progress} />
+							<!-- Drag to set the progress (#138): the figure follows, saved on release -->
+							<input
+								type="range"
+								min="0"
+								max={total}
+								step="1"
+								value={progress}
+								aria-label={m.quickAdd.progress}
+								aria-valuetext={`${progress} / ${total} ${unit}`}
+								data-no-swipe
+								style:--pct="{(progress / total) * 100}%"
+								class="progress-slider"
+								oninput={(e) => {
+									e.stopPropagation();
+									progress = Number(e.currentTarget.value);
+								}}
+								onchange={(e) => {
+									// The form saves on change: only once the finger or the mouse lets go
+									e.stopPropagation();
+									setProgress(Number(e.currentTarget.value));
+								}}
+							/>
 							<span class="text-xs text-muted"
 								>{Math.round((progress / total) * 100)} %{#if progress < total}
 									· {m.media.left(total - progress)}{#if work.runtimeMinutes}, {m.media.about(
@@ -1478,14 +1526,7 @@
 								use:enhance={() =>
 									async ({ result, update }) => {
 										await update();
-										if (result.type !== 'success') return;
-										// `l` is refreshed: `has` is the new state, the undo posts it to toggle back
-										const { id, name, has } = l;
-										const undo = async () => {
-											await postAction('?/toggleList', { listId: id, has: String(has) });
-											await invalidateAll();
-										};
-										toast(has ? m.media.addedTo(name) : m.media.removedFrom(name), undo);
+										if (result.type === 'success') done();
 									}}
 							>
 								<input type="hidden" name="listId" value={l.id} />
@@ -1663,6 +1704,7 @@
 
 {#if entry && unit && !trackingVisible && (!total || progress < total)}
 	<div
+		use:bottombar
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
 	>
 		{#if nextUp}

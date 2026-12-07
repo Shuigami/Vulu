@@ -109,9 +109,13 @@ function attachSwitch(button: HTMLButtonElement) {
 	sw.addEventListener('click', (e) => {
 		e.stopPropagation();
 		if (button.disabled) return;
-		button.focus({ preventScroll: true });
+		// No focus(): iOS does not focus a tapped button, and a scripted focus shows the keyboard
+		// focus ring (the accent box around a half star)
 		button.click();
 	});
+	// Toggling it is not a change of the form around: forms saved on change (the media page's
+	// tracking card) would otherwise submit again on every tap, e.g. right after "Remove"
+	for (const type of ['input', 'change']) sw.addEventListener(type, (e) => e.stopPropagation());
 	if (getComputedStyle(button).position === 'static') button.style.position = 'relative';
 	button.append(sw);
 }

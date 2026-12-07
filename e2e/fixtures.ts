@@ -2,7 +2,7 @@
 // Every name carries a unique suffix, so tests run in parallel on a reused database.
 import { expect, test, type Page } from '@playwright/test';
 import { createDb } from '../src/lib/server/db/index.ts';
-import { media, mediaTitles } from '../src/lib/server/db/schema.ts';
+import { episodes, media, mediaTitles, seasons } from '../src/lib/server/db/schema.ts';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
 
 const db = createDb(process.env.DATABASE_URL!);
@@ -29,7 +29,7 @@ export async function signUp(page: Page): Promise<User> {
 }
 
 /** A work in the catalogue, found by the local search. */
-export async function seedMedia(type: 'tv' | 'book', title: string, totalUnits: number) {
+export async function seedMedia(type: 'movie' | 'tv' | 'book', title: string, totalUnits: number) {
 	const [row] = await db
 		.insert(media)
 		.values({ type, title, totalUnits })
@@ -43,4 +43,27 @@ export async function seedInProgress(userId: string, mediaId: number) {
 	const entryId = await addToLibrary(db, userId, mediaId);
 	await updateEntry(db, userId, entryId, { status: 'in_progress' });
 	return entryId;
+}
+
+/** Season 1 of a series, `count` episodes aired last month (titled "Episode N"); their ids. */
+export async function seedEpisodes(mediaId: number, count: number) {
+	const [season] = await db
+		.insert(seasons)
+		.values({ mediaId, number: 1, episodeCount: count })
+		.returning({ id: seasons.id });
+	const aired = new Date(Date.now() - 30 * 86_400_000);
+	const rows = await db
+		.insert(episodes)
+		.values(
+			Array.from({ length: count }, (_, i) => ({
+				mediaId,
+				seasonId: season.id,
+				number: i + 1,
+				absoluteNumber: i + 1,
+				title: `Episode ${i + 1}`,
+				airDate: aired
+			}))
+		)
+		.returning({ id: episodes.id });
+	return rows.map((r) => r.id);
 }

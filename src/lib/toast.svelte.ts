@@ -1,9 +1,10 @@
-/** Short confirmations shown at the bottom of the screen (src/lib/components/Toaster.svelte). */
+/**
+ * Failures shown at the bottom of the screen (src/lib/components/Toaster.svelte). Successes show
+ * no text: the page itself changes, and phones confirm with a haptic (`done`).
+ */
 import { haptic } from './haptics';
 
-/** `action`: a second button beside "Annuler", e.g. "Changer la date" (#102). */
-export type ToastAction = { label: string; run: () => unknown };
-export type Toast = { id: number; message: string; undo?: () => unknown; action?: ToastAction };
+export type Toast = { id: number; message: string };
 
 export const toasts = $state<Toast[]>([]);
 let next = 0;
@@ -13,23 +14,18 @@ export function dismiss(id: number) {
 	if (i !== -1) toasts.splice(i, 1);
 }
 
-function show(message: string, undo?: Toast['undo'], action?: ToastAction) {
-	const id = next++;
-	toasts.push({ id, message, undo, action });
-	if (toasts.length > 3) toasts.shift();
-	setTimeout(() => dismiss(id), undo || action ? 6000 : 3500);
-}
-
-/** Shows `message` for a few seconds; `undo` adds an "Annuler" button. Phones confirm with a haptic. */
-export function toast(message: string, undo?: Toast['undo'], action?: ToastAction) {
+/** A change went through: the success haptic, no message. */
+export function done() {
 	haptic('success');
-	show(message, undo, action);
 }
 
-/** A failure: same toast, with the error haptic. */
+/** A failure: `message` for a few seconds, with the error haptic. */
 export function toastError(message: string) {
 	haptic('error');
-	show(message);
+	const id = next++;
+	toasts.push({ id, message });
+	if (toasts.length > 3) toasts.shift();
+	setTimeout(() => dismiss(id), 4500);
 }
 
 /** Posts `fields` to a form action of the current page, as `use:enhance` would (no redirect). */

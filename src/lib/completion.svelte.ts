@@ -1,6 +1,5 @@
-/** The completion date picker (#102), opened from a toast or the media page (CompletionDate.svelte). */
+/** The completion date picker (#102), opened from the media page (CompletionDate.svelte). */
 import type { MediaType } from './labels';
-import type { ToastAction } from './toast.svelte';
 
 export type CompletionTarget = {
 	mediaId: number;
@@ -16,9 +15,3 @@ export type CompletionTarget = {
 export const completion = $state<{ target: CompletionTarget | null }>({ target: null });
 
 export const editCompletion = (target: CompletionTarget) => (completion.target = target);
-
-/** The toast button that opens the picker after logging a work as finished. */
-export const changeDate = (target: CompletionTarget, label: string): ToastAction => ({
-	label,
-	run: () => editCompletion(target)
-});
