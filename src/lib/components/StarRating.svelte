@@ -76,8 +76,10 @@
 				>
 			{/each}
 			{#each [2 * i - 1, 2 * i] as h (h)}
+				<!-- No ripple: it would fill a rectangle taller than the star -->
 				<button
 					type="button"
+					data-no-ripple
 					class="absolute -inset-y-2 w-1/2 cursor-pointer rounded {h % 2 ? 'left-0' : 'right-0'}"
 					aria-label={m.stars.half(h / 2)}
 					aria-pressed={h === rated}

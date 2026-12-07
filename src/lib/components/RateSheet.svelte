@@ -70,8 +70,7 @@
 				{target?.episode ? m.rate.episodeTitle(target.episode.label) : m.rate.title(read)}
 			</h2>
 			<p class="line-clamp-2 text-sm text-muted">
-				{target?.title}{#if target?.episode?.title}
-					· {target.episode.title}{/if}
+				{target?.title}{#if target?.episode?.title}{` · ${target.episode.title}`}{/if}
 			</p>
 		</div>
 		<div class="flex justify-center py-1">
