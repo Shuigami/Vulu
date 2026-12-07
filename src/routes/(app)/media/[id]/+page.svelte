@@ -28,6 +28,7 @@
 	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 
@@ -310,8 +311,10 @@
 	const rewatchNow = () => viewAction('?/rewatch', {}, m.media.enjoy(read));
 	/** Logging a work as finished dates it today; the toast offers to change that (#102). */
 	const toastCompleted = (was: string | undefined) => {
-		if (was !== 'completed' && data.entry?.status === 'completed')
+		if (was !== 'completed' && data.entry?.status === 'completed') {
 			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
+			askRating({ mediaId: work.id, title: work.title, type: work.type }, data.entry.score);
+		}
 	};
 	// The details line: start (not for movies), earlier runs, the edition's count
 	const startedLabel = $derived(
@@ -803,7 +806,28 @@
 									{` · ${m.media.leftAbout(duration((total - progress) * work.runtimeMinutes))}`}{/if}</span
 							>
 						{:else if total}
-							<Progress value={progress} max={total} label={m.quickAdd.progress} />
+							<!-- Drag to set the progress (#138): the figure follows, saved on release -->
+							<input
+								type="range"
+								min="0"
+								max={total}
+								step="1"
+								value={progress}
+								aria-label={m.quickAdd.progress}
+								aria-valuetext={`${progress} / ${total} ${unit}`}
+								data-no-swipe
+								style:--pct="{(progress / total) * 100}%"
+								class="progress-slider"
+								oninput={(e) => {
+									e.stopPropagation();
+									progress = Number(e.currentTarget.value);
+								}}
+								onchange={(e) => {
+									// The form saves on change: only once the finger or the mouse lets go
+									e.stopPropagation();
+									setProgress(Number(e.currentTarget.value));
+								}}
+							/>
 							<span class="text-xs text-muted"
 								>{Math.round((progress / total) * 100)} %{#if progress < total}
 									· {m.media.left(total - progress)}{#if work.runtimeMinutes}, {m.media.about(

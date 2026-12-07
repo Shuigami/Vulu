@@ -265,6 +265,31 @@ export const actions: Actions = {
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 
+	// The rating asked when a work is finished (#123), found by media like `rewatch`: half stars
+	// (1 to 10, i.e. a score out of 100 in steps of 10) and an optional review
+	rate: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const halves = Number(form.get('halves'));
+		const review = String(form.get('review') ?? '')
+			.trim()
+			.slice(0, 5000);
+		if (!Number.isInteger(halves) || halves < 1 || halves > 10)
+			return fail(400, { error: messages(locals.locale).media.scoreRange(5) });
+		const [entry] = await db
+			.select({ id: libraryEntries.id })
+			.from(libraryEntries)
+			.where(
+				and(
+					eq(libraryEntries.userId, userId),
+					eq(libraryEntries.mediaId, parseId(params.id, locals.locale))
+				)
+			);
+		const patch = { score: halves * 10, ...(review && { review }) };
+		if (!entry || !(await updateEntry(db, userId, entry.id, patch)))
+			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
 	// When a finished work was watched or read (#102), found by media like `rewatch`
 	completedDate: async ({ params, request, locals, url }) => {
 		const userId = requireUser(locals, url).id;

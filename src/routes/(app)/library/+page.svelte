@@ -10,6 +10,7 @@
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 
@@ -258,8 +259,15 @@
 									bumped[e.id] = before + 1;
 									return async ({ result }) => {
 										pending = null;
-										if (result.type === 'success') haptic('success');
-										else {
+										if (result.type === 'success') {
+											haptic('success');
+											// The last unit finishes the work: ask for a rating (#123)
+											if (result.data?.completed)
+												askRating(
+													{ mediaId: e.mediaId, title: e.title, type: e.type },
+													result.data.score as number | null
+												);
+										} else {
 											bumped[e.id] = before;
 											toastError(m.home.progressFailed);
 										}

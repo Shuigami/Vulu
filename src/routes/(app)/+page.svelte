@@ -9,6 +9,7 @@
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import EntryMenu from '#lib/components/EntryMenu.svelte';
+	import ProgressSheet from '#lib/components/ProgressSheet.svelte';
 	import Marquee from '#lib/components/Marquee.svelte';
 	import MediaShelf from '#lib/components/MediaShelf.svelte';
 	import Poster from '#lib/components/Poster.svelte';
@@ -28,6 +29,8 @@
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
+	import type { EntryChange } from '#lib/server/library.ts';
 
 	const m = $derived(i18n.m);
 
@@ -106,18 +109,52 @@
 	// "Terminé" fills the progress: asked first when that counts many units as seen
 	const completeJump = (e: Resume) => {
 		const total = e.totalUnits;
-		if (e.type === 'movie' || !total || e.progress >= total) return null;
-		return m.home.completeJump(e.type, e.progress + 1, total);
+		// The progress shown: a save may still be on its way, before the page data reloads
+		const progress = bumped[e.id] ?? e.progress;
+		if (e.type === 'movie' || !total || progress >= total) return null;
+		return m.home.completeJump(e.type, progress + 1, total);
 	};
 	async function post(action: string, fields: Record<string, string | number>) {
 		const result = deserialize(await (await postAction(action, fields)).text());
 		if (result.type !== 'success') throw new Error(`${action} failed`);
 		return result.data;
 	}
+	/** Asks for a rating when a change finished the work (#123). */
+	const rateIfDone = (e: Resume, change: { completed?: unknown; score?: unknown } | undefined) => {
+		if (change?.completed)
+			askRating(
+				{ mediaId: e.mediaId, title: e.title, type: e.type },
+				change.score as number | null
+			);
+	};
+	// "Page reached" sheet (#138): a long press on +1, or a tap on the figure
+	let sheet = $state<Resume | null>(null);
+	async function saveProgress(e: Resume, progress: number) {
+		bumped[e.id] = progress;
+		pending = e.id;
+		try {
+			const change = (await post('?/progress', { entryId: e.id, progress })) as EntryChange;
+			if (change.completed)
+				toast(
+					m.home.statusChanged(e.title, statusName(m, 'completed', e.type).toLowerCase()),
+					() => restore(e, change.undo),
+					changeDate({ mediaId: e.mediaId, type: e.type }, m.completion.change)
+				);
+			else toast(m.progressSheet.saved(e.title, e.type, progress), () => restore(e, change.undo));
+			await invalidateAll();
+			rateIfDone(e, change);
+		} catch {
+			toastError(m.home.progressFailed);
+		}
+		pending = null;
+		delete bumped[e.id];
+	}
 	async function setStatus(e: Resume, status: EntryStatus) {
 		removed[e.id] = true;
 		try {
 			const { undo } = (await post('?/status', { entryId: e.id, status })) as { undo: StatusUndo };
+			if (status === 'completed')
+				askRating({ mediaId: e.mediaId, title: e.title, type: e.type }, e.score);
 			toast(
 				m.home.statusChanged(e.title, statusName(m, status, e.type).toLowerCase()),
 				() => restore(e, undo),
@@ -310,18 +347,33 @@
 														label={m.home.progress(e.title)}
 													/>
 												{/if}
-												<p class="text-[13px] text-muted tabular-nums">
+												<!-- Above the card's link: a tap types the page reached (#138) -->
+												<button
+													type="button"
+													class="relative z-10 -mx-1 cursor-pointer self-start rounded-md px-1 text-left text-[13px] text-muted tabular-nums hover:bg-surface-2"
+													aria-label={m.progressSheet.openLabel(e.title)}
+													onclick={() => (sheet = e)}
+												>
 													{#key progress}<strong in:pop class="inline-block font-semibold text-ink"
 															>{progress}</strong
 														>{/key}{e.totalUnits ? ` / ${e.totalUnits}` : ''}
 													{unit}
-												</p>
+												</button>
 											{/if}
 										</div>
+										<!-- A long press (right click) on +1 opens "Page reached" when there are no seasons -->
 										<form
 											class="relative z-10"
 											method="post"
 											action="?/increment"
+											use:longpress={{
+												onpress: () => {
+													if (position) return;
+													sheet = e;
+													haptic('tap');
+												},
+												ignore: ''
+											}}
 											use:enhance={() => {
 												// Shown at once; the reload brings the saved value (or the old one back)
 												pending = e.id;
@@ -330,6 +382,7 @@
 													if (result.type === 'success') {
 														await update();
 														haptic('success');
+														rateIfDone(e, result.data);
 													} else toastError(m.home.progressFailed);
 													pending = null;
 													delete bumped[e.id];
@@ -354,6 +407,19 @@
 				<StartHere title={m.home.nothing} />
 			{/if}
 		</section>
+		{#if sheet}
+			{@const e = sheet}
+			<ProgressSheet
+				title={e.title}
+				type={e.type}
+				progress={bumped[e.id] ?? e.progress}
+				total={e.totalUnits}
+				confirmComplete={completeJump(e)}
+				onsave={(n) => saveProgress(e, n)}
+				oncomplete={() => setStatus(e, 'completed')}
+				onclose={() => (sheet = null)}
+			/>
+		{/if}
 		{#if menu}
 			{@const e = menu.entry}
 			<EntryMenu

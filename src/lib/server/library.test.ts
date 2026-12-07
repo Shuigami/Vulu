@@ -11,6 +11,7 @@ import {
 	completionDate,
 	countByStatus,
 	incrementProgress,
+	setProgress,
 	listEntries,
 	listViews,
 	redateView,
@@ -353,7 +354,10 @@ describe('library entries in the database', () => {
 		const id = await addToLibrary(db, userId, mediaId);
 		expect(await addToLibrary(db, userId, mediaId)).toBe(id);
 
-		for (let i = 0; i < 3; i++) expect(await incrementProgress(db, userId, id)).toBe(true);
+		// Only the +1 that finishes the work says so (the rating prompt, #123)
+		const changes = [];
+		for (let i = 0; i < 3; i++) changes.push(await incrementProgress(db, userId, id));
+		expect(changes.map((c) => c?.completed)).toEqual([false, false, true]);
 		const [row] = await listEntries(db, userId, { status: 'completed' });
 		expect(row).toMatchObject({ id, progress: 3, status: 'completed', type: 'tv' });
 
@@ -485,6 +489,36 @@ describe('library entries in the database', () => {
 		const id = await addToLibrary(db, owner.userId, owner.mediaId);
 		expect(await updateEntry(db, other.userId, id, { progress: 1 })).toBe(false);
 		expect(await listEntries(db, owner.userId)).toMatchObject([{ progress: 0 }]);
+	});
+
+	it('jumps to a page from the home card, capped, and undoes it (#138)', async () => {
+		const { userId, mediaId } = await fixture();
+		const id = await addToLibrary(db, userId, mediaId);
+		const kinds = async () =>
+			(
+				await db
+					.select({ kind: activityEvents.kind, amount: activityEvents.amount })
+					.from(activityEvents)
+					.where(eq(activityEvents.userId, userId))
+					.orderBy(activityEvents.id)
+			).map((e) => `${e.kind}${e.amount ? `:${e.amount}` : ''}`);
+
+		const jump = await setProgress(db, userId, id, 2);
+		expect(jump).toMatchObject({ completed: false, score: null, undo: { progress: 0 } });
+		expect(await listEntries(db, userId)).toMatchObject([{ status: 'in_progress', progress: 2 }]);
+		// One event for the jump, not one per unit
+		expect(await kinds()).toEqual(['episode:2', 'started']);
+
+		// Past the end: capped at the total, and the work is finished
+		const end = await setProgress(db, userId, id, 99);
+		expect(end).toMatchObject({ completed: true, undo: { status: 'in_progress', progress: 2 } });
+		expect(await listEntries(db, userId)).toMatchObject([{ status: 'completed', progress: 3 }]);
+		await undoStatus(db, userId, id, end!.undo);
+		expect(await listEntries(db, userId)).toMatchObject([{ status: 'in_progress', progress: 2 }]);
+		expect(await kinds()).toEqual(['episode:2', 'started']);
+
+		const other = await fixture();
+		expect(await setProgress(db, other.userId, id, 1)).toBeNull();
 	});
 
 	it('changes the status from the home menu, and undoes it without a trace', async () => {

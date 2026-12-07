@@ -20,6 +20,7 @@ import { seasonAt, type SeasonRange } from '#lib/seasons.ts';
 import {
 	changeStatus,
 	incrementProgress,
+	setProgress,
 	listEntries,
 	undoStatus,
 	type StatusUndo
@@ -211,8 +212,21 @@ export const load: PageServerLoad = async ({ locals }) => {
 export const actions: Actions = {
 	increment: async ({ request, locals, url }) => {
 		const entryId = Number((await request.formData()).get('entryId'));
-		if (!(await incrementProgress(db, requireUser(locals, url).id, entryId)))
-			error(404, messages(locals.locale).errors.entryNotFound);
+		const change = await incrementProgress(db, requireUser(locals, url).id, entryId);
+		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
+		return { completed: change.completed, score: change.score };
+	},
+	// "Page reached" sheet of a "Reprendre" card (#138)
+	progress: async ({ request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const progress = Number(form.get('progress'));
+		const m = messages(locals.locale).errors;
+		if (!Number.isInteger(progress) || progress < 0 || progress > 1_000_000)
+			return fail(400, { message: m.invalidProgress });
+		const change = await setProgress(db, userId, Number(form.get('entryId')), progress);
+		if (!change) error(404, m.entryNotFound);
+		return change;
 	},
 	// Long press menu on a "Reprendre" card
 	status: async ({ request, locals, url }) => {

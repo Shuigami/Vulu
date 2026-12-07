@@ -99,6 +99,29 @@ export default {
 		language: 'Language'
 	},
 	// When a work was watched or read (#102); `read`: manga and books
+	progressSheet: {
+		title: (type: string) =>
+			({ book: 'Page reached', manga: 'Chapter reached' })[type] ?? 'Episode reached',
+		unit: (type: string) => ({ book: 'Page', manga: 'Chapter' })[type] ?? 'Episode',
+		mode: 'Type a number or a percentage',
+		equals: (type: string, n: number) =>
+			`${{ book: 'page', manga: 'chapter' }[type] ?? 'episode'} ${n}`,
+		add: (type: string, n: number) =>
+			`+${n} ${{ book: 'pages', manga: 'chapters' }[type] ?? 'episodes'}`,
+		finished: (read: boolean): string => (read ? 'Finished reading' : 'Finished'),
+		confirmFinished: 'Yes, finished',
+		saved: (title: string, type: string, n: number) =>
+			`“${title}”: ${{ book: 'page', manga: 'chapter' }[type] ?? 'episode'} ${n}`,
+		openLabel: (title: string) => `Set the progress of ${title}`
+	},
+	rate: {
+		title: (read: boolean): string =>
+			read ? 'Finished! How was the read?' : 'Finished! How was it?',
+		review: 'A word about it? (optional, a review other members can read)',
+		later: 'Later',
+		saved: 'Rating saved.',
+		failed: 'The rating could not be saved.'
+	},
 	completion: {
 		title: (read: boolean): string => (read ? 'When did you read it?' : 'When did you watch it?'),
 		change: 'Change date',
@@ -298,6 +321,7 @@ export default {
 		listNotFound: 'List not found',
 		invalidWork: 'Invalid work',
 		invalidStatus: 'Invalid status.',
+		invalidProgress: 'Invalid progress.',
 		invalidUndo: 'Invalid undo.',
 		invalidSubscription: 'Invalid subscription.',
 		traktLink: 'Invalid Trakt sign-in link.'

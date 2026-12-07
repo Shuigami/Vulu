@@ -56,7 +56,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 export const actions: Actions = {
 	increment: async ({ request, locals, url }) => {
 		const entryId = Number((await request.formData()).get('entryId'));
-		if (!(await incrementProgress(db, requireUser(locals, url).id, entryId)))
-			error(404, messages(locals.locale).errors.entryNotFound);
+		const change = await incrementProgress(db, requireUser(locals, url).id, entryId);
+		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
+		return { completed: change.completed, score: change.score };
 	}
 };

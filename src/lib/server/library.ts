@@ -246,8 +246,11 @@ export type UpdateOptions = {
 	 * are deleted, and the change restoring the previous state logs nothing.
 	 */
 	revert?: number[];
-	/** Called inside the transaction with the entry before the change and the journaled event ids. */
-	onApplied?: (applied: { previous: Entry; eventIds: number[] }) => void;
+	/**
+	 * Called inside the transaction with the entry before and after the change and the journaled
+	 * event ids.
+	 */
+	onApplied?: (applied: { previous: Entry; next: Entry; eventIds: number[] }) => void;
 };
 
 /**
@@ -352,14 +355,48 @@ export async function updateEntry(
 				.returning({ id: activityEvents.id });
 			eventIds = inserted.map((e) => e.id);
 		}
-		opts.onApplied?.({ previous: row.entry, eventIds });
+		opts.onApplied?.({ previous: row.entry, next, eventIds });
 		return true;
 	});
 }
 
+/** A change made from a card, and what it did: "Annuler" puts `undo` back (`undoStatus`). */
+export type EntryChange = {
+	undo: StatusUndo;
+	/** The change finished the work (it was not completed before): time to ask for a rating. */
+	completed: boolean;
+	/** The entry's score after the change, null when not rated. */
+	score: number | null;
+};
+
+/** Applies `patch` through `updateEntry`; null when the entry is not the user's. */
+export async function changeEntry(
+	db: Db,
+	userId: string,
+	entryId: number,
+	patch: EntryPatch | ((current: Entry) => EntryPatch)
+): Promise<EntryChange | null> {
+	let change: EntryChange | null = null;
+	const ok = await updateEntry(db, userId, entryId, patch, {
+		onApplied: ({ previous, next, eventIds }) => {
+			const { status, progress, startedOn, completedOn } = previous;
+			change = {
+				undo: { status, progress, startedOn, completedOn, events: eventIds },
+				completed: status !== 'completed' && next.status === 'completed',
+				score: next.score
+			};
+		}
+	});
+	return ok ? change : null;
+}
+
 /** +1 episode / chapter / page, used by the "En cours" page. */
 export const incrementProgress = (db: Db, userId: string, entryId: number) =>
-	updateEntry(db, userId, entryId, (e) => ({ progress: e.progress + 1 }));
+	changeEntry(db, userId, entryId, (e) => ({ progress: e.progress + 1 }));
+
+/** Jumps to a page / chapter / episode (#138); the usual rules cap it and follow with the status. */
+export const setProgress = (db: Db, userId: string, entryId: number, progress: number) =>
+	changeEntry(db, userId, entryId, { progress });
 
 /** What a status change replaced, so "Annuler" can put it back (`undoStatus`). */
 export type StatusUndo = Pick<Entry, 'status' | 'progress' | 'startedOn' | 'completedOn'> & {
@@ -373,19 +410,7 @@ export async function changeStatus(
 	entryId: number,
 	status: Entry['status']
 ): Promise<StatusUndo | null> {
-	let undo: StatusUndo | null = null;
-	const ok = await updateEntry(
-		db,
-		userId,
-		entryId,
-		{ status },
-		{
-			onApplied: ({ previous: { status, progress, startedOn, completedOn }, eventIds }) => {
-				undo = { status, progress, startedOn, completedOn, events: eventIds };
-			}
-		}
-	);
-	return ok ? undo : null;
+	return (await changeEntry(db, userId, entryId, { status }))?.undo ?? null;
 }
 
 /** "Annuler" after `changeStatus`: the previous state comes back and its events are deleted. */

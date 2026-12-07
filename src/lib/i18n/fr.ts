@@ -88,6 +88,28 @@ const fr: Messages = {
 		search: 'Rechercher',
 		language: 'Langue'
 	},
+	progressSheet: {
+		title: (type: string) =>
+			({ book: 'Page atteinte', manga: 'Chapitre atteint' })[type] ?? 'Épisode atteint',
+		unit: (type: string) => ({ book: 'Page', manga: 'Chapitre' })[type] ?? 'Épisode',
+		mode: 'Saisir un numéro ou un pourcentage',
+		equals: (type: string, n: number) =>
+			`${{ book: 'page', manga: 'chapitre' }[type] ?? 'épisode'} ${n}`,
+		add: (type: string, n: number) =>
+			`+${n} ${{ book: 'pages', manga: 'chapitres' }[type] ?? 'épisodes'}`,
+		finished: (read: boolean) => (read ? 'Lecture terminée' : 'Terminé'),
+		confirmFinished: 'Oui, terminé',
+		saved: (title: string, type: string, n: number) =>
+			`« ${title} » : ${{ book: 'page', manga: 'chapitre' }[type] ?? 'épisode'} ${n}`,
+		openLabel: (title: string) => `Saisir la progression de ${title}`
+	},
+	rate: {
+		title: (read: boolean) => (read ? 'Terminé ! Ta lecture ?' : 'Terminé ! Ton avis ?'),
+		review: 'Un mot dessus ? (facultatif, une critique que les autres membres peuvent lire)',
+		later: 'Plus tard',
+		saved: 'Note enregistrée.',
+		failed: 'La note n’a pas pu être enregistrée.'
+	},
 	completion: {
 		title: (read: boolean) => (read ? 'Lu quand ?' : 'Vu quand ?'),
 		change: 'Changer la date',
@@ -279,6 +301,7 @@ const fr: Messages = {
 		listNotFound: 'Liste introuvable',
 		invalidWork: 'Œuvre invalide',
 		invalidStatus: 'Statut invalide.',
+		invalidProgress: 'Progression invalide.',
 		invalidUndo: 'Annulation invalide.',
 		invalidSubscription: 'Abonnement invalide.',
 		traktLink: 'Lien de connexion Trakt invalide.'

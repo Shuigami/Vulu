@@ -64,3 +64,51 @@ test('a public profile is readable signed out', async ({ page, browser }) => {
 	await expect(visitor.getByText(title).first()).toBeVisible();
 	await visitor.close();
 });
+
+test('a book jumps to the page reached from the home card, then is finished and rated', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Book ${unique()}`;
+	const mediaId = await seedMedia('book', title, 300);
+	await seedInProgress(user.id, mediaId);
+	await page.goto('/');
+
+	// A right click on +1 (a long press on touch screens) opens "Page reached" (#138)
+	await page.getByRole('button', { name: `+1 page for ${title}` }).click({ button: 'right' });
+	const sheet = page.getByRole('dialog', { name: 'Page reached' });
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole('spinbutton').fill('187');
+	await sheet.getByRole('spinbutton').press('Enter');
+	await expect(page.getByText(`“${title}”: page 187`)).toBeVisible();
+	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
+		'187 / 300'
+	);
+
+	// A percentage stands for the page it reaches
+	await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
+	await sheet.getByRole('radio', { name: '%' }).click();
+	await sheet.getByRole('spinbutton').fill('80');
+	await expect(sheet).toContainText('page 240');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
+		'240 / 300'
+	);
+
+	// "Finished reading" asks first, then the rating sheet comes up (#123)
+	await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
+	await sheet.getByRole('button', { name: 'Finished reading' }).click();
+	await expect(sheet).toContainText('Pages 241 to 300 will be counted as read.');
+	await sheet.getByRole('button', { name: 'Yes, finished' }).click();
+	const rate = page.getByRole('dialog', { name: 'Finished! How was the read?' });
+	await expect(rate).toBeVisible();
+	await rate.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
+	await rate.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('Rating saved.')).toBeVisible();
+
+	await page.goto(`/media/${mediaId}`);
+	await expect(page.getByRole('button', { name: '4 stars out of 5', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+});
