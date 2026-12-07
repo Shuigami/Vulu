@@ -321,10 +321,10 @@
 </div>
 
 {#if data.user}
-	<!-- Phones: seen and next stay under the thumb -->
+	<!-- Phones: seen and next stay under the thumb, clear of the tab bar's raised add button -->
 	<div
 		use:bottombar
-		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
+		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--add-rise,0px)+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
 	>
 		<button
 			type="button"

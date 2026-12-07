@@ -91,10 +91,13 @@
 		   the bottom when the tab bar hides on scroll (.nav-hidden, set by the app layout) */
 		--nav-h: calc(3.75rem + env(safe-area-inset-bottom));
 		--nav-pad: 0px;
+		/* How far the tab bar's add button rises above it (-mt-5), ring included */
+		--add-rise: 1.5rem;
 	}
 	html.nav-hidden {
 		--nav-h: 0px;
 		--nav-pad: env(safe-area-inset-bottom);
+		--add-rise: 0px;
 	}
 	body {
 		@apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased;
