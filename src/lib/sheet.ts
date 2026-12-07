@@ -8,6 +8,28 @@ const PHONE = '(max-width: 767.98px)';
 const CLOSE_PX = 90;
 const FLICK = 0.6; // px/ms
 
+// While a sheet is open on a phone the page under it cannot scroll. Otherwise iOS, focusing a field
+// again after the keyboard was closed, scrolls the page past the bottom of the layout viewport,
+// where fixed elements (the sheet, its veil) are not drawn: the page shows under the keyboard.
+let locks = 0;
+let lockedAt = 0;
+function lockPage() {
+	if (locks++ > 0) return;
+	lockedAt = scrollY;
+	const body = document.body.style;
+	body.position = 'fixed';
+	body.top = `-${lockedAt}px`;
+	body.left = body.right = '0';
+	body.overflow = 'hidden';
+}
+function unlockPage() {
+	if (--locks > 0) return;
+	locks = 0;
+	const body = document.body.style;
+	body.position = body.top = body.left = body.right = body.overflow = '';
+	scrollTo({ top: lockedAt, behavior: 'instant' });
+}
+
 export function sheetdrag(dialog: HTMLDialogElement) {
 	let start: { y: number; at: number; id: number } | null = null;
 	let dy = 0;
@@ -95,6 +117,17 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 		settle = requestAnimationFrame(tick);
 	}
 	aboveKeyboard();
+	let locked = false;
+	function followOpen() {
+		const lock = dialog.open && matchMedia(PHONE).matches;
+		if (lock === locked) return;
+		locked = lock;
+		if (lock) lockPage();
+		else unlockPage();
+	}
+	const openObserver = new MutationObserver(followOpen);
+	openObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+	followOpen();
 	vv?.addEventListener('resize', remeasure);
 	vv?.addEventListener('scroll', remeasure);
 	dialog.addEventListener('focusin', remeasure);
@@ -109,6 +142,8 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 		destroy() {
 			observer.disconnect();
 			cancelAnimationFrame(settle);
+			openObserver.disconnect();
+			if (locked) unlockPage();
 			vv?.removeEventListener('resize', remeasure);
 			vv?.removeEventListener('scroll', remeasure);
 			dialog.removeEventListener('focusin', remeasure);
