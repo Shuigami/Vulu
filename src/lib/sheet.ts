@@ -63,18 +63,42 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 
 	// The on-screen keyboard covers the bottom of the layout viewport without resizing it (iOS,
 	// Android Chrome): the sheet grows its bottom padding by the keyboard's height, so its
-	// content sits right above the keyboard and its own background (not the veil) runs behind
-	// it. The home-indicator padding is dropped: the keyboard covers it.
+	// content sits right above the keyboard. The home-indicator padding is dropped: the keyboard
+	// covers it. iOS settles the viewport late and unevenly (closing then reopening the keyboard
+	// pans it): the sheet is measured again for a while after each change, and a shadow in its
+	// own colour runs below it, so whatever shows between or under the keys is the sheet, never
+	// the page.
 	const vv = window.visualViewport;
 	function aboveKeyboard() {
 		if (!vv) return;
+		const phone = matchMedia(PHONE).matches;
 		const keyboard = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
-		const up = keyboard > 40 && matchMedia(PHONE).matches;
+		const up = keyboard > 40 && phone;
 		dialog.style.setProperty('--sheet-pb', up ? `calc(1rem + ${keyboard}px)` : '');
 		dialog.style.maxHeight = up ? `${innerHeight - Math.round(vv.offsetTop) - 8}px` : '';
+		dialog.style.boxShadow = '';
+		if (phone) {
+			const { backgroundColor, boxShadow } = getComputedStyle(dialog);
+			const below = `0 100vh 0 100vh ${backgroundColor}`;
+			dialog.style.boxShadow = boxShadow === 'none' ? below : `${below}, ${boxShadow}`;
+		}
 	}
-	vv?.addEventListener('resize', aboveKeyboard);
-	vv?.addEventListener('scroll', aboveKeyboard);
+	let settle = 0;
+	function remeasure() {
+		aboveKeyboard();
+		cancelAnimationFrame(settle);
+		const until = performance.now() + 800;
+		const tick = () => {
+			aboveKeyboard();
+			if (performance.now() < until) settle = requestAnimationFrame(tick);
+		};
+		settle = requestAnimationFrame(tick);
+	}
+	aboveKeyboard();
+	vv?.addEventListener('resize', remeasure);
+	vv?.addEventListener('scroll', remeasure);
+	dialog.addEventListener('focusin', remeasure);
+	dialog.addEventListener('focusout', remeasure);
 
 	dialog.addEventListener('pointerdown', onDown);
 	dialog.addEventListener('pointermove', onMove);
@@ -84,8 +108,11 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 	return {
 		destroy() {
 			observer.disconnect();
-			vv?.removeEventListener('resize', aboveKeyboard);
-			vv?.removeEventListener('scroll', aboveKeyboard);
+			cancelAnimationFrame(settle);
+			vv?.removeEventListener('resize', remeasure);
+			vv?.removeEventListener('scroll', remeasure);
+			dialog.removeEventListener('focusin', remeasure);
+			dialog.removeEventListener('focusout', remeasure);
 			dialog.removeEventListener('pointerdown', onDown);
 			dialog.removeEventListener('pointermove', onMove);
 			dialog.removeEventListener('pointerup', onUp);
