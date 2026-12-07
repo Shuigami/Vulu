@@ -28,7 +28,7 @@
 	import { changeDate, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { askRating } from '#lib/rating.svelte.ts';
+	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 
@@ -158,6 +158,7 @@
 	async function rate(h: number) {
 		// Clicking the current rating again clears it
 		score = h === rated ? null : toScale(h * 10, scale);
+		forgetRating(work.id);
 		await tick();
 		save();
 	}
@@ -313,7 +314,10 @@
 	const toastCompleted = (was: string | undefined) => {
 		if (was !== 'completed' && data.entry?.status === 'completed') {
 			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
-			askRating({ mediaId: work.id, title: work.title, type: work.type }, data.entry.score);
+			// The stars are right here: asked on the next page, if still not rated by then
+			askRating({ mediaId: work.id, title: work.title, type: work.type }, data.entry.score, {
+				later: true
+			});
 		}
 	};
 	// The details line: start (not for movies), earlier runs, the edition's count
@@ -548,6 +552,10 @@
 				async ({ result, update }) => {
 					await update();
 					const added = data.entry;
+					if (result.type === 'success' && added?.status === 'completed')
+						askRating({ mediaId: work.id, title: work.title, type: work.type }, added.score, {
+							later: true
+						});
 					if (result.type === 'success' && added)
 						toast(
 							m.media.added,
@@ -595,7 +603,10 @@
 				return async ({ result, update }) => {
 					await update({ reset: false });
 					if (action.search === '?/update' && result.type === 'success') toastCompleted(was);
-					if (action.search === '?/remove' && result.type === 'success') toast(m.media.removed);
+					if (action.search === '?/remove' && result.type === 'success') {
+						forgetRating(work.id);
+						toast(m.media.removed);
+					}
 					if (action.search === '?/rewatch' && result.type === 'success')
 						toast(m.media.enjoy(work.type === 'manga' || work.type === 'book'));
 				};

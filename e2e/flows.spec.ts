@@ -112,3 +112,31 @@ test('a book jumps to the page reached from the home card, then is finished and 
 		'true'
 	);
 });
+
+test('a movie finished on its page is rated on the next page, and can be removed', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Movie ${unique()}`;
+	const mediaId = await seedMedia('movie', title, 1);
+	await seedInProgress(user.id, mediaId);
+	await page.goto(`/media/${mediaId}`);
+
+	// Finished on its own page: the stars are right there, so the rating waits for the next page (#123)
+	const saved = page.waitForResponse((r) => r.url().includes('?/update') && r.ok());
+	await page.locator('label', { hasText: 'Completed' }).click();
+	await saved;
+	const rate = page.getByRole('dialog', { name: 'Finished! How was it?' });
+	await expect(rate).toBeHidden();
+	await page.getByRole('link', { name: 'Library' }).first().click();
+	await expect(rate).toBeVisible();
+	await rate.getByRole('button', { name: 'Later' }).click();
+	await expect(rate).toBeHidden();
+
+	// Removing it stays on the page, with a toast
+	await page.goto(`/media/${mediaId}`);
+	await page.getByRole('button', { name: 'Remove' }).first().click();
+	await page.locator('button[formaction="?/remove"]').click();
+	await expect(page.getByText('Removed from your library')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+});

@@ -29,7 +29,7 @@ export async function signUp(page: Page): Promise<User> {
 }
 
 /** A work in the catalogue, found by the local search. */
-export async function seedMedia(type: 'tv' | 'book', title: string, totalUnits: number) {
+export async function seedMedia(type: 'movie' | 'tv' | 'book', title: string, totalUnits: number) {
 	const [row] = await db
 		.insert(media)
 		.values({ type, title, totalUnits })

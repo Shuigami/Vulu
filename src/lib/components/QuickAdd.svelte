@@ -9,6 +9,7 @@
 	import { changeDate } from '#lib/completion.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -176,6 +177,11 @@
 		if (result?.type === 'success') {
 			r.entry = { status: as, progress: as === 'completed' ? (r.totalUnits ?? 0) : n };
 			const id = r.id;
+			// Finished without stars: asked on the next page (#123)
+			if (as === 'completed' && id !== null)
+				askRating({ mediaId: id, title: r.title, type: r.type }, rating ? rating * 10 : null, {
+					later: true
+				});
 			toast(
 				m.quickAdd.added(r.title, statusName(m, as, r.type).toLowerCase()),
 				undefined,
