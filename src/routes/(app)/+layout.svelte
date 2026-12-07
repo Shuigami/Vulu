@@ -110,12 +110,6 @@
 		await invalidateAll();
 		await goto(resolve(''));
 	}
-	// Media and episode pages: their action bar sits right above the tab bar, so the add button
-	// stays inside it instead of rising over that bar
-	const flatAdd = $derived(
-		page.route.id === '/(app)/media/[id]' ||
-			page.route.id === '/(app)/media/[id]/episodes/[episodeId]'
-	);
 </script>
 
 <svelte:window
@@ -311,13 +305,17 @@
 >
 	{#each links.slice(0, 2) as link (link.href)}{@render navLink(link)}{/each}
 	{#if data.user}
-		<!-- Raised out of the bar, except on media and episode pages where their action bar sits
-		     right above -->
-		<div class="flex justify-center {flatAdd ? 'items-center' : 'items-start'}">
+		<!-- Raised out of the bar, except on media pages where their action bar sits right above -->
+		<div
+			class="flex justify-center {page.route.id === '/(app)/media/[id]'
+				? 'items-center'
+				: 'items-start'}"
+		>
 			<button
 				type="button"
 				aria-label={m.quickAdd.title}
-				class="flex cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent ring-4 ring-bg {flatAdd
+				class="flex cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent ring-4 ring-bg {page
+					.route.id === '/(app)/media/[id]'
 					? 'size-11'
 					: '-mt-5 size-14 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)]'}"
 				onclick={() => quickAdd?.open()}
