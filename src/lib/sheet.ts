@@ -1,0 +1,79 @@
+// Bottom sheets (<dialog> shown from the bottom on phones): dragged down, they follow the
+// finger and close past a distance or on a quick flick; otherwise they spring back.
+
+/** Drags starting on these keep their own behaviour (typing, the stars, sliders). */
+const IGNORED = 'input, textarea, select, [data-no-swipe]';
+/** Phones only: wider screens show a centred dialog (md breakpoint). */
+const PHONE = '(max-width: 767.98px)';
+const CLOSE_PX = 90;
+const FLICK = 0.6; // px/ms
+
+export function sheetdrag(dialog: HTMLDialogElement) {
+	let start: { y: number; at: number; id: number } | null = null;
+	let dy = 0;
+	let dragging = false;
+	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	function onDown(e: PointerEvent) {
+		if (e.pointerType === 'mouse' || !e.isPrimary || !matchMedia(PHONE).matches) return;
+		if ((e.target as Element | null)?.closest(IGNORED)) return;
+		start = { y: e.clientY, at: e.timeStamp, id: e.pointerId };
+		dy = 0;
+		dragging = false;
+	}
+	function onMove(e: PointerEvent) {
+		if (start?.id !== e.pointerId) return;
+		dy = Math.max(0, e.clientY - start.y);
+		if (!dragging && dy < 6) return;
+		dragging = true;
+		dialog.style.transition = 'none';
+		dialog.style.translate = `0 ${dy}px`;
+	}
+	function onUp(e: PointerEvent) {
+		if (start?.id !== e.pointerId) return;
+		const speed = dy / Math.max(1, e.timeStamp - start.at);
+		start = null;
+		if (!dragging) return;
+		dragging = false;
+		const close = e.type === 'pointerup' && (dy > CLOSE_PX || speed > FLICK);
+		const ms = reduced() ? 0 : close ? 180 : 220;
+		dialog.style.transition = `translate ${ms}ms ${close ? 'ease-in' : 'cubic-bezier(0.34, 1.4, 0.64, 1)'}`;
+		dialog.style.translate = close ? '0 100%' : '';
+		setTimeout(() => {
+			if (close) dialog.close();
+			dialog.style.transition = '';
+			dialog.style.translate = '';
+		}, ms);
+	}
+	// A drag is not a tap: the click that ends it does not reach a button
+	function onClick(e: MouseEvent) {
+		if (dy > 6) {
+			e.preventDefault();
+			e.stopPropagation();
+			dy = 0;
+		}
+	}
+
+	// The browser must not take the drag for a scroll, unless the sheet is taller than the screen
+	// (then it scrolls, and is closed with its button or a tap outside)
+	const fit = () =>
+		(dialog.style.touchAction = dialog.scrollHeight > dialog.clientHeight + 1 ? '' : 'none');
+	const observer = new ResizeObserver(fit);
+	observer.observe(dialog);
+
+	dialog.addEventListener('pointerdown', onDown);
+	dialog.addEventListener('pointermove', onMove);
+	dialog.addEventListener('pointerup', onUp);
+	dialog.addEventListener('pointercancel', onUp);
+	dialog.addEventListener('click', onClick, true);
+	return {
+		destroy() {
+			observer.disconnect();
+			dialog.removeEventListener('pointerdown', onDown);
+			dialog.removeEventListener('pointermove', onMove);
+			dialog.removeEventListener('pointerup', onUp);
+			dialog.removeEventListener('pointercancel', onUp);
+			dialog.removeEventListener('click', onClick, true);
+		}
+	};
+}

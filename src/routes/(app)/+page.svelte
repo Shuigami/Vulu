@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { flushSync, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import type { TransitionConfig } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -129,6 +129,8 @@
 	};
 	// "Page reached" sheet (#138): a long press on +1, or a tap on the figure
 	let sheet = $state<Resume | null>(null);
+	// Mounted within the tap, so its field can take the focus there (iOS keyboard)
+	const openSheet = (e: Resume) => flushSync(() => (sheet = e));
 	async function saveProgress(e: Resume, progress: number) {
 		bumped[e.id] = progress;
 		pending = e.id;
@@ -352,7 +354,7 @@
 													type="button"
 													class="relative z-10 -mx-1 cursor-pointer self-start rounded-md px-1 text-left text-[13px] text-muted tabular-nums hover:bg-surface-2"
 													aria-label={m.progressSheet.openLabel(e.title)}
-													onclick={() => (sheet = e)}
+													onclick={() => openSheet(e)}
 												>
 													{#key progress}<strong in:pop class="inline-block font-semibold text-ink"
 															>{progress}</strong
@@ -369,7 +371,7 @@
 											use:longpress={{
 												onpress: () => {
 													if (position) return;
-													sheet = e;
+													openSheet(e);
 													haptic('tap');
 												},
 												ignore: ''

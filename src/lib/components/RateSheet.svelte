@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sheetdrag } from '#lib/sheet.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { deserialize } from '$app/forms';
@@ -46,13 +47,14 @@
 <!-- A sheet from the bottom on phones, a centred dialog on wider screens (like CompletionDate) -->
 <dialog
 	bind:this={dialog}
+	use:sheetdrag
 	aria-labelledby="rate-title"
 	onclose={() => (rating.target = null)}
 	onclick={(e) => e.target === dialog && dialog.close()}
 	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
 >
 	<form
-		class="flex flex-col gap-4 p-4 pb-[calc(1.25rem+var(--nav-pad,0px))] sm:p-5"
+		class="flex flex-col gap-4 p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-5"
 		onsubmit={(e) => {
 			e.preventDefault();
 			save();

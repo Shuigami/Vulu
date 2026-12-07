@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sheetdrag } from '#lib/sheet.ts';
 	// "Page reached" (#138): jump to a page, chapter or episode in one go from a card, instead of
 	// tapping +1 again and again. A long press on +1 (right click, context menu key) or a tap on
 	// the figure opens it.
@@ -42,13 +43,21 @@
 				: cap(value)
 	);
 
+	/** Focused and selected, so typing replaces the current value. */
+	const focusField = () => {
+		input?.focus();
+		input?.select();
+	};
 	$effect(() => {
-		if (!dialog?.open) {
-			value = progress;
-			dialog?.showModal();
-			// Selected, so typing replaces the current value; the numeric keyboard opens at once
-			requestAnimationFrame(() => input?.select());
-		}
+		if (dialog?.open) return;
+		value = progress;
+		dialog?.showModal();
+		// iOS opens the keyboard only for a focus made during a gesture: the opener mounts this
+		// sheet synchronously (flushSync) in its tap. A long press opens it with the finger still
+		// down, outside any gesture: the keyboard comes when the finger lifts.
+		focusField();
+		window.addEventListener('touchend', focusField, { once: true, capture: true });
+		return () => window.removeEventListener('touchend', focusField, { capture: true });
 	});
 
 	function setMode(next: boolean) {
@@ -76,13 +85,14 @@
 <!-- A sheet from the bottom on phones, a centred dialog on wider screens (like CompletionDate) -->
 <dialog
 	bind:this={dialog}
+	use:sheetdrag
 	aria-labelledby="progress-sheet-title"
 	{onclose}
 	onclick={(e) => e.target === dialog && dialog.close()}
 	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
 >
 	<form
-		class="flex flex-col gap-4 p-4 pb-[calc(1.25rem+var(--nav-pad,0px))] sm:p-5"
+		class="flex flex-col gap-4 p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-5"
 		onsubmit={(e) => {
 			e.preventDefault();
 			save(target);
