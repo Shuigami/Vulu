@@ -2,6 +2,8 @@
 	import { fly } from 'svelte/transition';
 	import { dismiss, toasts } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import RatePrompt from '#lib/components/RatePrompt.svelte';
+	import { page } from '$app/state';
 
 	const m = $derived(i18n.m);
 
@@ -42,4 +44,6 @@
 			{/if}
 		</div>
 	{/each}
+	<!-- "Rate it" after finishing a work (#123), with the toasts: signed-in pages only -->
+	{#if page.data.user}<RatePrompt />{/if}
 </div>

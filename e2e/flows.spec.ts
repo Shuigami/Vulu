@@ -172,4 +172,18 @@ test.describe('on iOS', () => {
 		await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 		expect(saves).toEqual(['?/remove']);
 	});
+
+	test('"Rate it" on the notice opens the rating sheet', async ({ page }) => {
+		const user = await signUp(page);
+		const title = `Book ${unique()}`;
+		await seedInProgress(user.id, await seedMedia('book', title, 100));
+		await page.goto('/');
+		await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
+		const sheet = page.getByRole('dialog', { name: 'Page reached' });
+		await sheet.getByRole('spinbutton').fill('100');
+		await sheet.getByRole('spinbutton').press('Enter');
+		// The switch the haptics put in each button must not shrink what can be tapped
+		await page.getByRole('button', { name: '★ Rate it' }).click();
+		await expect(page.getByRole('dialog', { name: 'Finished! How was the read?' })).toBeVisible();
+	});
 });
