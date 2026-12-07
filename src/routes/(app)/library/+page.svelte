@@ -264,7 +264,12 @@
 											// The last unit finishes the work: ask for a rating (#123)
 											if (result.data?.completed)
 												askRating(
-													{ mediaId: e.mediaId, title: e.title, type: e.type },
+													{
+														mediaId: e.mediaId,
+														title: e.title,
+														type: e.type,
+														posterUrl: e.posterUrl
+													},
 													result.data.score as number | null
 												);
 										} else {

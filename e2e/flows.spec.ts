@@ -100,6 +100,10 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	await sheet.getByRole('button', { name: 'Finished reading' }).click();
 	await expect(sheet).toContainText('Pages 241 to 300 will be counted as read.');
 	await sheet.getByRole('button', { name: 'Yes, finished' }).click();
+	// A discreet notice first, blocking nothing; its tap opens the rating sheet
+	const notice = page.getByRole('status').filter({ hasText: 'Rate it' });
+	await expect(notice).toContainText(title);
+	await notice.getByRole('button', { name: new RegExp(title) }).click();
 	const rate = page.getByRole('dialog', { name: 'Finished! How was the read?' });
 	await expect(rate).toBeVisible();
 	await rate.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
@@ -126,12 +130,12 @@ test('a movie finished on its page is rated on the next page, and can be removed
 	const saved = page.waitForResponse((r) => r.url().includes('?/update') && r.ok());
 	await page.locator('label', { hasText: 'Completed' }).click();
 	await saved;
-	const rate = page.getByRole('dialog', { name: 'Finished! How was it?' });
-	await expect(rate).toBeHidden();
+	const notice = page.getByRole('status').filter({ hasText: 'Rate it' });
+	await expect(notice).toBeHidden();
 	await page.getByRole('link', { name: 'Library' }).first().click();
-	await expect(rate).toBeVisible();
-	await rate.getByRole('button', { name: 'Later' }).click();
-	await expect(rate).toBeHidden();
+	await expect(notice).toContainText(title);
+	await notice.getByRole('button', { name: 'Not now' }).click();
+	await expect(notice).toBeHidden();
 
 	// Removing it stays on the page, with a toast
 	await page.goto(`/media/${mediaId}`);

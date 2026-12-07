@@ -7,6 +7,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import CompletionDate from '#lib/components/CompletionDate.svelte';
 	import RateSheet from '#lib/components/RateSheet.svelte';
+	import RatePrompt from '#lib/components/RatePrompt.svelte';
 	import { askPendingRating } from '#lib/rating.svelte.ts';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
@@ -329,4 +330,4 @@
 </nav>
 
 <Toaster />
-{#if data.user}<CompletionDate /><RateSheet />{/if}
+{#if data.user}<CompletionDate /><RatePrompt /><RateSheet />{/if}

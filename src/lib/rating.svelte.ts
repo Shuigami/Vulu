@@ -1,12 +1,32 @@
-/** The rating asked when a work is finished (#123): RateSheet.svelte, in the app layout. */
+/**
+ * The rating asked when a work is finished (#123): first a discreet notice (RatePrompt.svelte,
+ * nothing blocked, gone after a few seconds), whose tap opens the rating sheet (RateSheet.svelte).
+ * Both live in the app layout.
+ */
 import type { MediaType } from './labels';
 
-export type RatingTarget = { mediaId: number; title: string; type: MediaType };
+export type RatingTarget = {
+	mediaId: number;
+	title: string;
+	type: MediaType;
+	posterUrl?: string | null;
+};
 
 /** Kept for the session: a work finished on its own page is asked about on the next page. */
 const KEY = 'vulu:rate-next';
 
-export const rating = $state<{ target: RatingTarget | null }>({ target: null });
+export const rating = $state<{
+	/** The notice on screen. */
+	prompt: RatingTarget | null;
+	/** The rating sheet, open. */
+	target: RatingTarget | null;
+}>({ prompt: null, target: null });
+
+/** The notice was tapped: on to the rating sheet. */
+export function openRating() {
+	rating.target = rating.prompt;
+	rating.prompt = null;
+}
 
 function pending(): RatingTarget | null {
 	try {
@@ -27,13 +47,14 @@ export function askRating(
 	{ later = false } = {}
 ) {
 	if (score != null) return;
-	if (!later) rating.target = target;
+	if (!later) rating.prompt = target;
 	else sessionStorage.setItem(KEY, JSON.stringify(target));
 }
 
 /** Rated (or removed) meanwhile: nothing left to ask. */
 export function forgetRating(mediaId: number) {
 	if (pending()?.mediaId === mediaId) sessionStorage.removeItem(KEY);
+	if (rating.prompt?.mediaId === mediaId) rating.prompt = null;
 }
 
 /** After each navigation (app layout): asks about a work finished on the page left. */
@@ -41,5 +62,5 @@ export function askPendingRating(pathname: string) {
 	const next = pending();
 	if (!next || pathname === `/media/${next.mediaId}`) return;
 	sessionStorage.removeItem(KEY);
-	rating.target ??= next;
+	if (!rating.target) rating.prompt = next;
 }

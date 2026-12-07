@@ -29,7 +29,7 @@
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
-	import { askRating } from '#lib/rating.svelte.ts';
+	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import type { EntryChange } from '#lib/server/library.ts';
 
 	const m = $derived(i18n.m);
@@ -123,7 +123,7 @@
 	const rateIfDone = (e: Resume, change: { completed?: unknown; score?: unknown } | undefined) => {
 		if (change?.completed)
 			askRating(
-				{ mediaId: e.mediaId, title: e.title, type: e.type },
+				{ mediaId: e.mediaId, title: e.title, type: e.type, posterUrl: e.posterUrl },
 				change.score as number | null
 			);
 	};
@@ -143,8 +143,8 @@
 					changeDate({ mediaId: e.mediaId, type: e.type }, m.completion.change)
 				);
 			else toast(m.progressSheet.saved(e.title, e.type, progress), () => restore(e, change.undo));
-			await invalidateAll();
 			rateIfDone(e, change);
+			await invalidateAll();
 		} catch {
 			toastError(m.home.progressFailed);
 		}
@@ -156,7 +156,10 @@
 		try {
 			const { undo } = (await post('?/status', { entryId: e.id, status })) as { undo: StatusUndo };
 			if (status === 'completed')
-				askRating({ mediaId: e.mediaId, title: e.title, type: e.type }, e.score);
+				askRating(
+					{ mediaId: e.mediaId, title: e.title, type: e.type, posterUrl: e.posterUrl },
+					e.score
+				);
 			toast(
 				m.home.statusChanged(e.title, statusName(m, status, e.type).toLowerCase()),
 				() => restore(e, undo),
@@ -172,6 +175,8 @@
 		delete removed[e.id];
 	}
 	async function restore(e: Resume, undo: StatusUndo) {
+		// Not finished any more: no rating to ask
+		forgetRating(e.mediaId);
 		try {
 			await post('?/undoStatus', { entryId: e.id, undo: JSON.stringify(undo) });
 		} catch {
@@ -382,9 +387,9 @@
 												bumped[e.id] = progress + 1;
 												return async ({ update, result }) => {
 													if (result.type === 'success') {
+														rateIfDone(e, result.data);
 														await update();
 														haptic('success');
-														rateIfDone(e, result.data);
 													} else toastError(m.home.progressFailed);
 													pending = null;
 													delete bumped[e.id];

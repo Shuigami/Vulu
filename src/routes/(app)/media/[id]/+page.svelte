@@ -315,9 +315,13 @@
 		if (was !== 'completed' && data.entry?.status === 'completed') {
 			toast(m.completion.logged(read), undefined, changeDate(dateTarget, m.completion.change));
 			// The stars are right here: asked on the next page, if still not rated by then
-			askRating({ mediaId: work.id, title: work.title, type: work.type }, data.entry.score, {
-				later: true
-			});
+			askRating(
+				{ mediaId: work.id, title: work.title, type: work.type, posterUrl: work.posterUrl },
+				data.entry.score,
+				{
+					later: true
+				}
+			);
 		}
 	};
 	// The details line: start (not for movies), earlier runs, the edition's count
@@ -553,9 +557,13 @@
 					await update();
 					const added = data.entry;
 					if (result.type === 'success' && added?.status === 'completed')
-						askRating({ mediaId: work.id, title: work.title, type: work.type }, added.score, {
-							later: true
-						});
+						askRating(
+							{ mediaId: work.id, title: work.title, type: work.type, posterUrl: work.posterUrl },
+							added.score,
+							{
+								later: true
+							}
+						);
 					if (result.type === 'success' && added)
 						toast(
 							m.media.added,

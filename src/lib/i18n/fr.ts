@@ -104,6 +104,9 @@ const fr: Messages = {
 		openLabel: (title: string) => `Saisir la progression de ${title}`
 	},
 	rate: {
+		done: (read: boolean): string => (read ? 'Lecture terminée' : 'Visionnage terminé'),
+		cta: 'Noter',
+		dismiss: 'Pas maintenant',
 		title: (read: boolean) => (read ? 'Terminé ! Ta lecture ?' : 'Terminé ! Ton avis ?'),
 		review: 'Un mot dessus ? (facultatif, une critique que les autres membres peuvent lire)',
 		later: 'Plus tard',

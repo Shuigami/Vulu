@@ -115,6 +115,9 @@ export default {
 		openLabel: (title: string) => `Set the progress of ${title}`
 	},
 	rate: {
+		done: (read: boolean): string => (read ? 'Finished reading' : 'Finished watching'),
+		cta: 'Rate it',
+		dismiss: 'Not now',
 		title: (read: boolean): string =>
 			read ? 'Finished! How was the read?' : 'Finished! How was it?',
 		review: 'A word about it? (optional, a review other members can read)',

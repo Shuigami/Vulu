@@ -179,9 +179,13 @@
 			const id = r.id;
 			// Finished without stars: asked on the next page (#123)
 			if (as === 'completed' && id !== null)
-				askRating({ mediaId: id, title: r.title, type: r.type }, rating ? rating * 10 : null, {
-					later: true
-				});
+				askRating(
+					{ mediaId: id, title: r.title, type: r.type, posterUrl: r.posterUrl },
+					rating ? rating * 10 : null,
+					{
+						later: true
+					}
+				);
 			toast(
 				m.quickAdd.added(r.title, statusName(m, as, r.type).toLowerCase()),
 				undefined,
