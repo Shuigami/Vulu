@@ -11,12 +11,14 @@ const FLICK = 0.6; // px/ms
 // While a sheet is open on a phone the page under it cannot scroll. Otherwise iOS, focusing a field
 // again after the keyboard was closed, scrolls the page past the bottom of the layout viewport,
 // where fixed elements (the sheet, its veil) are not drawn: the page shows under the keyboard.
-// Whatever iOS still shows beyond the page (under and around the keys) is the root's background:
-// it takes the sheet's colour meanwhile (the body keeps the page's own).
+// What iOS still shows below the layout viewport (behind the keyboard's floating bar) is the
+// page's background: the root and the body take the sheet's colour meanwhile (under the veil,
+// the difference does not show).
 let locks = 0;
 let lockedAt = 0;
 function lockPage(color: string) {
 	document.documentElement.style.backgroundColor = color;
+	document.body.style.backgroundColor = color;
 	if (locks++ > 0) return;
 	lockedAt = scrollY;
 	const body = document.body.style;
@@ -29,7 +31,7 @@ function unlockPage() {
 	if (--locks > 0) return;
 	locks = 0;
 	const body = document.body.style;
-	body.position = body.top = body.left = body.right = body.overflow = '';
+	body.position = body.top = body.left = body.right = body.overflow = body.backgroundColor = '';
 	document.documentElement.style.backgroundColor = '';
 	scrollTo({ top: lockedAt, behavior: 'instant' });
 }
