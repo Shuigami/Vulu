@@ -62,16 +62,16 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 	observer.observe(dialog);
 
 	// The on-screen keyboard covers the bottom of the layout viewport without resizing it (iOS,
-	// Android Chrome): the sheet sits right above it, shorter if needed, and drops the
-	// home-indicator padding the keyboard already covers.
+	// Android Chrome): the sheet grows its bottom padding by the keyboard's height, so its
+	// content sits right above the keyboard and its own background (not the veil) runs behind
+	// it. The home-indicator padding is dropped: the keyboard covers it.
 	const vv = window.visualViewport;
 	function aboveKeyboard() {
 		if (!vv) return;
 		const keyboard = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
 		const up = keyboard > 40 && matchMedia(PHONE).matches;
-		dialog.style.bottom = up ? `${keyboard}px` : '';
-		dialog.style.maxHeight = up ? `${Math.floor(vv.height) - 8}px` : '';
-		dialog.style.setProperty('--sheet-pb', up ? '1rem' : '');
+		dialog.style.setProperty('--sheet-pb', up ? `calc(1rem + ${keyboard}px)` : '');
+		dialog.style.maxHeight = up ? `${innerHeight - Math.round(vv.offsetTop) - 8}px` : '';
 	}
 	vv?.addEventListener('resize', aboveKeyboard);
 	vv?.addEventListener('scroll', aboveKeyboard);
