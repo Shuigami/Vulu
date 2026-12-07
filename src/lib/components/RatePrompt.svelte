@@ -2,6 +2,7 @@
 	// "Finished: rate it?" (#123): a small notice with the toasts, in the spirit of a check-in
 	// notification. It blocks nothing and leaves on its own; "Rate it" opens the rating sheet.
 	import { fly } from 'svelte/transition';
+	import { backOut, cubicIn } from 'svelte/easing';
 	import Poster from '#lib/components/Poster.svelte';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { openRating, rating } from '#lib/rating.svelte.ts';
@@ -13,15 +14,17 @@
 	const read = $derived(prompt?.type === 'manga' || prompt?.type === 'book');
 	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-	// Leaves after a while; a mouse resting on it keeps it (a finger never "rests": touch screens
-	// may not send the leave event, which would keep it forever)
+	// Leaves when its countdown bar runs out; a mouse resting on it pauses the bar (a finger never
+	// "rests": touch screens may not send the leave event, which would keep it forever). Without
+	// motion there is no bar: a timer instead.
 	let hovered = $state(false);
+	const leave = (shown: typeof prompt) => {
+		if (rating.prompt === shown) rating.prompt = null;
+	};
 	$effect(() => {
-		if (!prompt || hovered) return;
+		if (!prompt || hovered || !reduced()) return;
 		const shown = prompt;
-		const timer = setTimeout(() => {
-			if (rating.prompt === shown) rating.prompt = null;
-		}, SHOWN_MS);
+		const timer = setTimeout(() => leave(shown), SHOWN_MS);
 		return () => clearTimeout(timer);
 	});
 </script>
@@ -31,10 +34,11 @@
 		<div
 			role="group"
 			aria-label={m.rate.done(read)}
-			transition:fly={{ y: 16, duration: reduced() ? 0 : 200 }}
+			in:fly|global={{ y: 48, duration: reduced() ? 0 : 420, easing: backOut, opacity: 0 }}
+			out:fly|global={{ y: 24, duration: reduced() ? 0 : 200, easing: cubicIn, opacity: 0 }}
 			onpointerenter={(e) => e.pointerType === 'mouse' && (hovered = true)}
 			onpointerleave={() => (hovered = false)}
-			class="pointer-events-auto flex w-full max-w-md items-center gap-2 card rounded-2xl p-2 shadow-xl md:w-[26rem]"
+			class="pointer-events-auto relative flex w-full max-w-md items-center gap-2 overflow-hidden card rounded-2xl p-2 shadow-xl md:w-[26rem]"
 		>
 			<button
 				type="button"
@@ -71,6 +75,32 @@
 					stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg
 				></button
 			>
+			<!-- What is left of its time -->
+			<span
+				aria-hidden="true"
+				class="countdown absolute inset-x-0 bottom-0 h-0.5 origin-left bg-accent/70"
+				style:animation-duration="{SHOWN_MS}ms"
+				style:animation-play-state={hovered ? 'paused' : 'running'}
+				onanimationend={() => leave(prompt)}
+			></span>
 		</div>
 	{/key}
 {/if}
+
+<style>
+	.countdown {
+		animation-name: countdown;
+		animation-timing-function: linear;
+		animation-fill-mode: forwards;
+	}
+	@keyframes countdown {
+		to {
+			scale: 0 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.countdown {
+			display: none;
+		}
+	}
+</style>

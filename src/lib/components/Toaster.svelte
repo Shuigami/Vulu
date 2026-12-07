@@ -10,11 +10,12 @@
 	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 
-<!-- Above the mobile tab bar and the media page +1 bar, in the corner on wider screens -->
+<!-- Right above the mobile tab bar and the bars over it (--bar-h, bottombar.ts), in the corner on
+     wider screens -->
 <div
 	role="status"
 	aria-live="polite"
-	class="pointer-events-none fixed inset-x-4 bottom-36 z-50 flex flex-col items-center gap-2 md:inset-x-auto md:right-6 md:bottom-6 md:items-end"
+	class="pointer-events-none fixed inset-x-4 bottom-[calc(var(--nav-h)+max(var(--nav-pad),var(--bar-h,0px))+0.75rem)] z-50 flex flex-col items-center gap-2 transition-[bottom] md:inset-x-auto md:right-6 md:bottom-6 md:items-end"
 >
 	{#each toasts as t (t.id)}
 		<div

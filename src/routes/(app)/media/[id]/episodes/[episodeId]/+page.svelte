@@ -12,6 +12,7 @@
 	import { postAction, toastError } from '#lib/toast.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { bottombar } from '#lib/bottombar.ts';
 
 	const m = $derived(i18n.m);
 
@@ -304,6 +305,7 @@
 {#if data.user}
 	<!-- Phones: seen and next stay under the thumb -->
 	<div
+		use:bottombar
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
 	>
 		<button

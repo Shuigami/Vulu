@@ -31,6 +31,7 @@
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
+	import { bottombar } from '#lib/bottombar.ts';
 
 	const m = $derived(i18n.m);
 
@@ -571,6 +572,7 @@
 							added.status === 'completed' ? changeDate(dateTarget, m.completion.change) : undefined
 						);
 				}}
+			use:bottombar
 			class="flex flex-wrap items-center gap-x-7 gap-y-4 card rounded-[22px] px-6 py-5 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom]"
 		>
 			<!-- Phones: a bar fixed above the tab bar, so the synopsis stays in view -->
@@ -1706,6 +1708,7 @@
 
 {#if entry && unit && !trackingVisible && (!total || progress < total)}
 	<div
+		use:bottombar
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
 	>
 		{#if nextUp}
