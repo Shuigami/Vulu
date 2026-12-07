@@ -37,7 +37,7 @@
 		const action = t.episode
 			? `${resolve('/(app)/media/[id]/episodes/[episodeId]', { id: String(t.mediaId), episodeId: String(t.episode.id) })}?/rate`
 			: `${resolve('/(app)/media/[id]', { id: String(t.mediaId) })}?/rate`;
-		const fields = t.episode ? { halves } : { halves, review };
+		const fields: Record<string, string | number> = t.episode ? { halves } : { halves, review };
 		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? deserialize(await res.text()) : null;
 		pending = false;

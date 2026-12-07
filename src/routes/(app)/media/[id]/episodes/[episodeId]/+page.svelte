@@ -54,7 +54,18 @@
 		if (result?.type !== 'success') return toastError(m.quickAdd.failed);
 		const episode = result.data?.episode as EpisodeToRate | null | undefined;
 		// Seen here, where the stars are: asked on the next page if still not rated (#123)
-		if (action === 'episode' && episode) askRating({ ...work, episode }, null, { later: true });
+		if (action === 'episode' && episode)
+			askRating(
+				{
+					mediaId: work.id,
+					title: work.title,
+					type: work.type,
+					posterUrl: work.posterUrl,
+					episode
+				},
+				null,
+				{ later: true }
+			);
 		if (action === 'rate') forgetRating(work.id, ep.id);
 	}
 	// The season strip opens on this episode, without scrolling the page itself, then slides

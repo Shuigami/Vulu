@@ -90,6 +90,15 @@ test('an episode seen with +1 is rated from the notice, stars only (#123)', asyn
 	await expect(notice).toBeHidden();
 	await page.getByRole('link', { name: 'Library' }).first().click();
 	await expect(notice).toContainText(`${title} · S1E2`);
+	await notice.getByRole('button', { name: 'Rate it' }).click();
+	const rate2 = page.getByRole('dialog', { name: 'What did you think of S1E2?' });
+	await rate2.getByRole('button', { name: '3 stars out of 5', exact: true }).click();
+	await rate2.getByRole('button', { name: 'Save' }).click();
+	await expect(rate2).toBeHidden();
+	await page.goto(`/media/${mediaId}/episodes/${e2}`);
+	await expect(
+		page.getByRole('button', { name: '3 stars out of 5', exact: true }).first()
+	).toHaveAttribute('aria-pressed', 'true');
 
 	await page.goto(`/media/${mediaId}/episodes/${e1}`);
 	await expect(page.getByRole('button', { name: '4 stars out of 5', exact: true })).toHaveAttribute(
