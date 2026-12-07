@@ -112,6 +112,9 @@ function attachSwitch(button: HTMLButtonElement) {
 		button.focus({ preventScroll: true });
 		button.click();
 	});
+	// Toggling it is not a change of the form around: forms saved on change (the media page's
+	// tracking card) would otherwise submit again on every tap, e.g. right after "Remove"
+	for (const type of ['input', 'change']) sw.addEventListener(type, (e) => e.stopPropagation());
 	if (getComputedStyle(button).position === 'static') button.style.position = 'relative';
 	button.append(sw);
 }

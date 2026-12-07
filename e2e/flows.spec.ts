@@ -144,3 +144,32 @@ test('a movie finished on its page is rated on the next page, and can be removed
 	await expect(page.getByText('Removed from your library')).toBeVisible();
 	await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 });
+
+test.describe('on iOS', () => {
+	// iOS Safari has no vibrate(): haptics.ts puts an invisible switch in every button instead
+	test.use({
+		userAgent:
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+	});
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript(() => delete (Navigator.prototype as { vibrate?: unknown }).vibrate);
+	});
+
+	test('the haptic switches do not submit the tracking card again', async ({ page }) => {
+		const user = await signUp(page);
+		const title = `Movie ${unique()}`;
+		const mediaId = await seedMedia('movie', title, 1);
+		await seedInProgress(user.id, mediaId);
+		const saves: string[] = [];
+		page.on('request', (r) => r.method() === 'POST' && saves.push(new URL(r.url()).search));
+		await page.goto(`/media/${mediaId}`);
+
+		// Removing used to post "?/update" right after "?/remove" (the switch's change event
+		// bubbled to the form saved on change), and the page fell on "Error 204"
+		await page.getByRole('button', { name: 'Remove' }).first().click();
+		await page.locator('button[formaction="?/remove"]').click();
+		await expect(page.getByText('Removed from your library')).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+		expect(saves).toEqual(['?/remove']);
+	});
+});
