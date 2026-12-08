@@ -12,9 +12,11 @@ import {
 	syncEpisodes
 } from '../lib/server/catalogue';
 import { createDb } from '../lib/server/db';
+import { mediaWithoutColor, updateColor } from '../lib/server/color';
 import {
 	QUEUES,
 	type DiscoverJob,
+	type ColorJob,
 	type EpisodesJob,
 	type FranchiseJob,
 	type JellyfinJob,
@@ -102,6 +104,8 @@ await boss.work<ImportJob, ImportOutput>(
 		console.log(`[worker] import ${type} ${externalId} -> media ${mediaId}`);
 		// Episodes come in a separate job so adding a show stays fast for the user
 		if (mediaId && hasEpisodes(type)) await boss.send(QUEUES.syncEpisodes, { mediaId });
+		// The poster's colour too (#132), after the answer the user waits for
+		if (mediaId) await boss.send(QUEUES.mediaColor, { mediaId });
 		return { mediaId };
 	}
 );
@@ -141,6 +145,21 @@ await boss.work<FranchiseJob>(QUEUES.animeFranchises, async ([job]) => {
 // shortcut: queued at every start; once done only anime that cannot form a franchise (side
 // branches, works AniList dropped) are tried again. Stop it if those become many.
 await boss.send(QUEUES.animeFranchises, {}, { singletonKey: 'franchises:all' });
+
+// Ambient colour of a work from its poster (#132): one small thumbnail per work. Without a
+// mediaId, a batch of works without one (backfill at start and daily, library imports included),
+// queued again while batches come back full.
+await boss.work<ColorJob>(QUEUES.mediaColor, async ([job]) => {
+	// A scheduled run has no data
+	const mediaId = job.data?.mediaId;
+	if (mediaId) return void (await updateColor(db, mediaId));
+	const ids = await mediaWithoutColor(db, 100);
+	for (const id of ids) await updateColor(db, id);
+	console.log(`[worker] poster colours: ${ids.length} works`);
+	if (ids.length === 100) await boss.send(QUEUES.mediaColor, {});
+});
+await boss.send(QUEUES.mediaColor, {}, { singletonKey: 'colors:all' });
+await boss.schedule(QUEUES.mediaColor, '30 4 * * *'); // daily, 04:30 UTC
 
 // Daily: re-import airing media that users follow (status, totals), which re-syncs episodes.
 await boss.work(QUEUES.refreshAiring, async () => {

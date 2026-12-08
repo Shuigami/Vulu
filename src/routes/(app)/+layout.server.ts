@@ -1,8 +1,25 @@
 import { isSpoilerMode, type SpoilerMode } from '#lib/labels.ts';
+import { db } from '#lib/server/app.ts';
+import { challengeOf } from '#lib/server/challenges.ts';
+import { currentStreak, dayKey } from '#lib/server/stats.ts';
 import type { LayoutServerLoad } from './$types';
 
+/**
+ * Milestones the app celebrates when they change (#127): the current streak and the yearly goals
+ * reached. Read again with the page data after each change (invalidateAll).
+ */
+async function milestones(userId: string) {
+	const now = new Date();
+	const [streak, goals] = await Promise.all([
+		currentStreak(db, userId, now),
+		challengeOf(db, userId, Number(dayKey(now).slice(0, 4)), userId)
+	]);
+	return { streak, goals: goals.filter((g) => g.done >= g.goal).map((g) => g.type) };
+}
+
 // Browsing is open to signed-out visitors; personal pages and actions call requireUser.
-export const load: LayoutServerLoad = ({ locals }) => ({
+export const load: LayoutServerLoad = async ({ locals }) => ({
+	milestones: locals.user ? await milestones(locals.user.id) : null,
 	user: locals.user && {
 		// Always set: the sign-up hook picks one (src/lib/server/auth)
 		username: locals.user.username!,

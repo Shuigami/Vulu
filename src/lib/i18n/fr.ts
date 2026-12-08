@@ -242,6 +242,11 @@ const fr: Messages = {
 		nothing: 'Rien dans ta bibliothèque ne tient dans ce temps-là.',
 		failed: "Impossible d'enregistrer, réessaie"
 	},
+	celebrate: {
+		completed: (title: string) => `Terminé : ${title}`,
+		streak: (n: number) => `Série de ${n} jours !`,
+		goal: (type: string) => `Objectif de l'année atteint : ${type}`
+	},
 	palette: {
 		title: 'Palette de commandes',
 		placeholder: 'Chercher une œuvre, une page, une action…',

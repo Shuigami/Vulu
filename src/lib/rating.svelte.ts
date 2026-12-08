@@ -3,6 +3,8 @@
  * nothing blocked, gone after a few seconds), whose tap opens the rating sheet (RateSheet.svelte).
  * Both live in the app layout.
  */
+import { celebrate } from './celebrate.svelte';
+import { i18n } from './i18n/page.svelte';
 import type { MediaType } from './labels';
 import type { EpisodeToRate } from './server/episodes';
 
@@ -53,6 +55,8 @@ export function askRating(
 	score: number | null | undefined,
 	{ later = false } = {}
 ) {
+	// Every call without an episode follows a completion: celebrated first (#127)
+	if (!target.episode) celebrate(i18n.m.celebrate.completed(target.title), target.type);
 	if (score != null) return;
 	if (!later) rating.prompt = target;
 	else sessionStorage.setItem(KEY, JSON.stringify(target));

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
+	import { afterNavigate, goto, invalidateAll, onNavigate } from '$app/navigation';
+	import { pageTransition, showSkeleton as revealSkeleton } from '#lib/view-transitions.ts';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
@@ -11,6 +12,9 @@
 	import { askPendingRating } from '#lib/rating.svelte.ts';
 	import { flush, loadQueue } from '#lib/offline.svelte.ts';
 	import { toastError } from '#lib/toast.svelte.ts';
+	import Celebration from '#lib/components/Celebration.svelte';
+	import { celebrate, streakMilestone, trackTap } from '#lib/celebrate.svelte.ts';
+	import { untrack } from 'svelte';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
@@ -28,6 +32,13 @@
 
 	// The row of works a media page was opened from lives while browsing its works (#97)
 	afterNavigate(followNavigation);
+	// Cross-fades, and posters flying into the media page (#122); not while swiping (#97)
+	onNavigate((nav) =>
+		pageTransition(nav, {
+			skip: sliding.active,
+			hrefOf: (id) => resolve('/(app)/media/[id]', { id })
+		})
+	);
 	// A work finished on the page just left is asked about here (#123)
 	afterNavigate(({ to }) => to && askPendingRating(to.url.pathname));
 
@@ -37,6 +48,22 @@
 		const refused = await flush(() => invalidateAll());
 		if (refused) toastError(m.offline.refused(refused));
 	}
+	// Streak and yearly goal milestones (#127): celebrated when the page data says one was just
+	// crossed, never on the first reading
+	let seen: { streak: number; goals: string[] } | null = null;
+	$effect(() => {
+		const now = data.milestones;
+		untrack(() => {
+			if (now && seen) {
+				const streak = streakMilestone(seen.streak, now.streak);
+				if (streak) celebrate(m.celebrate.streak(streak));
+				for (const type of now.goals)
+					if (!seen.goals.includes(type)) celebrate(m.celebrate.goal(m.typePlural[type]), type);
+			}
+			seen = now;
+		});
+	});
+
 	onMount(() => {
 		loadQueue();
 		void sync();
@@ -50,9 +77,17 @@
 	let showSkeleton = $state(false);
 	$effect(() => {
 		if (!loadingMedia) return void (showSkeleton = false);
+		const id = navigating.to?.params?.id;
 		const timer = setTimeout(() => {
-			showSkeleton = true;
-			scrollTo(0, 0);
+			// The card's poster flies into the placeholder (#122)
+			revealSkeleton(
+				() => {
+					showSkeleton = true;
+					scrollTo(0, 0);
+				},
+				navigating.to?.route.id === '/(app)/media/[id]' ? id : undefined,
+				(work) => resolve('/(app)/media/[id]', { id: work })
+			);
 		}, 150);
 		return () => clearTimeout(timer);
 	});
@@ -129,6 +164,7 @@
 
 <svelte:window
 	ononline={sync}
+	onpointerdowncapture={trackTap}
 	onscroll={onScroll}
 	onclick={(e) => {
 		if (menu?.open && !e.composedPath().includes(menu)) menu.open = false;
@@ -283,6 +319,7 @@
 	<QuickAdd bind:this={quickAdd} />
 {/if}
 <CommandPalette signedIn={!!data.user} />
+<Celebration />
 
 {#snippet navLink(link: (typeof links)[number])}
 	{@const current = isCurrent(link.href)}

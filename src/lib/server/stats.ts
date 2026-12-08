@@ -341,3 +341,26 @@ export async function userStats(
 }
 
 export type UserStats = Awaited<ReturnType<typeof userStats>>;
+
+/**
+ * The current streak alone (#127, celebrations at 7, 30 and 100 days): days with activity that
+ * the stats page counts (no imports, exact dates), up to the last 101 days.
+ */
+export async function currentStreak(db: Db, userId: string, now = new Date()) {
+	const today = dayKey(now);
+	const rows = await db
+		.selectDistinct({ day: sql<string>`to_char(${local}, 'YYYY-MM-DD')` })
+		.from(activityEvents)
+		.where(
+			and(
+				eq(activityEvents.userId, userId),
+				gte(activityEvents.occurredAt, new Date(now.getTime() - 101 * 86_400_000)),
+				ne(activityEvents.source, 'import'),
+				sql`(${activityEvents.precision} is null or ${activityEvents.precision} = 'day')`
+			)
+		);
+	return streaks(
+		rows.map((r) => r.day),
+		today
+	).current;
+}

@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createDb } from '../src/lib/server/db/index.ts';
 import { episodes, media, mediaTitles, seasons } from '../src/lib/server/db/schema.ts';
+import { eq } from 'drizzle-orm';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
 
 const db = createDb(process.env.DATABASE_URL!);
@@ -48,6 +49,11 @@ export async function seedInProgress(userId: string, mediaId: number) {
 	const entryId = await addToLibrary(db, userId, mediaId);
 	await updateEntry(db, userId, entryId, { status: 'in_progress' });
 	return entryId;
+}
+
+/** The poster colour the worker would have stored (#132). */
+export async function seedColor(mediaId: number, color: string) {
+	await db.update(media).set({ extra: { color } }).where(eq(media.id, mediaId));
 }
 
 /** A work in the library, planned. */

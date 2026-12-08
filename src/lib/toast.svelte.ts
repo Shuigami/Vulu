@@ -19,13 +19,20 @@ export function done() {
 	haptic('success');
 }
 
-/** A failure: `message` for a few seconds, with the error haptic. */
-export function toastError(message: string) {
-	haptic('error');
+function show(message: string) {
 	const id = next++;
 	toasts.push({ id, message });
 	if (toasts.length > 3) toasts.shift();
 	setTimeout(() => dismiss(id), 4500);
+}
+
+/** Not a failure: only where motion is reduced, in place of a celebration (#127). */
+export const toastNote = show;
+
+/** A failure: `message` for a few seconds, with the error haptic. */
+export function toastError(message: string) {
+	haptic('error');
+	show(message);
 }
 
 /** Posts `fields` to a form action of the current page, as `use:enhance` would (no redirect). */

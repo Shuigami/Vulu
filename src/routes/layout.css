@@ -349,3 +349,18 @@
 		}
 	}
 }
+
+/* Page transitions (#122): a short cross-fade, the poster flying a little longer */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 180ms;
+}
+::view-transition-group(poster) {
+	animation-duration: 340ms;
+	animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(poster),
+::view-transition-new(poster) {
+	height: 100%;
+	object-fit: cover;
+}

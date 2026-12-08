@@ -8,7 +8,8 @@
 		title,
 		type,
 		class: cls = 'w-12 rounded-lg',
-		delay = 0
+		delay = 0,
+		main = false
 	}: {
 		src: string | null;
 		title: string;
@@ -16,6 +17,8 @@
 		class?: string;
 		/** Delay of the fade-in (ms), to reveal a row one poster after the other. */
 		delay?: number;
+		/** The media page's own poster: the one a card's poster morphs into (#122). */
+		main?: boolean;
 	} = $props();
 
 	// A poster that fails to load shows the title placeholder, like a work without poster (#119)
@@ -57,6 +60,8 @@
 		referrerpolicy="no-referrer"
 		use:fadeIn
 		use:fallback
+		data-poster
+		data-poster-main={main || undefined}
 		class="{cls} aspect-[2/3] shrink-0 bg-surface-2 object-cover motion-safe:transition-opacity motion-safe:duration-300"
 	/>
 {:else}
@@ -66,6 +71,8 @@
 			? `linear-gradient(160deg, color-mix(in oklab, var(--c-${type}) 40%, var(--c-surface-2)), var(--c-surface-2) 75%)`
 			: undefined}
 		aria-hidden="true"
+		data-poster
+		data-poster-main={main || undefined}
 	>
 		{title.slice(0, 40)}
 	</div>

@@ -4,6 +4,7 @@ import {
 	seedEpisodes,
 	seedInProgress,
 	seedMedia,
+	seedColor,
 	seedPlanned,
 	seedProgress,
 	signUp,
@@ -477,6 +478,120 @@ test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ pa
 	await expect(tonight.getByText('2 episodes · 44 min')).toBeVisible({ timeout: 20_000 });
 	const card = page.locator('[data-entry]', { hasText: `E2E Short show ${run}` });
 	await expect(card.getByText('3', { exact: true })).toBeVisible({ timeout: 20_000 });
+});
+
+test('completing a work is celebrated, with a message only under reduced motion (#127)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	for (const n of [1, 2])
+		await seedInProgress(user.id, await seedMedia('movie', `E2E Party ${n} ${run}`, 1));
+	await page.goto('/lists');
+	const palette = page.getByRole('dialog', { name: 'Command palette' });
+	const complete = async (n: number) => {
+		await expect(async () => {
+			await page.keyboard.press('Control+k');
+			await expect(palette).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await palette.getByRole('combobox').fill(`E2E Party ${n} ${run}`);
+		await palette.getByRole('option', { name: `Mark E2E Party ${n} ${run} completed` }).click();
+	};
+	await complete(1);
+	await expect(page.locator('.burst')).toHaveCount(1);
+	await expect(page.locator('.burst')).toHaveCount(0);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await complete(2);
+	await expect(page.getByText(`Finished: E2E Party 2 ${run}`)).toBeVisible();
+	await expect(page.locator('.burst')).toHaveCount(0);
+});
+
+test('a card poster flies into the media page and back, not under reduced motion (#122)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Flight ${unique()}`;
+	const id = await seedMedia('movie', title, 1);
+	await seedInProgress(user.id, id);
+	// Records each transition: the poster named before (old page) and inside the update (new page)
+	await page.addInitScript(() => {
+		const w = window as unknown as { vt: string[][] };
+		w.vt = [];
+		const start = document.startViewTransition?.bind(document);
+		if (!start) return;
+		const named = () =>
+			[...document.querySelectorAll<HTMLElement>('[data-poster], [data-poster-skeleton]')]
+				.filter((el) => el.style.viewTransitionName === 'poster')
+				.map((el) =>
+					el.hasAttribute('data-poster-skeleton')
+						? 'skeleton'
+						: el.hasAttribute('data-poster-main')
+							? 'main'
+							: 'card'
+				);
+		document.startViewTransition = ((update: () => Promise<void>) => {
+			const entry = [named().join() || 'none'];
+			w.vt.push(entry);
+			return start(async () => {
+				await update();
+				entry.push(named().join() || 'none');
+			});
+		}) as typeof document.startViewTransition;
+	});
+	const transitions = () => page.evaluate(() => (window as unknown as { vt: string[][] }).vt);
+	await page.goto('/library');
+	await page.getByRole('link', { name: title }).first().click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	await expect.poll(transitions).toEqual([['card', 'main']]);
+	await page.goBack();
+	await expect(page).toHaveURL('/library');
+	await expect.poll(transitions).toEqual([
+		['card', 'main'],
+		['main', 'card']
+	]);
+	// A slow page (a real network): the poster flies into the loading placeholder, then on
+	await page.route('**/__data.json*', async (route) => {
+		await new Promise((r) => setTimeout(r, 700));
+		await route.continue();
+	});
+	await page.getByRole('link', { name: title }).first().click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	await expect.poll(transitions).toEqual([
+		['card', 'main'],
+		['main', 'card'],
+		['card', 'skeleton'],
+		['skeleton', 'main']
+	]);
+	await page.unroute('**/__data.json*');
+	await page.goBack();
+	await expect(page).toHaveURL('/library');
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const before = (await transitions()).length;
+	await page.getByRole('link', { name: title }).first().click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	expect(await transitions()).toHaveLength(before);
+});
+
+test('a work with a poster colour gets its tint, others look as before (#132)', async ({
+	page
+}) => {
+	const tinted = await seedMedia('movie', `E2E Tint ${unique()}`, 1);
+	await seedColor(tinted, '#c0392b');
+	const plain = await seedMedia('movie', `E2E Plain ${unique()}`, 1);
+	await page.goto(`/media/${tinted}`);
+	const glow = page.locator('[data-ambient]');
+	await expect(glow).toHaveCount(1);
+	expect(await glow.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
+		'radial-gradient'
+	);
+	if (process.env.E2E_SHOTS) {
+		await page.screenshot({ path: `${process.env.E2E_SHOTS}/tint-light.png` });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.screenshot({ path: `${process.env.E2E_SHOTS}/tint-dark.png` });
+	}
+	await page.goto(`/media/${plain}`);
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(glow).toHaveCount(0);
 });
 
 test('the empty search box offers the recent searches (#128)', async ({ page }) => {
