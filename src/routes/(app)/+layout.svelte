@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto, invalidateAll, onNavigate } from '$app/navigation';
-	import { pageTransition } from '#lib/view-transitions.ts';
+	import { pageTransition, showSkeleton as revealSkeleton } from '#lib/view-transitions.ts';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
@@ -77,9 +77,17 @@
 	let showSkeleton = $state(false);
 	$effect(() => {
 		if (!loadingMedia) return void (showSkeleton = false);
+		const id = navigating.to?.params?.id;
 		const timer = setTimeout(() => {
-			showSkeleton = true;
-			scrollTo(0, 0);
+			// The card's poster flies into the placeholder (#122)
+			revealSkeleton(
+				() => {
+					showSkeleton = true;
+					scrollTo(0, 0);
+				},
+				navigating.to?.route.id === '/(app)/media/[id]' ? id : undefined,
+				(work) => resolve('/(app)/media/[id]', { id: work })
+			);
 		}, 150);
 		return () => clearTimeout(timer);
 	});

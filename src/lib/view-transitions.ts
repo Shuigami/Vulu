@@ -30,12 +30,16 @@ function cardPoster(href: string) {
 }
 
 const mainPoster = () => document.querySelector<HTMLElement>('[data-poster-main]');
+/** The poster box of the loading placeholder (MediaSkeleton), when it is on screen. */
+const skeletonPoster = () => document.querySelector<HTMLElement>('[data-poster-skeleton]');
+const motionOk = () =>
+	!!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function name(el: HTMLElement | null) {
 	if (el) el.style.viewTransitionName = NAME;
 }
 function clear() {
-	for (const el of document.querySelectorAll<HTMLElement>('[data-poster]'))
+	for (const el of document.querySelectorAll<HTMLElement>('[data-poster], [data-poster-skeleton]'))
 		if (el.style.viewTransitionName) el.style.viewTransitionName = '';
 }
 
@@ -46,8 +50,7 @@ export function pageTransition(
 ) {
 	if (
 		skip ||
-		!document.startViewTransition ||
-		matchMedia('(prefers-reduced-motion: reduce)').matches ||
+		!motionOk() ||
 		// Same page, other filters or query: nothing to animate
 		nav.from?.url.pathname === nav.to?.url.pathname
 	)
@@ -56,7 +59,8 @@ export function pageTransition(
 	const from = mediaOf(nav.from);
 	// Between two works (the browse arrows): a cross-fade only
 	const morph = Boolean(to) !== Boolean(from);
-	if (morph) name(to ? cardPoster(hrefOf(to)) : mainPoster());
+	// A slow page showed its placeholder first: the card already flew into it (showSkeleton)
+	if (morph) name(to ? (skeletonPoster() ?? cardPoster(hrefOf(to))) : mainPoster());
 	return new Promise<void>((resolve) => {
 		const transition = document.startViewTransition(async () => {
 			resolve();
@@ -67,5 +71,31 @@ export function pageTransition(
 			if (morph) name(to ? mainPoster() : cardPoster(hrefOf(from!)));
 		});
 		transition.finished.finally(clear);
+	});
+}
+
+/**
+ * The loading placeholder of a media page appears (`show`, after 150 ms): the card's poster
+ * flies into the placeholder's poster box at once, then into the page's own when it arrives
+ * (`pageTransition`), whatever the network's speed. `id`: the work opened, if known.
+ */
+export function showSkeleton(
+	show: () => void,
+	id: string | undefined,
+	hrefOf: (id: string) => string
+) {
+	const card = id && motionOk() ? cardPoster(hrefOf(id)) : null;
+	if (!card) return show();
+	name(card);
+	const transition = document.startViewTransition(async () => {
+		clear();
+		show();
+		await tick();
+		name(skeletonPoster());
+	});
+	// Kept named: the page's arrival moves it on to the real poster
+	transition.finished.finally(() => {
+		for (const el of document.querySelectorAll<HTMLElement>('[data-poster]'))
+			el.style.viewTransitionName = '';
 	});
 }

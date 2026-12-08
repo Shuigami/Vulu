@@ -520,9 +520,15 @@ test('a card poster flies into the media page and back, not under reduced motion
 		const start = document.startViewTransition?.bind(document);
 		if (!start) return;
 		const named = () =>
-			[...document.querySelectorAll<HTMLElement>('[data-poster]')]
+			[...document.querySelectorAll<HTMLElement>('[data-poster], [data-poster-skeleton]')]
 				.filter((el) => el.style.viewTransitionName === 'poster')
-				.map((el) => (el.hasAttribute('data-poster-main') ? 'main' : 'card'));
+				.map((el) =>
+					el.hasAttribute('data-poster-skeleton')
+						? 'skeleton'
+						: el.hasAttribute('data-poster-main')
+							? 'main'
+							: 'card'
+				);
 		document.startViewTransition = ((update: () => Promise<void>) => {
 			const entry = [named().join() || 'none'];
 			w.vt.push(entry);
@@ -543,10 +549,27 @@ test('a card poster flies into the media page and back, not under reduced motion
 		['card', 'main'],
 		['main', 'card']
 	]);
-	await page.emulateMedia({ reducedMotion: 'reduce' });
+	// A slow page (a real network): the poster flies into the loading placeholder, then on
+	await page.route('**/__data.json*', async (route) => {
+		await new Promise((r) => setTimeout(r, 700));
+		await route.continue();
+	});
 	await page.getByRole('link', { name: title }).first().click();
 	await expect(page).toHaveURL(`/media/${id}`);
-	expect(await transitions()).toHaveLength(2);
+	await expect.poll(transitions).toEqual([
+		['card', 'main'],
+		['main', 'card'],
+		['card', 'skeleton'],
+		['skeleton', 'main']
+	]);
+	await page.unroute('**/__data.json*');
+	await page.goBack();
+	await expect(page).toHaveURL('/library');
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const before = (await transitions()).length;
+	await page.getByRole('link', { name: title }).first().click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	expect(await transitions()).toHaveLength(before);
 });
 
 test('a work with a poster colour gets its tint, others look as before (#132)', async ({

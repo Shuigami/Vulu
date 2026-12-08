@@ -64,6 +64,7 @@
 				/>
 			{:else}
 				<div
+					data-poster-skeleton
 					class="aspect-[2/3] w-28 shrink-0 shimmer rounded-xl border-4 border-bg shadow-xl max-sm:order-last sm:ml-8 sm:w-60 sm:rounded-2xl"
 				></div>
 			{/if}
