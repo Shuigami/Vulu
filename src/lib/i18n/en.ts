@@ -258,6 +258,11 @@ export default {
 		nothing: 'Nothing in your library fits in that time.',
 		failed: 'Could not save, try again'
 	},
+	celebrate: {
+		completed: (title: string) => `Finished: ${title}`,
+		streak: (n: number) => `${n}-day streak!`,
+		goal: (type: string) => `Yearly goal reached: ${type}`
+	},
 	palette: {
 		title: 'Command palette',
 		placeholder: 'Search works, pages, actions…',

@@ -478,3 +478,29 @@ test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ pa
 	const card = page.locator('[data-entry]', { hasText: `E2E Short show ${run}` });
 	await expect(card.getByText('3', { exact: true })).toBeVisible({ timeout: 20_000 });
 });
+
+test('completing a work is celebrated, with a message only under reduced motion (#127)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	for (const n of [1, 2])
+		await seedInProgress(user.id, await seedMedia('movie', `E2E Party ${n} ${run}`, 1));
+	await page.goto('/lists');
+	const palette = page.getByRole('dialog', { name: 'Command palette' });
+	const complete = async (n: number) => {
+		await expect(async () => {
+			await page.keyboard.press('Control+k');
+			await expect(palette).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await palette.getByRole('combobox').fill(`E2E Party ${n} ${run}`);
+		await palette.getByRole('option', { name: `Mark E2E Party ${n} ${run} completed` }).click();
+	};
+	await complete(1);
+	await expect(page.locator('.burst')).toHaveCount(1);
+	await expect(page.locator('.burst')).toHaveCount(0);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await complete(2);
+	await expect(page.getByText(`Finished: E2E Party 2 ${run}`)).toBeVisible();
+	await expect(page.locator('.burst')).toHaveCount(0);
+});

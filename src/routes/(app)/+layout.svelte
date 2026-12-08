@@ -11,6 +11,9 @@
 	import { askPendingRating } from '#lib/rating.svelte.ts';
 	import { flush, loadQueue } from '#lib/offline.svelte.ts';
 	import { toastError } from '#lib/toast.svelte.ts';
+	import Celebration from '#lib/components/Celebration.svelte';
+	import { celebrate, streakMilestone, trackTap } from '#lib/celebrate.svelte.ts';
+	import { untrack } from 'svelte';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
@@ -37,6 +40,22 @@
 		const refused = await flush(() => invalidateAll());
 		if (refused) toastError(m.offline.refused(refused));
 	}
+	// Streak and yearly goal milestones (#127): celebrated when the page data says one was just
+	// crossed, never on the first reading
+	let seen: { streak: number; goals: string[] } | null = null;
+	$effect(() => {
+		const now = data.milestones;
+		untrack(() => {
+			if (now && seen) {
+				const streak = streakMilestone(seen.streak, now.streak);
+				if (streak) celebrate(m.celebrate.streak(streak));
+				for (const type of now.goals)
+					if (!seen.goals.includes(type)) celebrate(m.celebrate.goal(m.typePlural[type]), type);
+			}
+			seen = now;
+		});
+	});
+
 	onMount(() => {
 		loadQueue();
 		void sync();
@@ -129,6 +148,7 @@
 
 <svelte:window
 	ononline={sync}
+	onpointerdowncapture={trackTap}
 	onscroll={onScroll}
 	onclick={(e) => {
 		if (menu?.open && !e.composedPath().includes(menu)) menu.open = false;
@@ -283,6 +303,7 @@
 	<QuickAdd bind:this={quickAdd} />
 {/if}
 <CommandPalette signedIn={!!data.user} />
+<Celebration />
 
 {#snippet navLink(link: (typeof links)[number])}
 	{@const current = isCurrent(link.href)}
