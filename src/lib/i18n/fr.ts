@@ -430,7 +430,19 @@ const fr: Messages = {
 		next: 'Suivant',
 		page: (n, of) => `Page ${n} sur ${of}`,
 		noMatch: 'Aucune œuvre ne correspond.',
-		empty: 'Ta bibliothèque est vide'
+		empty: 'Ta bibliothèque est vide',
+		view: 'Affichage',
+		grid: 'Affiches',
+		list: 'Liste',
+		select: 'Sélectionner',
+		selectWork: (title) => `Sélectionner ${title}`,
+		selected: (n) => `${n} ${n > 1 ? 'sélectionnées' : 'sélectionnée'}`,
+		selectAll: 'Tout sélectionner',
+		setStatus: 'Changer le statut',
+		addToList: 'Ajouter à une liste',
+		apply: 'Appliquer',
+		bulkFailed: 'La modification a échoué, réessaie.',
+		lastActivity: (date) => `Dernière activité le ${date}`
 	},
 	prompt: {
 		profile: (name) => `Compare tes goûts avec ceux de ${name}`,

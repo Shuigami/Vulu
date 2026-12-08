@@ -294,3 +294,35 @@ test('unseen episodes are blurred until revealed, unless turned off (#125)', asy
 	await expect(page.getByRole('heading', { name: 'Episode 7' })).toBeVisible();
 	await expect(reveal).toHaveCount(0);
 });
+
+test('the library switches to a list and changes several statuses at once (#129)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	const titles = [`E2E Bulk A ${run}`, `E2E Bulk B ${run}`, `E2E Bulk C ${run}`];
+	for (const t of titles) await seedInProgress(user.id, await seedMedia('book', t, 300));
+
+	await page.goto('/library');
+	await page.getByRole('link', { name: 'List', exact: true }).click();
+	await expect(page).toHaveURL(/view=list/);
+	// Kept on this device
+	await page.goto('/library');
+	await expect(page.getByRole('link', { name: 'List', exact: true })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+
+	await page.getByRole('button', { name: 'Select' }).click();
+	await page.getByLabel(`Select ${titles[0]}`).check();
+	await page.getByLabel(`Select ${titles[1]}`).check();
+	await expect(page.getByText('2 selected')).toBeVisible();
+	if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/bulk.png` });
+	await page.getByLabel('Change the status').selectOption('completed');
+	await page.getByRole('toolbar').getByRole('button', { name: 'Apply' }).first().click();
+	await expect(page.getByText('2 selected')).toHaveCount(0);
+	await page.goto('/library?status=completed');
+	await expect(page.getByText(titles[0]).first()).toBeVisible();
+	await expect(page.getByText(titles[1]).first()).toBeVisible();
+	await expect(page.getByText(titles[2])).toHaveCount(0);
+});

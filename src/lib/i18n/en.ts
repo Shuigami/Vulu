@@ -447,7 +447,19 @@ export default {
 		next: 'Next',
 		page: (n: number, of: number) => `Page ${n} of ${of}`,
 		noMatch: 'No work matches.',
-		empty: 'Your library is empty'
+		empty: 'Your library is empty',
+		view: 'View',
+		grid: 'Posters',
+		list: 'List',
+		select: 'Select',
+		selectWork: (title: string) => `Select ${title}`,
+		selected: (n: number) => `${n} selected`,
+		selectAll: 'Select all',
+		setStatus: 'Change the status',
+		addToList: 'Add to a list',
+		apply: 'Apply',
+		bulkFailed: 'The change failed, try again.',
+		lastActivity: (date: string) => `Last activity on ${date}`
 	},
 	// Signed-out visitors of a shared link (#82)
 	prompt: {

@@ -410,6 +410,30 @@ export const changeStatus = (db: Db, userId: string, entryId: number, status: En
 export const setNotInterested = (db: Db, userId: string, entryId: number, on: boolean) =>
 	updateEntry(db, userId, entryId, { notInterested: on });
 
+/**
+ * Library multi-select (#129): one status for several entries, each through `updateEntry` (its
+ * rules and journal), all or nothing. Returns how many were the user's.
+ */
+export function bulkStatus(db: Db, userId: string, entryIds: number[], status: Entry['status']) {
+	return db.transaction(async (tx) => {
+		let changed = 0;
+		// The transaction stands in for the database: updateEntry nests a savepoint in it
+		for (const id of entryIds)
+			if (await updateEntry(tx as unknown as Db, userId, id, { status })) changed++;
+		return changed;
+	});
+}
+
+/** The works of some of the user's entries, in the order given (others' entries are left out). */
+export async function entryMedia(db: Db, userId: string, entryIds: number[]) {
+	const rows = await db
+		.select({ id: libraryEntries.id, mediaId: libraryEntries.mediaId })
+		.from(libraryEntries)
+		.where(and(eq(libraryEntries.userId, userId), inArray(libraryEntries.id, entryIds)));
+	const media = new Map(rows.map((r) => [r.id, r.mediaId]));
+	return entryIds.flatMap((id) => media.get(id) ?? []);
+}
+
 /** "Revoir" / "Relire" on a completed entry. */
 export const rewatchEntry = (db: Db, userId: string, entryId: number) =>
 	updateEntry(db, userId, entryId, { rewatch: true });
@@ -593,6 +617,7 @@ export function listEntries(
 			score: libraryEntries.score,
 			isFavorite: libraryEntries.isFavorite,
 			notInterested: libraryEntries.notInterested,
+			updatedAt: libraryEntries.updatedAt,
 			mediaId: media.id,
 			type: media.type,
 			title: media.title,
