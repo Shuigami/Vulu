@@ -10,7 +10,9 @@ import {
 	changeStatus,
 	completionDate,
 	countByStatus,
+	countNotInterested,
 	incrementProgress,
+	setNotInterested,
 	setProgress,
 	listEntries,
 	listViews,
@@ -39,6 +41,7 @@ const entry = (over: Partial<typeof libraryEntries.$inferSelect> = {}) => ({
 	notes: null,
 	isFavorite: false,
 	isPrivate: false,
+	notInterested: false,
 	createdAt: new Date(),
 	updatedAt: new Date(),
 	...over
@@ -413,6 +416,27 @@ describe('library entries in the database', () => {
 		expect(await countByStatus(db, userId)).toEqual({ planned: 1, completed: 1 });
 		expect(await countByStatus(db, userId, { favorite: true })).toEqual({ completed: 1 });
 		expect(await countByStatus(db, userId, { type: 'tv' })).toEqual({ planned: 1 });
+	});
+
+	it('mutes a work as "not interested" without touching its status or journal (#140)', async () => {
+		const { userId, mediaId } = await fixture();
+		const id = await addToLibrary(db, userId, mediaId);
+		await updateEntry(db, userId, id, { status: 'in_progress', progress: 3 });
+		const before = await db.select().from(activityEvents).where(eq(activityEvents.userId, userId));
+
+		expect(await setNotInterested(db, userId, id, true)).toBe(true);
+		const [muted] = await listEntries(db, userId, { notInterested: true });
+		expect(muted).toMatchObject({ id, status: 'in_progress', progress: 3, notInterested: true });
+		expect(await listEntries(db, userId, { notInterested: false })).toEqual([]);
+		expect(await countNotInterested(db, userId)).toBe(1);
+		const after = await db.select().from(activityEvents).where(eq(activityEvents.userId, userId));
+		expect(after).toHaveLength(before.length);
+
+		await setNotInterested(db, userId, id, false);
+		expect(await countNotInterested(db, userId)).toBe(0);
+		// Not someone else's entry
+		const stranger = await fixture();
+		expect(await setNotInterested(db, stranger.userId, id, true)).toBe(false);
 	});
 
 	it('moves the completion event when the date changes (#102)', async () => {

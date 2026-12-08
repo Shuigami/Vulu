@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
+	import Spoiler from '#lib/components/Spoiler.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
@@ -24,6 +25,13 @@
 	const work = $derived(data.media);
 	const ep = $derived(data.episode);
 	const scale = $derived(data.ratingScale);
+	// Spoiler protection (#125): an unseen episode of a work in the library, until revealed
+	const spoil = $derived(data.spoilers !== 'off' && data.inLibrary);
+	let revealed = $state<number | null>(null);
+	const hide = $derived(spoil && !ep.seen && revealed !== ep.id);
+	const reveal = () => (revealed = ep.id);
+	const epTitle = (e: { number: number; title: string | null; seen: boolean }) =>
+		(spoil && data.spoilers === 'titles' && !e.seen ? null : e.title) ?? m.media.episode(e.number);
 	const episodeHref = (id: number) =>
 		resolve('/(app)/media/[id]/episodes/[episodeId]', {
 			id: String(work.id),
@@ -170,7 +178,9 @@
 
 	<div class="flex flex-wrap items-start gap-x-10 gap-y-6">
 		<div class="min-w-0 flex-[3_1_520px] max-sm:-mx-4">
-			<EpisodeStill src={ep.stillUrl} class="sm:rounded-2xl" />
+			<Spoiler hidden={hide} onreveal={reveal} class="sm:rounded-2xl"
+				><EpisodeStill src={ep.stillUrl} class="sm:rounded-2xl" /></Spoiler
+			>
 		</div>
 
 		<div class="flex min-w-0 flex-[2_1_340px] flex-col gap-5">
@@ -179,7 +189,9 @@
 				<h1
 					class="font-display text-[32px] leading-none font-extrabold tracking-tight text-balance sm:text-[44px]"
 				>
-					{ep.title ?? m.media.episode(ep.number)}
+					{hide && data.spoilers === 'titles'
+						? m.media.episode(ep.number)
+						: (ep.title ?? m.media.episode(ep.number))}
 				</h1>
 				<p class="text-muted">
 					{[
@@ -192,7 +204,9 @@
 			</header>
 
 			{#if ep.overview}
-				<p class="leading-relaxed">{ep.overview}</p>
+				<Spoiler hidden={hide} onreveal={reveal} class="rounded-xl"
+					><p class="leading-relaxed">{ep.overview}</p></Spoiler
+				>
 			{/if}
 
 			{#if data.user}
@@ -255,12 +269,20 @@
 							: ''}"
 					>
 						{@render chevron(i ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6')}
-						<span class="w-24 shrink-0 sm:w-28"><EpisodeStill src={n.stillUrl} /></span>
+						<span class="w-24 shrink-0 sm:w-28"
+							><Spoiler hidden={spoil && !n.seen} class="rounded-lg"
+								><EpisodeStill src={n.stillUrl} /></Spoiler
+							></span
+						>
 						<span class="flex min-w-0 flex-col">
 							<span class="text-xs text-muted"
 								>{i ? m.library.next : m.library.prev} · {n.label}</span
 							>
-							<span class="truncate font-semibold">{n.title ?? n.label}</span>
+							<span class="truncate font-semibold"
+								>{spoil && data.spoilers === 'titles' && !n.seen
+									? n.label
+									: (n.title ?? n.label)}</span
+							>
 							<span class="text-xs {n.seen ? 'text-success' : 'text-muted'}"
 								>{neighbourMeta(n)}</span
 							>
@@ -296,7 +318,9 @@
 								? 'border-accent bg-accent/10'
 								: 'border-line bg-surface hover:border-muted'}"
 						>
-							<EpisodeStill src={e.stillUrl} />
+							<Spoiler hidden={current ? hide : spoil && !e.seen} class="rounded-lg"
+								><EpisodeStill src={e.stillUrl} /></Spoiler
+							>
 							<span
 								class="text-xs {current
 									? 'text-accent-ink'
@@ -310,7 +334,11 @@
 										: ''}</span
 							>
 							<span class="truncate text-sm font-semibold"
-								>{e.title ?? m.media.episode(e.number)}</span
+								>{current
+									? hide && data.spoilers === 'titles'
+										? m.media.episode(e.number)
+										: (e.title ?? m.media.episode(e.number))
+									: epTitle(e)}</span
 							>
 						</a>
 					</li>

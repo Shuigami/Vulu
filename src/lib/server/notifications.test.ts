@@ -140,11 +140,14 @@ describe('release notifications in the database', () => {
 		]);
 		const tomorrow = await newShow('Tomorrow', ['2031-03-10T23:30:00Z']);
 		const dropped = await newShow('Dropped', ['2031-03-10T12:00:00Z']);
+		const muted = await newShow('Muted', ['2031-03-10T12:00:00Z']);
 		for (const userId of [mailer, pusher, silent]) {
 			await db.insert(libraryEntries).values([
 				{ userId, mediaId: today, status: 'in_progress' },
 				{ userId, mediaId: tomorrow, status: 'planned' },
-				{ userId, mediaId: dropped, status: 'dropped' }
+				{ userId, mediaId: dropped, status: 'dropped' },
+				// "Not interested any more" (#140)
+				{ userId, mediaId: muted, status: 'in_progress', notInterested: true }
 			]);
 		}
 		await setReleaseEmail(db, mailer, true);

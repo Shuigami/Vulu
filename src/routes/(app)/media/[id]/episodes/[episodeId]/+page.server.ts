@@ -44,7 +44,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				boss.send(QUEUES.syncEpisodes, { mediaId }, { singletonKey: `episodes:${mediaId}` })
 			)
 			.catch((err) => console.error('[episode] episode sync not queued', err));
-	return { media: m, episode };
+	return { media: m, episode, inLibrary: !!entry };
 };
 
 export const actions: Actions = {

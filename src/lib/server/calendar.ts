@@ -32,7 +32,8 @@ export function upcomingEpisodes(db: Db, userId: string, from: Date, to: Date) {
 			and(
 				eq(libraryEntries.mediaId, media.id),
 				eq(libraryEntries.userId, userId),
-				inArray(libraryEntries.status, [...FOLLOWED])
+				inArray(libraryEntries.status, [...FOLLOWED]),
+				eq(libraryEntries.notInterested, false)
 			)
 		)
 		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))

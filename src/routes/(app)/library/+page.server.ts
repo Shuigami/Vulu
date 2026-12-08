@@ -3,6 +3,7 @@ import { db } from '#lib/server/app.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import {
 	countByStatus,
+	countNotInterested,
 	incrementProgress,
 	LIBRARY_SORTS,
 	listEntries,
@@ -23,19 +24,23 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const status = isEntryStatus(s) ? s : undefined;
 	const sort = LIBRARY_SORTS.includes(o as LibrarySort) ? (o as LibrarySort) : 'updated';
 	const favorite = url.searchParams.has('fav');
+	// Works muted as "not interested" (#140)
+	const muted = url.searchParams.has('muted');
 	const q = url.searchParams.get('q')?.trim().slice(0, 100) || undefined;
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
-	const [entries, counts] = await Promise.all([
+	const [entries, counts, mutedCount] = await Promise.all([
 		listEntries(db, requireUser(locals, url).id, {
 			type,
 			status,
 			favorite,
+			notInterested: muted || undefined,
 			q,
 			sort,
 			limit: PAGE_SIZE,
 			offset: (page - 1) * PAGE_SIZE
 		}),
-		countByStatus(db, requireUser(locals, url).id, { type, favorite })
+		countByStatus(db, requireUser(locals, url).id, { type, favorite }),
+		countNotInterested(db, requireUser(locals, url).id)
 	]);
 	// Past the last page no row carries the count: the page then shows its empty state
 	const total = entries[0]?.total ?? 0;
@@ -44,6 +49,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		type,
 		status,
 		favorite,
+		muted,
+		mutedCount,
 		sort,
 		q,
 		page,

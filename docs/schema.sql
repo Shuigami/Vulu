@@ -38,6 +38,8 @@ CREATE TABLE users (
   avatar_url    text,
   locale        text NOT NULL DEFAULT 'en' CHECK (locale IN ('en', 'fr')),  -- langue de l'interface
   rating_scale  smallint NOT NULL DEFAULT 5 CHECK (rating_scale IN (5, 10, 100)),
+  spoilers      text NOT NULL DEFAULT 'blur'      -- épisodes non vus floutés (#125)
+                CHECK (spoilers IN ('off', 'blur', 'titles')),
   profile_visibility visibility NOT NULL DEFAULT 'public',
   plan          text NOT NULL DEFAULT 'free',          -- prêt pour le freemium
   created_at    timestamptz NOT NULL DEFAULT now(),
@@ -220,6 +222,7 @@ CREATE TABLE library_entries (
   notes               text,                   -- privées
   is_favorite         boolean NOT NULL DEFAULT false,
   is_private          boolean NOT NULL DEFAULT false,
+  not_interested      boolean NOT NULL DEFAULT false,  -- sorties masquées (#140), statut inchangé
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, media_id)

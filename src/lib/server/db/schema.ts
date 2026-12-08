@@ -98,6 +98,8 @@ export const users = pgTable(
 		avatarUrl: text(), // Better Auth "image"
 		locale: text().notNull().default('en'),
 		ratingScale: smallint().notNull().default(5),
+		// Spoiler protection (#125): unseen episodes' stills and synopses blurred, titles too
+		spoilers: text().notNull().default('blur'),
 		profileVisibility: visibility().notNull().default('public'),
 		plan: text().notNull().default('free'),
 		createdAt: createdAt(),
@@ -106,6 +108,7 @@ export const users = pgTable(
 	(t) => [
 		check('users_username_check', sql`${t.username} ~ '^[a-zA-Z0-9_]{3,30}$'`),
 		check('users_rating_scale_check', sql`${t.ratingScale} IN (5, 10, 100)`),
+		check('users_spoilers_check', sql`${t.spoilers} IN ('off', 'blur', 'titles')`),
 		check('users_locale_check', sql`${t.locale} IN ('en', 'fr')`)
 	]
 );
@@ -334,6 +337,8 @@ export const libraryEntries = pgTable(
 		notes: text(),
 		isFavorite: boolean().notNull().default(false),
 		isPrivate: boolean().notNull().default(false),
+		// "Not interested any more" (#140): its releases leave the calendar, notifications, Reprendre
+		notInterested: boolean().notNull().default(false),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},

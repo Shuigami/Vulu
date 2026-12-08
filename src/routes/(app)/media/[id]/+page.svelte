@@ -13,13 +13,14 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
+	import Spoiler from '#lib/components/Spoiler.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import StoryButton from '#lib/components/StoryButton.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
-	import { ENTRY_STATUSES, toScale } from '#lib/labels.ts';
+	import { BELL_OFF, ENTRY_STATUSES, toScale } from '#lib/labels.ts';
 	import { neighbours, peekOf, step } from '#lib/browse.svelte.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { swipe } from '#lib/swipe.ts';
@@ -265,10 +266,18 @@
 	// Favourite and hidden: one input each, shown at once by the phone and desktop buttons
 	let fav = $state(false);
 	let hidden = $state(false);
+	let muted = $state(false);
 	$effect(() => {
 		fav = entry?.isFavorite ?? false;
 		hidden = entry?.isPrivate ?? false;
+		muted = entry?.notInterested ?? false;
 	});
+	// Spoiler protection (#125): unseen episodes of a work in the library
+	const spoil = $derived(data.spoilers !== 'off' && !!entry);
+	const epTitle = (e: { number: number; title: string | null; seen?: boolean }) =>
+		(spoil && data.spoilers === 'titles' && !e.seen ? null : e.title) ?? m.media.episode(e.number);
+	// Releases to hide (#140): only series announce episodes
+	const airs = $derived(work.type === 'tv' || work.type === 'anime');
 	let startedInput: HTMLInputElement | undefined = $state();
 	// Shares the viewer's own card (status and score) unless the entry is private
 	const sharePath = $derived(
@@ -506,7 +515,10 @@
 				href={episodeHref(nextUp.id)}
 				tabindex="-1"
 				aria-hidden="true"
-				class="w-32 shrink-0 sm:w-44"><EpisodeStill src={nextUp.stillUrl} class="rounded-xl" /></a
+				class="w-32 shrink-0 sm:w-44"
+				><Spoiler hidden={spoil} class="rounded-xl"
+					><EpisodeStill src={nextUp.stillUrl} class="rounded-xl" /></Spoiler
+				></a
 			>
 			<div class="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
 				<h2 id="next-up" class="text-xs font-bold tracking-widest text-accent-ink uppercase">
@@ -515,7 +527,7 @@
 				<a
 					href={episodeHref(nextUp.id)}
 					class="font-display text-lg leading-tight font-bold text-ink no-underline hover:underline sm:text-xl"
-					>{nextUp.label} · {nextUp.title ?? m.media.episode(nextUp.number)}</a
+					>{nextUp.label} · {epTitle(nextUp)}</a
 				>
 				<span class="text-[13px] text-muted"
 					>{[
@@ -677,6 +689,17 @@
 					onchange={(e) => (hidden = e.currentTarget.checked)}
 					class="sr-only"
 				/>
+				{#if airs}
+					<input type="hidden" name="notInterestedField" value="1" />
+					<input
+						id="entry-muted"
+						name="notInterested"
+						type="checkbox"
+						checked={muted}
+						onchange={(e) => (muted = e.currentTarget.checked)}
+						class="sr-only"
+					/>
+				{/if}
 				<input
 					bind:this={startedInput}
 					name="startedOn"
@@ -701,7 +724,9 @@
 									tabindex="-1"
 									aria-hidden="true"
 									class="w-24 shrink-0 sm:w-32"
-									><EpisodeStill src={nextUp.stillUrl} class="rounded-lg" /></a
+									><Spoiler hidden={spoil} class="rounded-lg"
+										><EpisodeStill src={nextUp.stillUrl} class="rounded-lg" /></Spoiler
+									></a
 								>
 								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 									<span class="text-[11px] font-bold tracking-widest text-accent-ink uppercase"
@@ -710,7 +735,7 @@
 									<a
 										href={episodeHref(nextUp.id)}
 										class="line-clamp-2 leading-snug font-semibold text-ink no-underline hover:underline"
-										>{nextUp.label} · {nextUp.title ?? m.media.episode(nextUp.number)}</a
+										>{nextUp.label} · {epTitle(nextUp)}</a
 									>
 									<span class="text-xs text-muted"
 										>{[nextUp.airDate, nextUp.runtime && `${nextUp.runtime} min`]
@@ -1100,6 +1125,24 @@
 							></path></svg
 						>{m.media.hide}</label
 					>
+					{#if airs}
+						<label
+							for="entry-muted"
+							title={m.library.notInterestedHint}
+							class="btn-ghost min-h-10 text-sm {muted ? 'border-ink' : ''}"
+							><svg
+								aria-hidden="true"
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"><path d={BELL_OFF} /></svg
+							>{m.media.notInterested}</label
+						>
+					{/if}
 					{#if !confirmRemove}
 						<button
 							type="button"
@@ -1121,12 +1164,38 @@
 						>
 					{/if}
 				</div>
+				{#if muted}
+					<p class="flex items-start gap-2 text-[13px] text-muted">
+						<svg
+							aria-hidden="true"
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class="mt-0.5 shrink-0"><path d={BELL_OFF} /></svg
+						>{m.media.mutedNote}
+					</p>
+				{/if}
 				{#if !confirmRemove}
-					<button
-						type="button"
-						class="min-h-11 cursor-pointer self-center text-[13px] text-muted hover:text-danger md:hidden"
-						onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
-					>
+					<div class="flex justify-center gap-6 md:hidden">
+						{#if airs}
+							<label
+								for="entry-muted"
+								class="flex min-h-11 cursor-pointer items-center text-[13px] {muted
+									? 'font-semibold text-ink'
+									: 'text-muted'}">{muted ? m.entryMenu.interested : m.media.notInterested}</label
+							>
+						{/if}
+						<button
+							type="button"
+							class="min-h-11 cursor-pointer text-[13px] text-muted hover:text-danger"
+							onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
+						>
+					</div>
 				{/if}
 				<!-- Confirmed in the page: native confirm() is blocked in some browsers and webviews -->
 				{#if confirmRemove}
@@ -1292,7 +1361,7 @@
 									<button
 										type="button"
 										aria-pressed={e.seen}
-										aria-label={m.media.tick(e.number, e.title, e.seen)}
+										aria-label={m.media.tick(e.number, epTitle(e), e.seen)}
 										disabled={marking || !e.aired}
 										class="relative z-10 mr-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border-2 before:absolute before:-inset-2.5 before:content-[''] disabled:cursor-default motion-safe:transition-colors {e.seen
 											? 'border-accent bg-accent text-on-accent'
@@ -1311,7 +1380,11 @@
 										></button
 									>
 								{/if}
-								<span class="hidden w-28 shrink-0 sm:block"><EpisodeStill src={e.stillUrl} /></span>
+								<span class="hidden w-28 shrink-0 sm:block"
+									><Spoiler hidden={spoil && !e.seen} class="rounded-lg"
+										><EpisodeStill src={e.stillUrl} /></Spoiler
+									></span
+								>
 								<span class="w-7 shrink-0 text-sm font-semibold text-muted tabular-nums"
 									>{e.number}</span
 								>
@@ -1320,7 +1393,7 @@
 										<a
 											href={episodeHref(e.id)}
 											class="truncate font-semibold text-ink no-underline outline-none after:absolute after:inset-0"
-											>{e.title ?? m.media.episode(e.number)}</a
+											>{epTitle(e)}</a
 										>
 										{#if isNext}
 											<span

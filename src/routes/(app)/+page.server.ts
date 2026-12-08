@@ -17,7 +17,13 @@ import {
 } from '#lib/server/discover.ts';
 import { episodeToRate, seasonRanges, withSeasons } from '#lib/server/episodes.ts';
 import { seasonAt, type SeasonRange } from '#lib/seasons.ts';
-import { changeStatus, incrementProgress, setProgress, listEntries } from '#lib/server/library.ts';
+import {
+	changeStatus,
+	incrementProgress,
+	listEntries,
+	setNotInterested,
+	setProgress
+} from '#lib/server/library.ts';
 import { feed, feedView } from '#lib/server/social.ts';
 import { popularLists } from '#lib/server/lists.ts';
 import {
@@ -122,7 +128,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const from = startOfToday();
 	const [entries, upcoming, friends, popular, lists] = await Promise.all([
 		userId
-			? listEntries(db, userId, { status: 'in_progress' }).then((r) => withSeasons(db, r))
+			? listEntries(db, userId, { status: 'in_progress', notInterested: false }).then((r) =>
+					withSeasons(db, r)
+				)
 			: [],
 		userId
 			? upcomingEpisodes(db, userId, from, new Date(from.getTime() + WEEK)).then(async (rows) => ({
@@ -167,7 +175,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 			? quiet(boss.then((b) => recommendations(db, b, userId)))
 			: Promise.resolve(null),
 
-		entries,
+		// Ready to watch first (#124): episodes out past the progress; the most recent after that
+		entries: entries
+			.map((e, i) => ({ e, i, ready: e.aired > e.progress }))
+			.sort((a, b) => Number(b.ready) - Number(a.ready) || a.i - b.i)
+			.map(({ e }) => e),
 		week: groupWeek(upcoming, locals.locale)
 	};
 };
@@ -196,6 +208,13 @@ export const actions: Actions = {
 		const change = await setProgress(db, userId, Number(form.get('entryId')), progress);
 		if (!change) error(404, m.entryNotFound);
 		return change;
+	},
+	// Long press menu on a "Reprendre" card: "Not interested any more" (#140)
+	mute: async ({ request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const ok = await setNotInterested(db, userId, Number(form.get('entryId')), true);
+		if (!ok) error(404, messages(locals.locale).errors.entryNotFound);
 	},
 	// Long press menu on a "Reprendre" card
 	status: async ({ request, locals, url }) => {

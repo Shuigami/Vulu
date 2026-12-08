@@ -45,6 +45,11 @@ export async function seedInProgress(userId: string, mediaId: number) {
 	return entryId;
 }
 
+/** Moves an entry's progress, through the usual rules. */
+export async function seedProgress(userId: string, entryId: number, progress: number) {
+	await updateEntry(db, userId, entryId, { progress });
+}
+
 /** Season 1 of a series, `count` episodes aired last month (titled "Episode N"); their ids. */
 export async function seedEpisodes(mediaId: number, count: number) {
 	const [season] = await db

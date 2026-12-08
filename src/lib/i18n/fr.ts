@@ -196,7 +196,9 @@ const fr: Messages = {
 		confirm: 'Marquer comme terminé ?',
 		back: 'Retour',
 		complete: 'Terminer',
-		open: 'Ouvrir la fiche'
+		open: 'Ouvrir la fiche',
+		notInterested: 'Ne plus m’intéresser',
+		interested: 'M’intéresse à nouveau'
 	},
 	unitOne: { movie: null, tv: 'Épisode', anime: 'Épisode', manga: 'Chapitre', book: 'Page' },
 	quickAdd: {
@@ -344,6 +346,9 @@ const fr: Messages = {
 		recapDiscover: 'Découvrir ton année',
 		recapIn: (days, release) => `Dans ${days} jours, le ${release}`,
 		resume: 'Reprendre',
+		newEpisodes: (n: number) => `${n} nouveau${n > 1 ? 'x' : ''}`,
+		newEpisodesLabel: (n: number) =>
+			n > 1 ? `${n} nouveaux épisodes sortis` : '1 nouvel épisode sorti',
 		changeStatus: (title) => `Changer le statut de ${title}`,
 		progressSeason: (title, season) => `Progression de ${title}, saison ${season}`,
 		progress: (title) => `Progression de ${title}`,
@@ -403,6 +408,9 @@ const fr: Messages = {
 		byType: 'Filtrer par type',
 		all: 'Tous',
 		favorites: 'Favoris',
+		notInterested: 'Plus intéressé',
+		notInterestedHint:
+			'Ses nouveaux épisodes restent hors de ton calendrier et de tes notifications',
 		favorite: 'Favori',
 		tools: 'Chercher et trier',
 		byStatus: 'Filtrer par statut',
@@ -737,6 +745,23 @@ const fr: Messages = {
 			100: 'Comme sur AniList.'
 		},
 		converted: 'Tes notes existantes sont converties, rien n’est perdu.',
+		spoilers: 'Spoilers',
+		spoilerModes: {
+			off: {
+				label: 'Tout afficher',
+				help: 'Synopsis, images et titres de tous les épisodes.'
+			},
+			blur: {
+				label: 'Flouter les épisodes non vus',
+				help: 'Les synopsis et images après ta progression sont floutés, touche pour les voir.'
+			},
+			titles: {
+				label: 'Flouter aussi leurs titres',
+				help: 'Seul le numéro de l’épisode reste lisible.'
+			}
+		},
+		spoilersHelp: 'Seulement pour les œuvres de ta bibliothèque.',
+		badSpoilers: 'Réglage de spoilers inconnu.',
 		notifications: 'Notifications de sorties',
 		notificationsHelp:
 			'Chaque matin, les épisodes du jour des séries et anime que tu suis (à voir, en cours ou en pause).',
@@ -936,11 +961,16 @@ const fr: Messages = {
 		nextRelease: 'Prochaine sortie :',
 		upNext: 'À voir ensuite',
 		upNextShort: 'À voir',
+		spoiler: 'Spoiler : touche pour voir',
+		hiddenTitle: (n) => `Épisode ${n}, titre masqué`,
 		markAll: 'Marquer toute la série comme vue',
 		pickWhere: 'Choisis directement où tu en es.',
 		freeAccount: 'Crée un compte gratuit pour suivre cette œuvre.',
 		already: (read) => (read ? 'Déjà lu' : 'Déjà vu'),
 		hide: 'Masquer de mon profil',
+		notInterested: 'Ne plus m’intéresser',
+		mutedNote:
+			'Plus intéressé : ses nouveaux épisodes restent hors de ton calendrier, de tes notifications et de Reprendre.',
 		removeQ: 'Retirer cette œuvre de ta bibliothèque ?',
 		removeFromLibrary: 'Retirer de ma bibliothèque',
 		minusOne: 'Retirer un',
