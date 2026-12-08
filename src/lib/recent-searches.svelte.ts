@@ -1,5 +1,6 @@
 // Recent searches (#128): the last queries of this device, in localStorage (nothing on the
 // server), offered by the empty search boxes (header search, quick add).
+import { untrack } from 'svelte';
 
 const KEY = 'vulu:recent-searches';
 export const RECENT_MAX = 8;
@@ -39,11 +40,14 @@ function save(list: string[]) {
 
 const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
-/** Puts a query first (once, whatever its case); the oldest beyond RECENT_MAX leave. */
+/**
+ * Puts a query first (once, whatever its case); the oldest beyond RECENT_MAX leave. Untracked:
+ * called from effects, which must not re-run on the list it writes.
+ */
 export function rememberSearch(query: string) {
 	const q = query.trim().slice(0, 200);
 	if (q.length < 2) return;
-	save([q, ...recentSearches().filter((x) => !same(x, q))].slice(0, RECENT_MAX));
+	untrack(() => save([q, ...recentSearches().filter((x) => !same(x, q))].slice(0, RECENT_MAX)));
 }
 
 export const forgetSearch = (query: string) =>
