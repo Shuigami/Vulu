@@ -17,11 +17,20 @@
 	let { data, form }: PageProps = $props();
 	let adding = $state<string | null>(null);
 	// Opening a result remembers them all, in their order: the media page swipes along them
-	const browseFrom = (index: number) =>
+	// A series grouped into one row (#137): its volumes, in order, from the one opened
+	const browseFrom = (index: number) => {
+		const r = results[index];
+		const row = r.group.length > 1 ? r.group : results;
 		startBrowse(
-			results.map((r) => ({ ...r, mediaId: r.id ?? null })),
-			index
+			row.map((x) => ({ ...x, mediaId: x.id ?? null })),
+			r.group.length > 1
+				? Math.max(
+						0,
+						r.group.findIndex((x) => x.key === r.key)
+					)
+				: index
 		);
+	};
 
 	const filterHref = (type?: string) =>
 		`${resolve('search')}?${new URLSearchParams({ q: data.q, ...(type && { type }) })}`;

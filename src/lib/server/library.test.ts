@@ -9,7 +9,9 @@ import {
 	applyChange,
 	changeStatus,
 	completionDate,
+	bulkStatus,
 	countByStatus,
+	entryMedia,
 	countNotInterested,
 	incrementProgress,
 	setNotInterested,
@@ -416,6 +418,37 @@ describe('library entries in the database', () => {
 		expect(await countByStatus(db, userId)).toEqual({ planned: 1, completed: 1 });
 		expect(await countByStatus(db, userId, { favorite: true })).toEqual({ completed: 1 });
 		expect(await countByStatus(db, userId, { type: 'tv' })).toEqual({ planned: 1 });
+	});
+
+	it('changes the status of several entries at once, through the usual rules (#129)', async () => {
+		const { userId, mediaId } = await fixture();
+		const [other] = await db
+			.insert(media)
+			.values({ type: 'movie', title: `Bulk ${run}`, runtimeMinutes: 100 })
+			.returning({ id: media.id });
+		created.media.push(other.id);
+		const a = await addToLibrary(db, userId, mediaId);
+		const b = await addToLibrary(db, userId, other.id);
+		const stranger = await fixture();
+		const theirs = await addToLibrary(db, stranger.userId, mediaId);
+
+		expect(await bulkStatus(db, userId, [a, b, theirs], 'completed')).toBe(2);
+		const rows = await listEntries(db, userId);
+		expect(rows.map((r) => r.status)).toEqual(['completed', 'completed']);
+		// The rules applied: a completion each in the journal, the movie with its runtime
+		const done = await db
+			.select({ mediaId: activityEvents.mediaId, minutes: activityEvents.minutes })
+			.from(activityEvents)
+			.where(eq(activityEvents.userId, userId));
+		expect(done).toEqual(
+			expect.arrayContaining([
+				{ mediaId, minutes: null },
+				{ mediaId: other.id, minutes: 100 }
+			])
+		);
+		// Someone else's entry is left alone, and kept out of the works to add to a list
+		expect((await listEntries(db, stranger.userId))[0].status).toBe('planned');
+		expect(await entryMedia(db, userId, [b, theirs, a])).toEqual([other.id, mediaId]);
 	});
 
 	it('mutes a work as "not interested" without touching its status or journal (#140)', async () => {

@@ -1,22 +1,45 @@
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { db } from '#lib/server/app.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import {
+	bulkStatus,
 	countByStatus,
 	countNotInterested,
+	entryMedia,
 	incrementProgress,
 	LIBRARY_SORTS,
 	listEntries,
 	type LibrarySort
 } from '#lib/server/library.ts';
 import { episodeToRate, withSeasons } from '#lib/server/episodes.ts';
+import { addToList, listsOf } from '#lib/server/lists.ts';
+import { dateFormat } from '#lib/server/calendar.ts';
 import { isEntryStatus, isMediaType } from '#lib/labels.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const PAGE_SIZE = 60;
+const VIEWS = ['grid', 'list'] as const;
+type View = (typeof VIEWS)[number];
+/** At most this many entries per multi-select action (#129). */
+const BULK_MAX = 500;
 
-export const load: PageServerLoad = async ({ url, locals }) => {
+/** The entry ids of a multi-select form, deduplicated; null when invalid. */
+function entryIds(form: FormData) {
+	const ids = [...new Set(form.getAll('entryId').map(Number))];
+	return ids.length && ids.length <= BULK_MAX && ids.every((id) => Number.isInteger(id) && id > 0)
+		? ids
+		: null;
+}
+
+export const load: PageServerLoad = async ({ url, locals, cookies }) => {
+	// Posters or a compact list (#129): `?view=` picks it, the cookie keeps it on this device
+	const asked = url.searchParams.get('view');
+	let view: View = VIEWS.find((v) => v === cookies.get('library-view')) ?? 'grid';
+	if (VIEWS.includes(asked as View)) {
+		view = asked as View;
+		cookies.set('library-view', view, { path: '/', maxAge: 400 * 86_400, httpOnly: false });
+	}
 	const t = url.searchParams.get('type');
 	const s = url.searchParams.get('status');
 	const o = url.searchParams.get('sort');
@@ -28,7 +51,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const muted = url.searchParams.has('muted');
 	const q = url.searchParams.get('q')?.trim().slice(0, 100) || undefined;
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
-	const [entries, counts, mutedCount] = await Promise.all([
+	const userId = requireUser(locals, url).id;
+	const [entries, counts, mutedCount, lists] = await Promise.all([
 		listEntries(db, requireUser(locals, url).id, {
 			type,
 			status,
@@ -40,8 +64,10 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			offset: (page - 1) * PAGE_SIZE
 		}),
 		countByStatus(db, requireUser(locals, url).id, { type, favorite }),
-		countNotInterested(db, requireUser(locals, url).id)
+		countNotInterested(db, requireUser(locals, url).id),
+		listsOf(db, userId, userId)
 	]);
+	const day = dateFormat(locals.locale, { day: 'numeric', month: 'short', year: 'numeric' });
 	// Past the last page no row carries the count: the page then shows its empty state
 	const total = entries[0]?.total ?? 0;
 	return {
@@ -51,16 +77,42 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		favorite,
 		muted,
 		mutedCount,
+		view,
+		lists: lists.map((l) => ({ id: l.id, name: l.name })),
 		sort,
 		q,
 		page,
 		pages: Math.ceil(total / PAGE_SIZE),
 		total,
-		entries: await withSeasons(db, entries)
+		entries: (await withSeasons(db, entries)).map(({ updatedAt, ...e }) => ({
+			...e,
+			activity: day.format(updatedAt)
+		}))
 	};
 };
 
 export const actions: Actions = {
+	// Multi-select (#129): one status for every selected entry
+	bulkStatus: async ({ request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const ids = entryIds(form);
+		const status = form.get('status');
+		const m = messages(locals.locale).errors;
+		if (!ids || !isEntryStatus(status)) return fail(400, { message: m.invalidStatus });
+		return { changed: await bulkStatus(db, userId, ids, status) };
+	},
+	// Multi-select (#129): every selected work into one of the user's lists
+	bulkList: async ({ request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const ids = entryIds(form);
+		const listId = Number(form.get('listId'));
+		if (!ids || !Number.isInteger(listId)) return fail(400);
+		for (const mediaId of await entryMedia(db, userId, ids))
+			if (!(await addToList(db, userId, listId, mediaId))) return fail(404);
+		return { added: true };
+	},
 	increment: async ({ request, locals, url }) => {
 		const entryId = Number((await request.formData()).get('entryId'));
 		const userId = requireUser(locals, url).id;

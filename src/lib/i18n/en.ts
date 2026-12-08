@@ -447,7 +447,19 @@ export default {
 		next: 'Next',
 		page: (n: number, of: number) => `Page ${n} of ${of}`,
 		noMatch: 'No work matches.',
-		empty: 'Your library is empty'
+		empty: 'Your library is empty',
+		view: 'View',
+		grid: 'Posters',
+		list: 'List',
+		select: 'Select',
+		selectWork: (title: string) => `Select ${title}`,
+		selected: (n: number) => `${n} selected`,
+		selectAll: 'Select all',
+		setStatus: 'Change the status',
+		addToList: 'Add to a list',
+		apply: 'Apply',
+		bulkFailed: 'The change failed, try again.',
+		lastActivity: (date: string) => `Last activity on ${date}`
 	},
 	// Signed-out visitors of a shared link (#82)
 	prompt: {
@@ -978,6 +990,8 @@ export default {
 		nextRelease: 'Next release:',
 		upNext: 'Up next',
 		upNextShort: 'Up next',
+		seriesVolumes: 'Volumes of the series',
+		volume: (n: number) => `Volume ${n}`,
 		spoiler: 'Spoiler: tap to reveal',
 		hiddenTitle: (n: number) => `Episode ${n}, title hidden`,
 		markAll: 'Mark the whole show as seen',
