@@ -412,3 +412,24 @@ test('the command palette moves a progress without leaving the page (#135)', asy
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/stats');
 });
+
+test('the empty search box offers the recent searches (#128)', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	const query = `E2E Recent ${unique()}`;
+	await page.goto(`/search?q=${encodeURIComponent(query)}`);
+	// Recorded once the page is hydrated
+	await expect
+		.poll(() => page.evaluate(() => localStorage.getItem('vulu:recent-searches')))
+		.toContain(query);
+	await page.goto('/');
+	const box = page.locator('header input[name="q"]');
+	// Once the page is hydrated, the list opens on focus
+	await expect(async () => {
+		await box.blur();
+		await box.click();
+		await expect(page.getByRole('option', { name: query })).toBeVisible({ timeout: 1000 });
+	}).toPass();
+	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Oops');
+	expect(errors).toEqual([]);
+});
