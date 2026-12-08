@@ -504,3 +504,46 @@ test('completing a work is celebrated, with a message only under reduced motion 
 	await expect(page.getByText(`Finished: E2E Party 2 ${run}`)).toBeVisible();
 	await expect(page.locator('.burst')).toHaveCount(0);
 });
+
+test('a card poster flies into the media page and back, not under reduced motion (#122)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Flight ${unique()}`;
+	const id = await seedMedia('movie', title, 1);
+	await seedInProgress(user.id, id);
+	// Records each transition: the poster named before (old page) and inside the update (new page)
+	await page.addInitScript(() => {
+		const w = window as unknown as { vt: string[][] };
+		w.vt = [];
+		const start = document.startViewTransition?.bind(document);
+		if (!start) return;
+		const named = () =>
+			[...document.querySelectorAll<HTMLElement>('[data-poster]')]
+				.filter((el) => el.style.viewTransitionName === 'poster')
+				.map((el) => (el.hasAttribute('data-poster-main') ? 'main' : 'card'));
+		document.startViewTransition = ((update: () => Promise<void>) => {
+			const entry = [named().join() || 'none'];
+			w.vt.push(entry);
+			return start(async () => {
+				await update();
+				entry.push(named().join() || 'none');
+			});
+		}) as typeof document.startViewTransition;
+	});
+	const transitions = () => page.evaluate(() => (window as unknown as { vt: string[][] }).vt);
+	await page.goto('/library');
+	await page.getByRole('link', { name: title }).first().click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	await expect.poll(transitions).toEqual([['card', 'main']]);
+	await page.goBack();
+	await expect(page).toHaveURL('/library');
+	await expect.poll(transitions).toEqual([
+		['card', 'main'],
+		['main', 'card']
+	]);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.getByRole('link', { name: title }).first().click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	expect(await transitions()).toHaveLength(2);
+});

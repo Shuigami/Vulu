@@ -422,6 +422,7 @@
 				: ''}"
 		>
 			<Poster
+				main
 				src={work.posterUrl}
 				title={work.title}
 				type={work.type}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
+	import { afterNavigate, goto, invalidateAll, onNavigate } from '$app/navigation';
+	import { pageTransition } from '#lib/view-transitions.ts';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
@@ -31,6 +32,13 @@
 
 	// The row of works a media page was opened from lives while browsing its works (#97)
 	afterNavigate(followNavigation);
+	// Cross-fades, and posters flying into the media page (#122); not while swiping (#97)
+	onNavigate((nav) =>
+		pageTransition(nav, {
+			skip: sliding.active,
+			hrefOf: (id) => resolve('/(app)/media/[id]', { id })
+		})
+	);
 	// A work finished on the page just left is asked about here (#123)
 	afterNavigate(({ to }) => to && askPendingRating(to.url.pathname));
 
