@@ -6,7 +6,7 @@
 	import { resolve } from '$app/paths';
 	import Poster from '#lib/components/Poster.svelte';
 	import StartHere from '#lib/components/StartHere.svelte';
-	import { ENTRY_STATUSES, MEDIA_TYPES, toScale } from '#lib/labels.ts';
+	import { BELL_OFF, ENTRY_STATUSES, MEDIA_TYPES, toScale } from '#lib/labels.ts';
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -30,7 +30,13 @@
 	let bumped = $state<Record<number, number>>({});
 	let pending = $state<number | null>(null);
 
-	type Query = { type?: string | null; status?: string | null; favorite?: boolean; page?: number };
+	type Query = {
+		type?: string | null;
+		status?: string | null;
+		favorite?: boolean;
+		muted?: boolean;
+		page?: number;
+	};
 	// Filters keep the search and the sort; changing a filter goes back to page 1
 	const href = (change: Query) => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and read once, not state
@@ -38,9 +44,11 @@
 		const type = 'type' in change ? change.type : data.type;
 		const status = 'status' in change ? change.status : data.status;
 		const favorite = 'favorite' in change ? change.favorite : data.favorite;
+		const muted = 'muted' in change ? change.muted : data.muted;
 		if (type) params.set('type', type);
 		if (status) params.set('status', status);
 		if (favorite) params.set('fav', '');
+		if (muted) params.set('muted', '');
 		if (data.q) params.set('q', data.q);
 		if (data.sort !== 'updated') params.set('sort', data.sort);
 		if (change.page && change.page > 1) params.set('page', String(change.page));
@@ -96,6 +104,25 @@
 					></path></svg
 				>{m.library.favorites}</a
 			>
+			{#if data.mutedCount || data.muted}
+				<a
+					href={href({ muted: !data.muted })}
+					class={data.muted ? 'chip-on' : 'chip'}
+					aria-current={data.muted ? 'page' : undefined}
+					title={m.library.notInterestedHint}
+					><svg
+						aria-hidden="true"
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"><path d={BELL_OFF} /></svg
+					>{m.library.notInterested}</a
+				>
+			{/if}
 			<button
 				type="button"
 				class="{toolsOpen ? 'chip-on' : 'chip'} shrink-0 px-3 md:hidden"
@@ -149,6 +176,7 @@
 			{#if data.type}<input type="hidden" name="type" value={data.type} />{/if}
 			{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
 			{#if data.favorite}<input type="hidden" name="fav" />{/if}
+			{#if data.muted}<input type="hidden" name="muted" />{/if}
 			<input
 				type="search"
 				name="q"
@@ -203,6 +231,24 @@
 									>{statusName(m, e.status, e.type)}</span
 								></span
 							>
+							{#if e.notInterested}
+								<span
+									class="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-black/75 text-white"
+									title={m.library.notInterested}
+									><svg
+										width="14"
+										height="14"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										role="img"
+										aria-label={m.library.notInterested}><path d={BELL_OFF} /></svg
+									></span
+								>
+							{/if}
 							{#if e.isFavorite}
 								<span
 									class="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/75 text-[#f59ac0]"
@@ -310,7 +356,7 @@
 			</nav>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
-	{:else if data.q || data.type || data.status || data.favorite || data.page > 1}
+	{:else if data.q || data.type || data.status || data.favorite || data.muted || data.page > 1}
 		<p class="text-muted">{m.library.noMatch}</p>
 	{:else}
 		<StartHere title={m.library.empty} />

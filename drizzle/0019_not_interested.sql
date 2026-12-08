@@ -1,0 +1,1 @@
+ALTER TABLE "library_entries" ADD COLUMN "not_interested" boolean DEFAULT false NOT NULL;

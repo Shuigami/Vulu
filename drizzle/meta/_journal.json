@@ -134,6 +134,13 @@
       "when": 1796310905849,
       "tag": "0018_likes_reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796721839088,
+      "tag": "0019_not_interested",
+      "breakpoints": true
     }
   ]
 }

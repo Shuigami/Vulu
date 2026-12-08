@@ -19,7 +19,7 @@
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
-	import { ENTRY_STATUSES, toScale } from '#lib/labels.ts';
+	import { BELL_OFF, ENTRY_STATUSES, toScale } from '#lib/labels.ts';
 	import { neighbours, peekOf, step } from '#lib/browse.svelte.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { swipe } from '#lib/swipe.ts';
@@ -265,10 +265,14 @@
 	// Favourite and hidden: one input each, shown at once by the phone and desktop buttons
 	let fav = $state(false);
 	let hidden = $state(false);
+	let muted = $state(false);
 	$effect(() => {
 		fav = entry?.isFavorite ?? false;
 		hidden = entry?.isPrivate ?? false;
+		muted = entry?.notInterested ?? false;
 	});
+	// Releases to hide (#140): only series announce episodes
+	const airs = $derived(work.type === 'tv' || work.type === 'anime');
 	let startedInput: HTMLInputElement | undefined = $state();
 	// Shares the viewer's own card (status and score) unless the entry is private
 	const sharePath = $derived(
@@ -677,6 +681,17 @@
 					onchange={(e) => (hidden = e.currentTarget.checked)}
 					class="sr-only"
 				/>
+				{#if airs}
+					<input type="hidden" name="notInterestedField" value="1" />
+					<input
+						id="entry-muted"
+						name="notInterested"
+						type="checkbox"
+						checked={muted}
+						onchange={(e) => (muted = e.currentTarget.checked)}
+						class="sr-only"
+					/>
+				{/if}
 				<input
 					bind:this={startedInput}
 					name="startedOn"
@@ -1100,6 +1115,24 @@
 							></path></svg
 						>{m.media.hide}</label
 					>
+					{#if airs}
+						<label
+							for="entry-muted"
+							title={m.library.notInterestedHint}
+							class="btn-ghost min-h-10 text-sm {muted ? 'border-ink' : ''}"
+							><svg
+								aria-hidden="true"
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"><path d={BELL_OFF} /></svg
+							>{m.media.notInterested}</label
+						>
+					{/if}
 					{#if !confirmRemove}
 						<button
 							type="button"
@@ -1121,12 +1154,38 @@
 						>
 					{/if}
 				</div>
+				{#if muted}
+					<p class="flex items-start gap-2 text-[13px] text-muted">
+						<svg
+							aria-hidden="true"
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class="mt-0.5 shrink-0"><path d={BELL_OFF} /></svg
+						>{m.media.mutedNote}
+					</p>
+				{/if}
 				{#if !confirmRemove}
-					<button
-						type="button"
-						class="min-h-11 cursor-pointer self-center text-[13px] text-muted hover:text-danger md:hidden"
-						onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
-					>
+					<div class="flex justify-center gap-6 md:hidden">
+						{#if airs}
+							<label
+								for="entry-muted"
+								class="flex min-h-11 cursor-pointer items-center text-[13px] {muted
+									? 'font-semibold text-ink'
+									: 'text-muted'}">{muted ? m.entryMenu.interested : m.media.notInterested}</label
+							>
+						{/if}
+						<button
+							type="button"
+							class="min-h-11 cursor-pointer text-[13px] text-muted hover:text-danger"
+							onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
+						>
+					</div>
 				{/if}
 				<!-- Confirmed in the page: native confirm() is blocked in some browsers and webviews -->
 				{#if confirmRemove}

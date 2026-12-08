@@ -196,7 +196,9 @@ const fr: Messages = {
 		confirm: 'Marquer comme terminé ?',
 		back: 'Retour',
 		complete: 'Terminer',
-		open: 'Ouvrir la fiche'
+		open: 'Ouvrir la fiche',
+		notInterested: 'Ne plus m’intéresser',
+		interested: 'M’intéresse à nouveau'
 	},
 	unitOne: { movie: null, tv: 'Épisode', anime: 'Épisode', manga: 'Chapitre', book: 'Page' },
 	quickAdd: {
@@ -403,6 +405,9 @@ const fr: Messages = {
 		byType: 'Filtrer par type',
 		all: 'Tous',
 		favorites: 'Favoris',
+		notInterested: 'Plus intéressé',
+		notInterestedHint:
+			'Ses nouveaux épisodes restent hors de votre calendrier et de vos notifications',
 		favorite: 'Favori',
 		tools: 'Chercher et trier',
 		byStatus: 'Filtrer par statut',
@@ -941,6 +946,9 @@ const fr: Messages = {
 		freeAccount: 'Crée un compte gratuit pour suivre cette œuvre.',
 		already: (read) => (read ? 'Déjà lu' : 'Déjà vu'),
 		hide: 'Masquer de mon profil',
+		notInterested: 'Ne plus m’intéresser',
+		mutedNote:
+			'Plus intéressé : ses nouveaux épisodes restent hors de votre calendrier, de vos notifications et de Reprendre.',
 		removeQ: 'Retirer cette œuvre de ta bibliothèque ?',
 		removeFromLibrary: 'Retirer de ma bibliothèque',
 		minusOne: 'Retirer un',

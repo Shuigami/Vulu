@@ -212,7 +212,9 @@ export default {
 		confirm: 'Mark as completed?',
 		back: 'Back',
 		complete: 'Complete',
-		open: 'Open the page'
+		open: 'Open the page',
+		notInterested: 'Not interested any more',
+		interested: 'Interested again'
 	},
 	unitOne: {
 		movie: null,
@@ -422,6 +424,8 @@ export default {
 		byType: 'Filter by type',
 		all: 'All',
 		favorites: 'Favourites',
+		notInterested: 'Not interested',
+		notInterestedHint: 'Its new episodes stay out of your calendar and notifications',
 		favorite: 'Favourite',
 		tools: 'Search and sort',
 		byStatus: 'Filter by status',
@@ -966,6 +970,9 @@ export default {
 		freeAccount: 'Create a free account to track this work.',
 		already: (read: boolean): string => (read ? 'Already read' : 'Already seen'),
 		hide: 'Hide from my profile',
+		notInterested: 'Not interested any more',
+		mutedNote:
+			'Not interested: its new episodes stay out of your calendar, notifications and Continue shelf.',
 		removeQ: 'Remove this work from your library?',
 		removeFromLibrary: 'Remove from my library',
 		minusOne: 'Remove one',

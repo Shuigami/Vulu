@@ -529,7 +529,9 @@ export function staleAiringMedia(db: Db, limit = 1000) {
 			and(
 				inArray(media.status, ['releasing', 'announced']),
 				or(isNull(media.lastSyncedAt), lt(media.lastSyncedAt, sql`now() - interval '20 hours'`)),
-				sql`exists (select 1 from ${libraryEntries} where ${libraryEntries.mediaId} = ${media.id})`
+				// Followed by someone still interested (#140)
+				sql`exists (select 1 from ${libraryEntries} where ${libraryEntries.mediaId} = ${media.id}
+					and not ${libraryEntries.notInterested})`
 			)
 		)
 		.limit(limit);

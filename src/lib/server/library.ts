@@ -26,6 +26,7 @@ export type EntryPatch = Partial<
 		| 'reviewSpoiler'
 		| 'isFavorite'
 		| 'isPrivate'
+		| 'notInterested'
 	>
 > & {
 	/** Rewatch / reread a completed work: +1 repeat, progress starts over (a movie is logged again). */
@@ -309,7 +310,7 @@ export async function updateEntry(
 			next;
 		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId, totalUnitsOverride } =
 			next;
-		const { completedPrecision, completedAtRelease } = next;
+		const { completedPrecision, completedAtRelease, notInterested } = next;
 		await tx
 			.update(libraryEntries)
 			.set({
@@ -327,7 +328,8 @@ export async function updateEntry(
 				review,
 				reviewSpoiler,
 				isFavorite,
-				isPrivate
+				isPrivate,
+				notInterested
 			})
 			.where(eq(libraryEntries.id, entryId));
 		if (moved && !opts.revert)
@@ -403,6 +405,10 @@ export const setProgress = (db: Db, userId: string, entryId: number, progress: n
 /** Quick status change (home page menu); null if the entry is not the user's. */
 export const changeStatus = (db: Db, userId: string, entryId: number, status: Entry['status']) =>
 	changeEntry(db, userId, entryId, { status });
+
+/** "Not interested any more" (#140): hides its releases, logs nothing (not a status change). */
+export const setNotInterested = (db: Db, userId: string, entryId: number, on: boolean) =>
+	updateEntry(db, userId, entryId, { notInterested: on });
 
 /** "Revoir" / "Relire" on a completed entry. */
 export const rewatchEntry = (db: Db, userId: string, entryId: number) =>
@@ -549,6 +555,15 @@ export async function countByStatus(
 	>;
 }
 
+/** How many of the user's entries are muted as "not interested" (#140): the library's filter. */
+export async function countNotInterested(db: Db, userId: string) {
+	const [row] = await db
+		.select({ count: sql<number>`count(*)::int` })
+		.from(libraryEntries)
+		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.notInterested, true)));
+	return row.count;
+}
+
 /**
  * The user's entries with their media, most recently updated first by default.
  * `q` matches any title of the work (accents and case ignored); `total` is the count before paging.
@@ -560,6 +575,8 @@ export function listEntries(
 		type?: MediaType;
 		status?: Entry['status'];
 		favorite?: boolean;
+		/** true: only works muted as "not interested" (#140); false: leaves them out. */
+		notInterested?: boolean;
 		q?: string;
 		sort?: LibrarySort;
 		limit?: number;
@@ -575,6 +592,7 @@ export function listEntries(
 			progressSecondary: libraryEntries.progressSecondary,
 			score: libraryEntries.score,
 			isFavorite: libraryEntries.isFavorite,
+			notInterested: libraryEntries.notInterested,
 			mediaId: media.id,
 			type: media.type,
 			title: media.title,
@@ -593,6 +611,9 @@ export function listEntries(
 				filters.type ? eq(media.type, filters.type) : undefined,
 				filters.status ? eq(libraryEntries.status, filters.status) : undefined,
 				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined,
+				filters.notInterested !== undefined
+					? eq(libraryEntries.notInterested, filters.notInterested)
+					: undefined,
 				pattern
 					? sql`(f_unaccent(lower(${media.title})) like f_unaccent(lower(${pattern}))
 						or exists (select 1 from ${mediaTitles} where ${mediaTitles.mediaId} = ${media.id}

@@ -220,6 +220,7 @@ CREATE TABLE library_entries (
   notes               text,                   -- privées
   is_favorite         boolean NOT NULL DEFAULT false,
   is_private          boolean NOT NULL DEFAULT false,
+  not_interested      boolean NOT NULL DEFAULT false,  -- sorties masquées (#140), statut inchangé
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, media_id)

@@ -334,6 +334,8 @@ export const libraryEntries = pgTable(
 		notes: text(),
 		isFavorite: boolean().notNull().default(false),
 		isPrivate: boolean().notNull().default(false),
+		// "Not interested any more" (#140): its releases leave the calendar, notifications, Reprendre
+		notInterested: boolean().notNull().default(false),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},

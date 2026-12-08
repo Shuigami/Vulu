@@ -385,8 +385,10 @@ describe('episodes in the database', () => {
 		const followed = await newMedia(4);
 		const dropped = await newMedia(5);
 		const ignored = await newMedia(6);
+		// "Not interested any more" (#140): in progress, but its releases are hidden
+		const muted = await newMedia(7);
 		const soon = new Date(Date.now() + 3600 * 1000);
-		for (const id of [followed, dropped, ignored]) {
+		for (const id of [followed, dropped, ignored, muted]) {
 			await storeEpisodes(db, id, {
 				upcomingOnly: false,
 				seasons: [{ number: 1, title: null, airDate: null, episodeCount: 1, posterUrl: null }],
@@ -404,7 +406,8 @@ describe('episodes in the database', () => {
 		}
 		await db.insert(libraryEntries).values([
 			{ userId, mediaId: followed, status: 'in_progress' },
-			{ userId, mediaId: dropped, status: 'dropped' }
+			{ userId, mediaId: dropped, status: 'dropped' },
+			{ userId, mediaId: muted, status: 'in_progress', notInterested: true }
 		]);
 
 		const from = new Date(Date.now() - 1000);
@@ -417,10 +420,11 @@ describe('episodes in the database', () => {
 		await db
 			.update(media)
 			.set({ lastSyncedAt: new Date(Date.now() - 24 * 3600 * 1000) })
-			.where(inArray(media.id, [followed, ignored]));
+			.where(inArray(media.id, [followed, ignored, muted]));
 		const stale = (await staleAiringMedia(db)).map((m) => m.id);
 		expect(stale).toContain(followed);
 		expect(stale).not.toContain(ignored); // nobody follows it
+		expect(stale).not.toContain(muted); // its only follower lost interest
 	});
 	it('marks episodes "seen up to here", by season, and specials on their own', async () => {
 		const id = await newMedia(9, { totalUnits: 4 });

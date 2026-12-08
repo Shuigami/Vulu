@@ -186,7 +186,9 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 		review: text('review'),
 		reviewSpoiler: form.get('reviewSpoiler') === 'on',
 		isFavorite: form.get('isFavorite') === 'on',
-		isPrivate: form.get('isPrivate') === 'on'
+		isPrivate: form.get('isPrivate') === 'on',
+		// Series only (#140): absent elsewhere, so it never changes there
+		...(form.has('notInterestedField') && { notInterested: form.get('notInterested') === 'on' })
 	};
 }
 

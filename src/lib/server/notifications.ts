@@ -88,7 +88,11 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 		.innerJoin(media, eq(media.id, episodes.mediaId))
 		.innerJoin(
 			libraryEntries,
-			and(eq(libraryEntries.mediaId, media.id), inArray(libraryEntries.status, [...FOLLOWED]))
+			and(
+				eq(libraryEntries.mediaId, media.id),
+				inArray(libraryEntries.status, [...FOLLOWED]),
+				eq(libraryEntries.notInterested, false)
+			)
 		)
 		.innerJoin(users, eq(users.id, libraryEntries.userId))
 		.leftJoin(notificationSettings, eq(notificationSettings.userId, users.id))

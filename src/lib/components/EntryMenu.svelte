@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import type { EntryStatus } from '#lib/labels.ts';
+	import { BELL_OFF, type EntryStatus } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 
@@ -20,6 +20,8 @@
 		/** Asked before "Terminé" (e.g. "Les épisodes 16 à 28 seront comptés comme vus."). */
 		confirmComplete?: string | null;
 		onselect: (status: EntryStatus) => void;
+		/** "Not interested any more" (#140), offered when given. */
+		onmute?: () => void;
 		onclose: () => void;
 	};
 	let {
@@ -30,6 +32,7 @@
 		href,
 		confirmComplete = null,
 		onselect,
+		onmute,
 		onclose
 	}: Props = $props();
 
@@ -212,6 +215,33 @@
 					{statusName(m, s, type)}
 				</button>
 			{/each}
+			{#if onmute}
+				<div class="mx-3 my-1.5 h-px bg-line"></div>
+				<button
+					type="button"
+					data-item
+					class="{item} text-ink"
+					style:--i={choices.length}
+					onclick={() => {
+						dismiss();
+						onmute();
+					}}
+				>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="text-muted"><path d={BELL_OFF} /></svg
+					>
+					{m.entryMenu.notInterested}
+				</button>
+			{/if}
 			{#if href}
 				<div class="mx-3 my-1.5 h-px bg-line"></div>
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- the caller resolves it -->
@@ -219,7 +249,7 @@
 					{href}
 					data-item
 					class="{item} font-normal text-muted"
-					style:--i={choices.length}
+					style:--i={choices.length + (onmute ? 1 : 0)}
 					onclick={() => dialog?.close()}
 				>
 					<svg

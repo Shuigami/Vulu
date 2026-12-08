@@ -162,6 +162,18 @@
 		}
 		delete removed[e.id];
 	}
+	// "Not interested any more" (#140): leaves Reprendre, its releases leave the week
+	async function mute(e: Resume) {
+		removed[e.id] = true;
+		try {
+			await post('?/mute', { entryId: e.id });
+			done();
+			await invalidateAll();
+		} catch {
+			toastError(m.home.statusFailed);
+		}
+		delete removed[e.id];
+	}
 	// +1 reloads the page data: keep the first provider lists, or every shelf would load again
 	const { trending, discoveries } = untrack(() => data);
 	let trendType = $state<(typeof MEDIA_TYPES)[number]>('movie');
@@ -415,6 +427,7 @@
 				href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
 				confirmComplete={completeJump(e)}
 				onselect={(s) => setStatus(e, s)}
+				onmute={e.type === 'tv' || e.type === 'anime' ? () => mute(e) : undefined}
 				onclose={closeMenu}
 			/>
 		{/if}
