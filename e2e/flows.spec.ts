@@ -326,3 +326,32 @@ test('the library switches to a list and changes several statuses at once (#129)
 	await expect(page.getByText(titles[1]).first()).toBeVisible();
 	await expect(page.getByText(titles[2])).toHaveCount(0);
 });
+
+test('a book series opened from the search moves from one volume to the next (#137)', async ({
+	page
+}) => {
+	await signUp(page);
+	const series = `E2E Saga ${unique()}`;
+	const ids = [];
+	for (const n of [1, 2, 3]) ids.push(await seedMedia('book', `${series} Tome ${n}`, 200));
+
+	await page.goto(`/search?q=${encodeURIComponent(series)}`);
+	await expect(page.getByText('3 volumes')).toBeVisible();
+	await page
+		.getByRole('link', { name: new RegExp(`${series} Tome 1`) })
+		.first()
+		.click();
+	await expect(page).toHaveURL(`/media/${ids[0]}`);
+	await page.keyboard.press('ArrowRight');
+	await expect(page).toHaveURL(`/media/${ids[1]}`);
+
+	const strip = page.getByRole('navigation', { name: 'Volumes of the series' });
+	await expect(strip.getByRole('link', { name: 'Volume 2' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+	if (process.env.E2E_SHOTS)
+		await page.locator('main').screenshot({ path: `${process.env.E2E_SHOTS}/volumes.png` });
+	await strip.getByRole('link', { name: 'Volume 3' }).click();
+	await expect(page).toHaveURL(`/media/${ids[2]}`);
+});

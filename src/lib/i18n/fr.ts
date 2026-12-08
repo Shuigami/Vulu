@@ -973,6 +973,8 @@ const fr: Messages = {
 		nextRelease: 'Prochaine sortie :',
 		upNext: 'À voir ensuite',
 		upNextShort: 'À voir',
+		seriesVolumes: 'Tomes de la série',
+		volume: (n) => `Tome ${n}`,
 		spoiler: 'Spoiler : touche pour voir',
 		hiddenTitle: (n) => `Épisode ${n}, titre masqué`,
 		markAll: 'Marquer toute la série comme vue',

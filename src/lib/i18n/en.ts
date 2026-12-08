@@ -990,6 +990,8 @@ export default {
 		nextRelease: 'Next release:',
 		upNext: 'Up next',
 		upNextShort: 'Up next',
+		seriesVolumes: 'Volumes of the series',
+		volume: (n: number) => `Volume ${n}`,
 		spoiler: 'Spoiler: tap to reveal',
 		hiddenTitle: (n: number) => `Episode ${n}, title hidden`,
 		markAll: 'Mark the whole show as seen',

@@ -501,6 +501,26 @@
 						>
 					</p>
 				{/if}
+				{#if data.volumes.length}
+					<!-- The other volumes of the series in the catalogue (#137), this one highlighted -->
+					<nav aria-label={m.media.seriesVolumes} class="flex flex-col gap-1.5">
+						<span class="text-xs font-semibold text-muted">{m.media.seriesVolumes}</span>
+						<ol class="scroll-row gap-1.5" use:edgefade>
+							{#each data.volumes as v (v.mediaId)}
+								{@const current = v.mediaId === work.id}
+								<li>
+									<a
+										href={resolve('/(app)/media/[id]', { id: String(v.mediaId) })}
+										aria-current={current ? 'page' : undefined}
+										aria-label={m.media.volume(v.number)}
+										class="{current ? 'chip-on' : 'chip'} min-w-10 justify-center px-3 tabular-nums"
+										>{v.number}</a
+									>
+								</li>
+							{/each}
+						</ol>
+					</nav>
+				{/if}
 			</div>
 		</section>
 	</div>

@@ -101,5 +101,21 @@ describe('volumes', () => {
 			['Dune 2', 1],
 			['Frieren 2', 1]
 		]);
+		// The volumes in order, to browse them (#137); single results have none
+		expect(grouped[1].group.map((r) => r.title)).toEqual([
+			'葬送のフリーレン 1',
+			'葬送のフリーレン 2',
+			'葬送のフリーレン 12'
+		]);
+		expect(grouped[0].group).toEqual([]);
+	});
+
+	it('keeps one edition per volume number, the one with a cover', () => {
+		const [row] = groupVolumes([
+			{ title: 'Dune vol. 1', type: 'book', posterUrl: null },
+			{ title: 'Dune vol. 2', type: 'book', posterUrl: null },
+			{ title: 'Dune vol. 1', type: 'book', posterUrl: 'c.jpg' }
+		]);
+		expect(row.group.map((r) => r.posterUrl)).toEqual(['c.jpg', null]);
 	});
 });

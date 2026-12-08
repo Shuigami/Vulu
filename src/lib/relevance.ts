@@ -63,23 +63,24 @@ export function volumeOf(title: string) {
 /**
  * Books that are numbered volumes of one series (Open Library lists every volume and edition)
  * collapse into one result, at the place of the first one: the first volume with a cover,
- * with `volumes` set to their count (1 for every other result).
+ * with `volumes` set to their count (1 for every other result) and `group` to the volumes in
+ * order, one per number (the one with a cover first), for browsing them (#137).
  */
 export function groupVolumes<T extends { title: string; type: string; posterUrl?: string | null }>(
 	items: T[]
-): (T & { volumes: number })[] {
+): (T & { volumes: number; group: T[] })[] {
 	const series = new Map<string, { item: T; number: number }[]>();
 	for (const item of items) {
 		const v = item.type === 'book' ? volumeOf(item.title) : null;
 		if (v) series.set(v.series, [...(series.get(v.series) ?? []), { item, number: v.number }]);
 	}
-	const out: (T & { volumes: number })[] = [];
+	const out: (T & { volumes: number; group: T[] })[] = [];
 	const done = new Set<string>();
 	for (const item of items) {
 		const v = item.type === 'book' ? volumeOf(item.title) : null;
 		const group = v ? series.get(v.series)! : null;
 		if (!v || !group || group.length < 2) {
-			out.push({ ...item, volumes: 1 });
+			out.push({ ...item, volumes: 1, group: [] });
 			continue;
 		}
 		if (done.has(v.series)) continue;
@@ -90,7 +91,19 @@ export function groupVolumes<T extends { title: string; type: string; posterUrl?
 				null
 			);
 		const pick = first(group.filter((x) => x.item.posterUrl)) ?? first(group)!;
-		out.push({ ...pick.item, volumes: group.length });
+		// Counted per number: two editions of one volume are not two volumes
+		const ordered = inOrder(group);
+		out.push({ ...pick.item, volumes: ordered.length, group: ordered });
 	}
 	return out;
+}
+
+/** One volume per number, in order; among editions of a number, the first with a cover. */
+function inOrder<T extends { posterUrl?: string | null }>(group: { item: T; number: number }[]) {
+	const byNumber = new Map<number, T>();
+	for (const { item, number } of group) {
+		const kept = byNumber.get(number);
+		if (!kept || (!kept.posterUrl && item.posterUrl)) byNumber.set(number, item);
+	}
+	return [...byNumber.entries()].sort((a, b) => a[0] - b[0]).map(([, item]) => item);
 }

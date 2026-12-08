@@ -1,4 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
+import { volumeSiblings } from '#lib/server/volumes.ts';
 import { and, desc, eq, sum } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
 import { QUEUES } from '#lib/server/jobs.ts';
@@ -132,6 +133,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		})),
 		minutesSpent: time?.minutes ?? 0,
 		lists,
+		volumes: await volumeSiblings(db, m),
 		seasons,
 		// Shared link of someone's entry: the preview shows their card (checked by the card itself)
 		by: url.searchParams.get('par')?.slice(0, 30) ?? null
