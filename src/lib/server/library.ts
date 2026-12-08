@@ -267,6 +267,19 @@ export async function updateEntry(
 ): Promise<boolean | 'duplicate'> {
 	const today = opts.today ?? new Date().toISOString().slice(0, 10);
 	return db.transaction(async (tx) => {
+		const [row] = await tx
+			.select({
+				entry: libraryEntries,
+				type: media.type,
+				totalUnits: media.totalUnits,
+				runtimeMinutes: media.runtimeMinutes
+			})
+			.from(libraryEntries)
+			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+			.where(and(eq(libraryEntries.id, entryId), eq(libraryEntries.userId, userId)))
+			.for('update', { of: libraryEntries });
+		if (!row) return false;
+		// After the lock: a replay running at the same time waits, then sees this one's events
 		if (opts.dedupKey) {
 			const [seen] = await tx
 				.select({ id: activityEvents.id })
@@ -280,18 +293,6 @@ export async function updateEntry(
 				.limit(1);
 			if (seen) return 'duplicate';
 		}
-		const [row] = await tx
-			.select({
-				entry: libraryEntries,
-				type: media.type,
-				totalUnits: media.totalUnits,
-				runtimeMinutes: media.runtimeMinutes
-			})
-			.from(libraryEntries)
-			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
-			.where(and(eq(libraryEntries.id, entryId), eq(libraryEntries.userId, userId)))
-			.for('update', { of: libraryEntries });
-		if (!row) return false;
 
 		const p = typeof patch === 'function' ? patch(row.entry) : patch;
 		const { next, events: logged, moved } = applyChange(row.entry, p, row, today);

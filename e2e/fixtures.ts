@@ -29,10 +29,15 @@ export async function signUp(page: Page): Promise<User> {
 }
 
 /** A work in the catalogue, found by the local search. */
-export async function seedMedia(type: 'movie' | 'tv' | 'book', title: string, totalUnits: number) {
+export async function seedMedia(
+	type: 'movie' | 'tv' | 'book',
+	title: string,
+	totalUnits: number,
+	runtimeMinutes?: number
+) {
 	const [row] = await db
 		.insert(media)
-		.values({ type, title, totalUnits })
+		.values({ type, title, totalUnits, runtimeMinutes })
 		.returning({ id: media.id });
 	await db.insert(mediaTitles).values({ mediaId: row.id, title, locale: 'en' });
 	return row.id;
@@ -44,6 +49,9 @@ export async function seedInProgress(userId: string, mediaId: number) {
 	await updateEntry(db, userId, entryId, { status: 'in_progress' });
 	return entryId;
 }
+
+/** A work in the library, planned. */
+export const seedPlanned = (userId: string, mediaId: number) => addToLibrary(db, userId, mediaId);
 
 /** Moves an entry's progress, through the usual rules. */
 export async function seedProgress(userId: string, entryId: number, progress: number) {
