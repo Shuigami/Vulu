@@ -241,6 +241,23 @@ export default {
 				? 'A change made offline could not be saved'
 				: `${n} changes made offline could not be saved`
 	},
+	tonight: {
+		title: 'Tonight',
+		time: 'Time available',
+		minutes: (n: number): string => (n === 30 ? '30 min' : n === 60 ? '1 h' : '2 h+'),
+		episodes: (n: number) => (n === 1 ? '1 episode' : `${n} episodes`),
+		movie: 'Movie',
+		duration: (min: number) =>
+			min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ''}`,
+		plusOne: '+1',
+		plusOneLabel: (title: string) => `+1 episode for ${title}`,
+		start: 'Start',
+		startLabel: (title: string) => `Start ${title}`,
+		seen: 'Seen',
+		seenLabel: (title: string) => `Mark ${title} seen`,
+		nothing: 'Nothing in your library fits in that time.',
+		failed: 'Could not save, try again'
+	},
 	palette: {
 		title: 'Command palette',
 		placeholder: 'Search works, pages, actions…',

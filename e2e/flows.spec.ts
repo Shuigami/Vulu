@@ -4,6 +4,7 @@ import {
 	seedEpisodes,
 	seedInProgress,
 	seedMedia,
+	seedPlanned,
 	seedProgress,
 	signUp,
 	unique
@@ -450,4 +451,30 @@ test('+1 made offline is kept, then saved once when back online (#133)', async (
 	expect(Object.values(again)).toEqual(['duplicate', 'duplicate']);
 	await page.reload();
 	await expect(card.getByText('7', { exact: true })).toBeVisible();
+});
+
+test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ page }) => {
+	const user = await signUp(page);
+	const run = unique();
+	const show = await seedMedia('tv', `E2E Short show ${run}`, 8, 22);
+	await seedEpisodes(show, 8);
+	await seedProgress(user.id, await seedInProgress(user.id, show), 2);
+	await seedPlanned(user.id, await seedMedia('movie', `E2E Short film ${run}`, 1, 42));
+	await seedPlanned(user.id, await seedMedia('movie', `E2E Long film ${run}`, 1, 120));
+	await page.goto('/');
+	const tonight = page.getByRole('region', { name: 'Tonight' });
+	await tonight.getByRole('button', { name: '30 min' }).click();
+	await expect(tonight.getByText('1 episode · 22 min')).toBeVisible();
+	await expect(tonight.getByRole('link', { name: `E2E Short film ${run}` })).toBeHidden();
+	await tonight.getByRole('button', { name: '1 h' }).click();
+	await expect(tonight.getByText('2 episodes · 44 min')).toBeVisible();
+	await expect(tonight.getByRole('link', { name: `E2E Short film ${run}` })).toBeVisible();
+	await expect(tonight.getByRole('link', { name: `E2E Long film ${run}` })).toBeHidden();
+	if (process.env.E2E_SHOTS)
+		await tonight.screenshot({ path: `${process.env.E2E_SHOTS}/tonight.png` });
+	await tonight.getByRole('button', { name: `+1 episode for E2E Short show ${run}` }).click();
+	// The home page reloads its data (provider suggestions time out without a worker)
+	await expect(tonight.getByText('2 episodes · 44 min')).toBeVisible({ timeout: 20_000 });
+	const card = page.locator('[data-entry]', { hasText: `E2E Short show ${run}` });
+	await expect(card.getByText('3', { exact: true })).toBeVisible({ timeout: 20_000 });
 });

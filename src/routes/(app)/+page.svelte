@@ -18,6 +18,8 @@
 	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
 	import StartHere from '#lib/components/StartHere.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
+	import Tonight from '#lib/components/Tonight.svelte';
+	import type { TonightPick } from '#lib/server/tonight.ts';
 	import { MEDIA_TYPES, toScale, type EntryStatus } from '#lib/labels.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
@@ -165,6 +167,26 @@
 		}
 		pending = null;
 		delete bumped[e.id];
+	}
+	// "Tonight" (#134): +1 on a show in progress, start a planned work, a movie in progress seen
+	let tonightPending = $state<number | null>(null);
+	async function tonightAct(p: TonightPick, status?: EntryStatus) {
+		tonightPending = p.entryId;
+		const target = { mediaId: p.mediaId, title: p.title, type: p.type, posterUrl: p.posterUrl };
+		try {
+			const change = (await post(status ? '?/status' : '?/increment', {
+				entryId: p.entryId,
+				...(status && { status })
+			})) as { completed?: boolean; score?: number | null; episode?: EpisodeToRate | null };
+			if (status === 'completed') askRating(target, null);
+			else if (change?.completed) askRating(target, change.score ?? null);
+			else if (change?.episode) askRating({ ...target, episode: change.episode }, null);
+			done();
+			await invalidateAll();
+		} catch {
+			toastError(m.tonight.failed);
+		}
+		tonightPending = null;
 	}
 	async function setStatus(e: Resume, status: EntryStatus) {
 		if (isOffline()) {
@@ -443,6 +465,14 @@
 				<StartHere title={m.home.nothing} />
 			{/if}
 		</section>
+		{#if data.tonight}
+			<Tonight
+				picks={data.tonight}
+				pending={tonightPending}
+				onplus={(p) => tonightAct(p)}
+				onstatus={(p, status) => tonightAct(p, status)}
+			/>
+		{/if}
 		{#if sheet}
 			{@const e = sheet}
 			<ProgressSheet

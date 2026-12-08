@@ -225,6 +225,23 @@ const fr: Messages = {
 				? "Un changement fait hors ligne n'a pas pu être enregistré"
 				: `${n} changements faits hors ligne n'ont pas pu être enregistrés`
 	},
+	tonight: {
+		title: 'Ce soir',
+		time: 'Temps disponible',
+		minutes: (n: number) => (n === 30 ? '30 min' : n === 60 ? '1 h' : '2 h et +'),
+		episodes: (n: number) => (n === 1 ? '1 épisode' : `${n} épisodes`),
+		movie: 'Film',
+		duration: (min: number) =>
+			min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ''}`,
+		plusOne: '+1',
+		plusOneLabel: (title: string) => `+1 épisode pour ${title}`,
+		start: 'Commencer',
+		startLabel: (title: string) => `Commencer ${title}`,
+		seen: 'Vu',
+		seenLabel: (title: string) => `Marquer ${title} comme vu`,
+		nothing: 'Rien dans ta bibliothèque ne tient dans ce temps-là.',
+		failed: "Impossible d'enregistrer, réessaie"
+	},
 	palette: {
 		title: 'Palette de commandes',
 		placeholder: 'Chercher une œuvre, une page, une action…',

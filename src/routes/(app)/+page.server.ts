@@ -1,5 +1,11 @@
 import { error, fail } from '@sveltejs/kit';
 import { db, getBoss } from '#lib/server/app.ts';
+import {
+	pickTonight,
+	TONIGHT_MINUTES,
+	tonightCandidates,
+	type TonightPick
+} from '#lib/server/tonight.ts';
 import { ANONYMOUS_ID, requireUser } from '#lib/server/guard.ts';
 import {
 	describeAirDate,
@@ -126,7 +132,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Signed-out visitors only get the discovery shelves
 	const userId = locals.user?.id;
 	const from = startOfToday();
-	const [entries, upcoming, friends, popular, lists] = await Promise.all([
+	const [entries, upcoming, friends, popular, lists, tonight] = await Promise.all([
 		userId
 			? listEntries(db, userId, { status: 'in_progress', notInterested: false }).then((r) =>
 					withSeasons(db, r)
@@ -143,7 +149,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 			: { rows: [], ranges: new Map() },
 		userId ? feed(db, { viewerId: userId, limit: 12 }) : { items: [] },
 		popularOnVulu(db, userId ?? ANONYMOUS_ID),
-		popularLists(db)
+		popularLists(db),
+		// "Tonight" (#134): the picks for each time choice, from one read of the library
+		userId
+			? tonightCandidates(db, userId).then((c): Record<number, TonightPick[]> =>
+					Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pickTonight(c, n)]))
+				)
+			: ({} as Record<number, TonightPick[]>)
 	]);
 	// Streamed: provider lists come from the worker (cached a day) and never block the page
 	const quiet = <T>(p: Promise<T>) =>
@@ -180,7 +192,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.map((e, i) => ({ e, i, ready: e.aired > e.progress }))
 			.sort((a, b) => Number(b.ready) - Number(a.ready) || a.i - b.i)
 			.map(({ e }) => e),
-		week: groupWeek(upcoming, locals.locale)
+		week: groupWeek(upcoming, locals.locale),
+		tonight: Object.values(tonight).some((p) => p.length) ? tonight : null
 	};
 };
 
