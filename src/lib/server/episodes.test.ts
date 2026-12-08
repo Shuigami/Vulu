@@ -20,7 +20,8 @@ import {
 	rateEpisode,
 	seasonList,
 	seasonRanges,
-	withSeasons
+	withSeasons,
+	airedUpTo
 } from './episodes';
 import type { ProviderEpisodes, ProviderMedia } from './providers/types';
 
@@ -577,6 +578,30 @@ describe('episodes in the database', () => {
 			{ mediaId: id, type: 'book' }
 		]);
 		expect(rows.map((r) => r.seasons.length)).toEqual([2, 0]);
+		// No air dates: nothing counts as out
+		expect(rows.map((r) => r.aired)).toEqual([0, 0]);
+	});
+
+	it('gives the last episode out, for the "new episodes" badge (#124)', async () => {
+		const id = await newMedia(22);
+		const day = 24 * 3600 * 1000;
+		await storeEpisodes(db, id, {
+			upcomingOnly: false,
+			seasons: [{ number: 1, title: null, airDate: null, episodeCount: 8, posterUrl: null }],
+			episodes: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+				seasonNumber: 1,
+				number: n,
+				absoluteNumber: n,
+				title: null,
+				// Episodes 1 to 6 are out, 7 and 8 come next week
+				airDate: new Date(Date.now() + (n <= 6 ? -n : 7) * day),
+				runtimeMinutes: null
+			}))
+		});
+		expect((await airedUpTo(db, [id])).get(id)).toBe(6);
+		expect(await airedUpTo(db, [])).toEqual(new Map());
+		const [row] = await withSeasons(db, [{ mediaId: id, type: 'anime' }]);
+		expect(row.aired).toBe(6);
 	});
 
 	it('builds the episode page and rates episodes with the entry visibility', async () => {

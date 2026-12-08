@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import Poster from '#lib/components/Poster.svelte';
 	import StartHere from '#lib/components/StartHere.svelte';
+	import NewEpisodes from '#lib/components/NewEpisodes.svelte';
 	import { BELL_OFF, ENTRY_STATUSES, MEDIA_TYPES, toScale } from '#lib/labels.ts';
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
@@ -87,42 +88,44 @@
 					>
 				{/each}
 			</nav>
-			<a
-				href={href({ favorite: !data.favorite })}
-				class={data.favorite ? 'chip-on' : 'chip'}
-				aria-current={data.favorite ? 'page' : undefined}
-				><svg
-					aria-hidden="true"
-					width="15"
-					height="15"
-					viewBox="0 0 24 24"
-					stroke="currentColor"
-					stroke-width="2"
-					class={data.favorite ? 'fill-current text-anime' : 'fill-none'}
-					><path
-						d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
-					></path></svg
-				>{m.library.favorites}</a
-			>
-			{#if data.mutedCount || data.muted}
+			<div class="flex shrink-0 gap-2">
 				<a
-					href={href({ muted: !data.muted })}
-					class={data.muted ? 'chip-on' : 'chip'}
-					aria-current={data.muted ? 'page' : undefined}
-					title={m.library.notInterestedHint}
+					href={href({ favorite: !data.favorite })}
+					class={data.favorite ? 'chip-on' : 'chip'}
+					aria-current={data.favorite ? 'page' : undefined}
 					><svg
 						aria-hidden="true"
 						width="15"
 						height="15"
 						viewBox="0 0 24 24"
-						fill="none"
 						stroke="currentColor"
 						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"><path d={BELL_OFF} /></svg
-					>{m.library.notInterested}</a
+						class={data.favorite ? 'fill-current text-anime' : 'fill-none'}
+						><path
+							d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
+						></path></svg
+					>{m.library.favorites}</a
 				>
-			{/if}
+				{#if data.mutedCount || data.muted}
+					<a
+						href={href({ muted: !data.muted })}
+						class={data.muted ? 'chip-on' : 'chip'}
+						aria-current={data.muted ? 'page' : undefined}
+						title={m.library.notInterestedHint}
+						><svg
+							aria-hidden="true"
+							width="15"
+							height="15"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"><path d={BELL_OFF} /></svg
+						>{m.library.notInterested}</a
+					>
+				{/if}
+			</div>
 			<button
 				type="button"
 				class="{toolsOpen ? 'chip-on' : 'chip'} shrink-0 px-3 md:hidden"
@@ -233,7 +236,9 @@
 							>
 							{#if e.notInterested}
 								<span
-									class="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-black/75 text-white"
+									class="absolute top-2 grid size-6 place-items-center rounded-full bg-black/75 text-white {e.isFavorite
+										? 'right-9'
+										: 'right-2'}"
 									title={m.library.notInterested}
 									><svg
 										width="14"
@@ -265,6 +270,9 @@
 										></path></svg
 									></span
 								>
+							{/if}
+							{#if e.status === 'in_progress'}
+								<NewEpisodes count={e.aired - progress} class="absolute top-9 left-2" />
 							{/if}
 							{#if unit && bar && e.status !== 'completed'}
 								<span class="absolute inset-x-0 bottom-0 h-1 bg-black/50">

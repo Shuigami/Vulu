@@ -9,6 +9,7 @@
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import EntryMenu from '#lib/components/EntryMenu.svelte';
+	import NewEpisodes from '#lib/components/NewEpisodes.svelte';
 	import ProgressSheet from '#lib/components/ProgressSheet.svelte';
 	import Marquee from '#lib/components/Marquee.svelte';
 	import MediaShelf from '#lib/components/MediaShelf.svelte';
@@ -307,7 +308,9 @@
 								class="w-21 self-start rounded-[10px]"
 							/>
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<div><TypeTag type={e.type} /></div>
+								<div class="flex items-center gap-1.5">
+									<TypeTag type={e.type} /><NewEpisodes count={e.aired - progress} />
+								</div>
 								<!-- One line, scrolling when too long: every card fits the poster's height -->
 								<div aria-hidden="true">
 									<Marquee

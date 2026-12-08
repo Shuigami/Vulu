@@ -346,6 +346,9 @@ const fr: Messages = {
 		recapDiscover: 'Découvrir ton année',
 		recapIn: (days, release) => `Dans ${days} jours, le ${release}`,
 		resume: 'Reprendre',
+		newEpisodes: (n: number) => `${n} nouveau${n > 1 ? 'x' : ''}`,
+		newEpisodesLabel: (n: number) =>
+			n > 1 ? `${n} nouveaux épisodes sortis` : '1 nouvel épisode sorti',
 		changeStatus: (title) => `Changer le statut de ${title}`,
 		progressSeason: (title, season) => `Progression de ${title}, saison ${season}`,
 		progress: (title) => `Progression de ${title}`,

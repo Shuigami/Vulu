@@ -150,11 +150,28 @@ export async function seasonRanges(db: Db, mediaIds: number[]) {
 /** Adds each series' season ranges (empty for other types) to library rows. */
 export async function withSeasons<T extends { mediaId: number; type: string }>(db: Db, rows: T[]) {
 	const series = (r: T) => r.type === 'tv' || r.type === 'anime';
-	const ranges = await seasonRanges(
-		db,
-		rows.filter(series).map((r) => r.mediaId)
-	);
-	return rows.map((r) => ({ ...r, seasons: (series(r) && ranges.get(r.mediaId)) || [] }));
+	const ids = rows.filter(series).map((r) => r.mediaId);
+	const [ranges, aired] = await Promise.all([seasonRanges(db, ids), airedUpTo(db, ids)]);
+	return rows.map((r) => ({
+		...r,
+		seasons: (series(r) && ranges.get(r.mediaId)) || [],
+		/** The last episode out (absolute number), 0 when none or unknown: "3 new" (#124). */
+		aired: aired.get(r.mediaId) ?? 0
+	}));
+}
+
+/**
+ * Per media, the absolute number of the last episode already out (one grouped query). Specials
+ * and episodes without a date are left out.
+ */
+export async function airedUpTo(db: Db, mediaIds: number[], now = new Date()) {
+	if (!mediaIds.length) return new Map<number, number>();
+	const rows = await db
+		.select({ mediaId: episodes.mediaId, last: max(episodes.absoluteNumber) })
+		.from(episodes)
+		.where(and(inArray(episodes.mediaId, mediaIds), lte(episodes.airDate, now)))
+		.groupBy(episodes.mediaId);
+	return new Map(rows.filter((r) => r.last !== null).map((r) => [r.mediaId, r.last!]));
 }
 
 /**

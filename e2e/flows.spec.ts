@@ -1,6 +1,13 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
 import { expect, test } from '@playwright/test';
-import { seedEpisodes, seedInProgress, seedMedia, signUp, unique } from './fixtures.ts';
+import {
+	seedEpisodes,
+	seedInProgress,
+	seedMedia,
+	seedProgress,
+	signUp,
+	unique
+} from './fixtures.ts';
 
 test('signing up lands on the home page, signed in', async ({ page }) => {
 	const username = `e2e_${unique()}`;
@@ -228,4 +235,33 @@ test.describe('on iOS', () => {
 		await page.getByRole('button', { name: '★ Rate it' }).click();
 		await expect(page.getByRole('dialog', { name: 'Finished! How was the read?' })).toBeVisible();
 	});
+});
+
+test('new episodes are flagged, and a muted show leaves Continue (#124, #140)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Airing ${unique()}`;
+	const id = await seedMedia('tv', title, 8);
+	await seedEpisodes(id, 8);
+	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
+	await page.goto('/');
+	const card = page.locator('[data-entry]', { hasText: title });
+	await expect(card.getByText('3 new', { exact: true })).toBeVisible();
+	if (process.env.E2E_SHOTS) await card.screenshot({ path: `${process.env.E2E_SHOTS}/new.png` });
+
+	await page.goto(`/media/${id}`);
+	const saved = page.waitForResponse((r) => r.url().includes('?/update') && r.ok());
+	await page.getByText('Not interested any more').first().click();
+	await saved;
+	await expect(page.getByText(/^Not interested: its new episodes/)).toBeVisible();
+	if (process.env.E2E_SHOTS)
+		await page.locator('#entry').screenshot({ path: `${process.env.E2E_SHOTS}/muted.png` });
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible();
+	await expect(page.locator('[data-entry]', { hasText: title })).toHaveCount(0);
+	await page.goto('/library?muted');
+	await expect(page.getByText(title).first()).toBeVisible();
+	if (process.env.E2E_SHOTS)
+		await page.screenshot({ path: `${process.env.E2E_SHOTS}/library.png` });
 });

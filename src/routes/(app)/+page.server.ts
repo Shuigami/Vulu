@@ -175,7 +175,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 			? quiet(boss.then((b) => recommendations(db, b, userId)))
 			: Promise.resolve(null),
 
-		entries,
+		// Ready to watch first (#124): episodes out past the progress; the most recent after that
+		entries: entries
+			.map((e, i) => ({ e, i, ready: e.aired > e.progress }))
+			.sort((a, b) => Number(b.ready) - Number(a.ready) || a.i - b.i)
+			.map(({ e }) => e),
 		week: groupWeek(upcoming, locals.locale)
 	};
 };

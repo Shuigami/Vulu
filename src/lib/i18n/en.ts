@@ -363,6 +363,8 @@ export default {
 		recapDiscover: 'Discover your year',
 		recapIn: (days: number, release: string) => `In ${days} days, on ${release}`,
 		resume: 'Continue',
+		newEpisodes: (n: number) => `${n} new`,
+		newEpisodesLabel: (n: number) => `${n} new episode${n > 1 ? 's' : ''} out`,
 		changeStatus: (title: string) => `Change the status of ${title}`,
 		progressSeason: (title: string, season: number) => `Progress of ${title}, season ${season}`,
 		progress: (title: string) => `Progress of ${title}`,
