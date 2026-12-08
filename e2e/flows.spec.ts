@@ -477,6 +477,7 @@ test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ pa
 	await expect(tonight.getByText('2 episodes · 44 min')).toBeVisible({ timeout: 20_000 });
 	const card = page.locator('[data-entry]', { hasText: `E2E Short show ${run}` });
 	await expect(card.getByText('3', { exact: true })).toBeVisible({ timeout: 20_000 });
+});
 
 test('the empty search box offers the recent searches (#128)', async ({ page }) => {
 	const errors: string[] = [];
