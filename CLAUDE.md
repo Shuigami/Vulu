@@ -67,7 +67,7 @@ src/lib/labels.ts        media types and statuses, score scale conversions (shar
 src/routes/(app)/        pages; browsing is public, personal pages and actions call requireUser (server/guard.ts): / (Accueil, +1),
                          /search, /media/[id], /library, /lists, /lists/[id], /calendar,
                          /stats, /import, /integrations, /activity, /u/[username], /settings, /start
-static/                  PWA manifest and icons (PNGs drawn from static/icons/icon.svg)
+static/                  PWA manifest (shortcuts: Search, Calendar, Library, #126) and icons (PNGs drawn from static/icons/icon.svg)
 src/routes/(auth)/       /login, /signup, /forgot-password, /reset-password
 src/worker/index.ts      worker entry point (pg-boss); only the worker calls external APIs
 e2e/                     Playwright tests of the critical flows (fixtures.ts seeds through the server code)

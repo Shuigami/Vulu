@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { startBrowse } from '#lib/browse.svelte.ts';
@@ -31,6 +33,11 @@
 				: index
 		);
 	};
+
+	// Opened without a query (the app's "Search" shortcut, #126): straight into the search box
+	onMount(() => {
+		if (!data.q) openSearch();
+	});
 
 	const filterHref = (type?: string) =>
 		`${resolve('search')}?${new URLSearchParams({ q: data.q, ...(type && { type }) })}`;
