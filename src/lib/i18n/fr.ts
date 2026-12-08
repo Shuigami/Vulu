@@ -175,6 +175,24 @@ const fr: Messages = {
 		trending: 'Voir les tendances',
 		quickStart: 'Démarrage rapide'
 	},
+	quickStart: {
+		title: 'Démarrage rapide',
+		intro:
+			'Dis-nous ce que tu as vu ou lu : glisse à droite si oui, à gauche si non, vers le haut pour le garder pour plus tard.',
+		seen: 'Vu',
+		read: 'Lu',
+		notSeen: 'Pas pour moi',
+		want: 'Envie',
+		added: (n) => `${n} ${n > 1 ? 'ajoutées' : 'ajoutée'}`,
+		done: 'Terminé',
+		importInstead: 'Importer plutôt',
+		rate: (title) => `Noter ${title}`,
+		end: 'C’est tout pour le moment',
+		endText: 'Ta bibliothèque est prête. Retrouve-la quand tu veux dans l’onglet Bibliothèque.',
+		loading: 'On cherche d’autres œuvres…',
+		failed: 'Cette œuvre n’a pas pu être ajoutée.',
+		keys: 'Touches : → vu, ← pas pour moi, ↑ envie'
+	},
 	empty: {
 		calendarTitle: 'Aucun épisode à venir',
 		addAiring: 'Ajouter une série en cours de diffusion',

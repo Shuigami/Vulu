@@ -191,6 +191,24 @@ export default {
 		trending: 'See what’s trending',
 		quickStart: 'Quick start'
 	},
+	quickStart: {
+		title: 'Quick start',
+		intro:
+			'Tell us what you have seen or read: swipe right if you have, left if not, up to keep it for later.',
+		seen: 'Seen',
+		read: 'Read',
+		notSeen: 'Not for me',
+		want: 'Want to',
+		added: (n: number) => `${n} added`,
+		done: 'Done',
+		importInstead: 'Import instead',
+		rate: (title: string) => `Rate ${title}`,
+		end: 'That’s all for now',
+		endText: 'Your library is ready. Come back to it any time from the Library tab.',
+		loading: 'Finding more works…',
+		failed: 'This work could not be added.',
+		keys: 'Keys: → seen, ← not for me, ↑ want to'
+	},
 	empty: {
 		calendarTitle: 'No episode coming up',
 		addAiring: 'Add a show that is airing',

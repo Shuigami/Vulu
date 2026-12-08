@@ -12,6 +12,7 @@
 
 <EmptyState kind="library" {title} text={m.startHere.text}>
 	<button type="button" class="btn-accent" onclick={openSearch}>{m.startHere.search}</button>
+	<a href={resolve('start')} class="btn-ghost">{m.startHere.quickStart}</a>
 	<a href={resolve('import')} class="btn-ghost">{m.startHere.importFrom}</a>
 	<a href="{resolve('/(app)')}#trending" class="btn-ghost">{m.startHere.trending}</a>
 </EmptyState>

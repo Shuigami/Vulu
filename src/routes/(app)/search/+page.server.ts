@@ -1,17 +1,15 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
 import { requireUser, viewerId } from '#lib/server/guard.ts';
 import { libraryEntries, seasons } from '#lib/server/db/schema.ts';
-import { QUEUES, requestJob, type ImportOutput } from '#lib/server/jobs.ts';
 import { addToLibrary } from '#lib/server/library.ts';
+import { importResult } from '#lib/server/provider-import.ts';
 import { LOCAL_ENOUGH, searchMedia, searchProviderType } from '#lib/server/search.ts';
 import { searchUsers } from '#lib/server/social.ts';
 import { isMediaType, MEDIA_TYPES } from '#lib/labels.ts';
-import { messages, type Locale } from '#lib/i18n/index.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-const PROVIDERS = ['tmdb', 'anilist', 'openlibrary'] as const;
 
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const q = url.searchParams.get('q')?.trim().slice(0, 200) ?? '';
@@ -57,34 +55,6 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 };
 
 /** Imports the provider result posted in `form`; returns its catalogue id or a failure. */
-async function importResult(form: FormData, locale: Locale) {
-	const m = messages(locale);
-	const type = form.get('type');
-	const provider = form.get('provider');
-	const externalId = String(form.get('externalId') ?? '');
-	if (
-		!isMediaType(type) ||
-		!PROVIDERS.includes(provider as (typeof PROVIDERS)[number]) ||
-		!/^[\w-]{1,64}$/.test(externalId)
-	) {
-		error(400, m.errors.invalidWork);
-	}
-
-	let mediaId: number | null;
-	try {
-		const boss = await getBoss();
-		({ mediaId } = await requestJob<ImportOutput>(
-			boss,
-			QUEUES.importMedia,
-			{ type, provider, externalId },
-			20_000
-		));
-	} catch {
-		return fail(503, { importError: m.search.importFailed });
-	}
-	return mediaId ?? fail(404, { importError: m.search.notAtProvider });
-}
-
 export const actions: Actions = {
 	/** Adds a media already in the catalogue. */
 	add: async ({ request, locals, url }) => {

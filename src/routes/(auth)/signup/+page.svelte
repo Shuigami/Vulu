@@ -37,9 +37,11 @@
 			error = authErrorMessage(err.code, m);
 			return;
 		}
-		await invalidateAll();
+		// Reloaded on the way: the auth pages send a signed-in visitor home first. A new library
+		// starts with the quick start (#130), unless a page sent here.
+		if (redirectTo === '/') return goto(resolve('start'), { invalidateAll: true });
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- validated same-site path
-		await goto(redirectTo);
+		await goto(redirectTo, { invalidateAll: true });
 	}
 </script>
 
