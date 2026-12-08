@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { openSearch } from '#lib/search-ui.svelte.ts';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -26,8 +29,29 @@
 			>
 		{/if}
 	{:else}
-		<p class="text-muted">
-			{m.activity.empty}
-		</p>
+		<EmptyState kind="activity" title={m.empty.activityTitle} text={m.empty.activityText}>
+			<button type="button" class="btn-accent" onclick={openSearch}>{m.empty.findMembers}</button>
+		</EmptyState>
+		{#if data.suggested.length}
+			<section aria-labelledby="suggested" class="flex flex-col gap-3">
+				<h2 id="suggested" class="h2">{m.empty.suggested}</h2>
+				<ul class="grid [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))] gap-3">
+					{#each data.suggested as u (u.username)}
+						<li>
+							<a
+								href={resolve('/(app)/u/[username]', { username: u.username })}
+								class="flex items-center gap-3 card p-3 text-ink no-underline hover:border-muted"
+							>
+								<Avatar src={u.avatarUrl} name={u.displayName || u.username} />
+								<span class="flex min-w-0 flex-col">
+									<span class="truncate font-semibold">{u.displayName || u.username}</span>
+									<span class="truncate text-[13px] text-muted">@{u.username}</span>
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	{/if}
 </div>

@@ -16,9 +16,9 @@ test('signing up lands on the home page, signed in', async ({ page }) => {
 	await page.locator('input[name=username]').fill(username);
 	await page.locator('input[name=password]').fill('e2e-password-123');
 	await page.getByRole('button', { name: 'Create my account' }).click();
-	// No worker: the client-side load of the home page waits for the provider jobs to time out (8 s)
-	await expect(page).toHaveURL('/', { timeout: 15_000 });
-	await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible();
+	// A new library starts with the quick start (#130)
+	await expect(page).toHaveURL('/start', { timeout: 15_000 });
+	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
 });
 
 test('a work found by the search is added to the library', async ({ page }) => {
@@ -354,4 +354,30 @@ test('a book series opened from the search moves from one volume to the next (#1
 		await page.locator('main').screenshot({ path: `${process.env.E2E_SHOTS}/volumes.png` });
 	await strip.getByRole('link', { name: 'Volume 3' }).click();
 	await expect(page).toHaveURL(`/media/${ids[2]}`);
+});
+
+test('the quick start adds a seen work and a wanted one (#130)', async ({ page, browser }) => {
+	// Someone else watching a work makes it "popular on Vulu": the first cards
+	const other = await (await browser.newContext()).newPage();
+	const friend = await signUp(other);
+	for (const n of [1, 2]) {
+		const id = await seedMedia('movie', `E2E Popular ${n} ${unique()}`, 1);
+		await seedInProgress(friend.id, id);
+	}
+	await signUp(page);
+	await page.goto('/start');
+	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+	if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/start.png` });
+	const first = await page.locator('article h2').textContent();
+	await page.getByRole('button', { name: 'Seen', exact: true }).click();
+	await expect(page.getByText('1 added')).toBeVisible();
+	await expect(page.getByText(`Rate ${first}`)).toBeVisible();
+	// The next card, once the first one has flown away
+	await expect(page.locator('article h2')).not.toHaveText(first!);
+	await page.keyboard.press('ArrowUp');
+	await expect(page.getByText('2 added')).toBeVisible();
+
+	await page.goto('/library');
+	await expect(page.getByRole('link', { name: 'Completed 1' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Planned 1' })).toBeVisible();
 });

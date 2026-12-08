@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -54,8 +55,13 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="text-muted">
-			{m.lists.none}
-		</p>
+		<EmptyState kind="lists" title={m.empty.listsTitle} text={m.empty.listsText}>
+			<button
+				type="button"
+				class="btn-accent"
+				onclick={() => document.querySelector<HTMLInputElement>('input[name="name"]')?.focus()}
+				>{m.empty.createList}</button
+			>
+		</EmptyState>
 	{/if}
 </div>
