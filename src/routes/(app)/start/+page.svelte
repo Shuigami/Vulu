@@ -170,7 +170,7 @@
 						src={card.posterUrl}
 						title={card.title}
 						type={isMediaType(card.type) ? card.type : 'movie'}
-						class="pointer-events-none mx-auto w-[min(100%,max(9rem,calc((100dvh-25rem)*2/3)))] rounded-xl"
+						class="pointer-events-none mx-auto w-[min(100%,max(9rem,calc((100dvh-34rem)*2/3)))] rounded-xl"
 					/>
 					{#if hint}
 						<span
