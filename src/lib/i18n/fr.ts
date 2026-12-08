@@ -218,11 +218,28 @@ const fr: Messages = {
 		group: 'Note en étoiles',
 		half: (n) => `${String(n).replace('.', ',')} ${n >= 2 ? 'étoiles' : 'étoile'} sur 5`
 	},
+	palette: {
+		title: 'Palette de commandes',
+		placeholder: 'Chercher une œuvre, une page, une action…',
+		hint: 'Ctrl+K',
+		actions: 'Actions',
+		works: 'Œuvres',
+		pages: 'Pages',
+		searchPage: 'Recherche',
+		plusOne: (title: string) => `+1 ${title}`,
+		complete: (title: string) => `Marquer ${title} comme terminé`,
+		searchFor: (q: string) => `Chercher « ${q} »`,
+		empty: 'Rien trouvé',
+		failed: "L'action n'a pas abouti, réessaie"
+	},
 	searchBox: {
 		placeholder: 'Film, série, anime, manga, livre…',
 		shortcut: 'Raccourci : /',
 		suggestions: 'Suggestions',
-		all: (q) => `Tous les résultats pour « ${q} »`
+		all: (q) => `Tous les résultats pour « ${q} »`,
+		recent: 'Recherches récentes',
+		forget: (q) => `Retirer « ${q} » des recherches récentes`,
+		clear: 'Tout effacer'
 	},
 	entryMenu: {
 		label: (title) => `Statut de ${title}`,

@@ -11,6 +11,7 @@
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
+	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import { opening } from '#lib/opening.svelte.ts';
@@ -266,6 +267,7 @@
 {#if data.user}
 	<QuickAdd bind:this={quickAdd} />
 {/if}
+<CommandPalette signedIn={!!data.user} />
 
 {#snippet navLink(link: (typeof links)[number])}
 	{@const current = isCurrent(link.href)}
