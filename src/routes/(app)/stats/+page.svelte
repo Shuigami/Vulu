@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import { page } from '$app/state';
 	import ChallengeGoals from '#lib/components/ChallengeGoals.svelte';
 	import Poster from '#lib/components/Poster.svelte';
@@ -360,10 +362,13 @@
 		</div>
 	</nav>
 
-	{#if empty}
-		<p class="text-muted">
-			{f.types.length || f.period !== '12m' ? m.stats.emptyPeriod : m.stats.empty}
-		</p>
+	{#if empty && (f.types.length || f.period !== '12m')}
+		<p class="text-muted">{m.stats.emptyPeriod}</p>
+	{:else if empty}
+		<EmptyState kind="stats" title={m.empty.statsTitle} text={m.stats.empty}>
+			<button type="button" class="btn-accent" onclick={openSearch}>{m.startHere.search}</button>
+			<a href={resolve('import')} class="btn-ghost">{m.startHere.import}</a>
+		</EmptyState>
 	{:else}
 		<ul class="grid grid-cols-2 gap-4 lg:grid-cols-3">
 			{#each tiles as t (t.label)}

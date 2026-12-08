@@ -186,7 +186,22 @@ export default {
 	startHere: {
 		text: 'Search for a work to add it, or bring your library over from AniList, MyAnimeList, Trakt or Goodreads.',
 		search: 'Search for a work',
-		import: 'Import my library'
+		import: 'Import my library',
+		importFrom: 'Import from Letterboxd, MAL, AniList…',
+		trending: 'See what’s trending',
+		quickStart: 'Quick start'
+	},
+	empty: {
+		calendarTitle: 'No episode coming up',
+		addAiring: 'Add a show that is airing',
+		listsTitle: 'No list yet',
+		listsText: 'Gather works by theme, mood or ranking, then share them.',
+		createList: 'Create a list',
+		activityTitle: 'Your feed is quiet',
+		activityText: 'Follow members to see what they start, finish and rate.',
+		findMembers: 'Find members',
+		suggested: 'Active members',
+		statsTitle: 'No statistics yet'
 	},
 	histogram: {
 		range: (from: number, to: number) => `${from} to ${to}`,

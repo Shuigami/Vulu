@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
 	import type { MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
@@ -117,9 +119,14 @@
 				{/each}
 			</ol>
 		{:else}
-			<p class="text-muted">
-				{m.calendar.empty(data.horizon)}
-			</p>
+			<EmptyState
+				kind="calendar"
+				title={m.empty.calendarTitle}
+				text={m.calendar.empty(data.horizon)}
+			>
+				<button type="button" class="btn-accent" onclick={openSearch}>{m.empty.addAiring}</button>
+				<a href="{resolve('/(app)')}#trending" class="btn-ghost">{m.startHere.trending}</a>
+			</EmptyState>
 		{/if}
 	{:else}
 		<div class="flex flex-wrap items-start gap-6">

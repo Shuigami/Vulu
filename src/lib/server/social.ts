@@ -1,5 +1,5 @@
 // Social: follows, public profiles and the activity feed of followed users.
-import { and, desc, eq, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import { timeAgo } from './calendar';
 import type { Db } from './db';
@@ -509,4 +509,34 @@ export async function likeReview(db: Db, userId: string, entryId: number, like: 
 			.delete(reviewLikes)
 			.where(and(eq(reviewLikes.userId, userId), eq(reviewLikes.entryId, entryId)));
 	return true;
+}
+
+/**
+ * Members to follow, for an empty feed (#131): public profiles active lately (outside imports),
+ * not the viewer and not followed yet, most active first.
+ */
+export async function suggestedMembers(db: Db, viewerId: string, limit = 6) {
+	const events = sql<number>`count(${activityEvents.id})::int`;
+	return db
+		.select({
+			username: users.username,
+			displayName: users.displayName,
+			avatarUrl: users.avatarUrl,
+			events
+		})
+		.from(users)
+		.innerJoin(activityEvents, eq(activityEvents.userId, users.id))
+		.where(
+			and(
+				ne(users.id, viewerId),
+				eq(users.profileVisibility, 'public'),
+				ne(activityEvents.source, 'import'),
+				gte(activityEvents.occurredAt, sql`now() - interval '30 days'`),
+				sql`not exists (select 1 from ${follows} where ${follows.followerId} = ${viewerId}
+					and ${follows.followeeId} = ${users.id})`
+			)
+		)
+		.groupBy(users.id)
+		.orderBy(desc(events), users.username)
+		.limit(limit);
 }

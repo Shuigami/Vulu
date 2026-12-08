@@ -170,7 +170,22 @@ const fr: Messages = {
 	startHere: {
 		text: 'Cherche une œuvre pour l’ajouter, ou récupère ta bibliothèque depuis AniList, MyAnimeList, Trakt ou Goodreads.',
 		search: 'Chercher une œuvre',
-		import: 'Importer ma bibliothèque'
+		import: 'Importer ma bibliothèque',
+		importFrom: 'Importer depuis Letterboxd, MAL, AniList…',
+		trending: 'Voir les tendances',
+		quickStart: 'Démarrage rapide'
+	},
+	empty: {
+		calendarTitle: 'Aucun épisode à venir',
+		addAiring: 'Ajouter une série en cours de diffusion',
+		listsTitle: 'Pas encore de liste',
+		listsText: 'Rassemble des œuvres par thème, humeur ou classement, puis partage-les.',
+		createList: 'Créer une liste',
+		activityTitle: 'Ton fil est calme',
+		activityText: 'Suis des membres pour voir ce qu’ils commencent, terminent et notent.',
+		findMembers: 'Trouver des membres',
+		suggested: 'Membres actifs',
+		statsTitle: 'Pas encore de statistiques'
 	},
 	histogram: {
 		range: (from, to) => `${from} à ${to}`,

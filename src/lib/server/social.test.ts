@@ -18,6 +18,7 @@ import {
 	ratingSummary,
 	react,
 	searchUsers,
+	suggestedMembers,
 	unfollow
 } from './social';
 
@@ -69,6 +70,29 @@ describe('follows and feed', () => {
 		await db.delete(users).where(inArray(users.id, created.users));
 		await db.delete(media).where(inArray(media.id, created.media));
 		await db.$client.end();
+	});
+
+	it('suggests active public members not followed yet (#131)', async () => {
+		const [me, busy, calm, hidden, known] = [
+			await user('sme'),
+			await user('sbusy'),
+			await user('scalm'),
+			await user('shid', 'private'),
+			await user('sknown')
+		];
+		const [a, b] = [await movie('Sug A'), await movie('Sug B')];
+		for (const u of [busy, hidden, known]) await watch(u.id, a);
+		await watch(busy.id, b);
+		await watch(calm.id, a, { status: 'completed' });
+		// Imported only: not "active"
+		const entry = await addToLibrary(db, calm.id, b);
+		await updateEntry(db, calm.id, entry, { status: 'completed' }, { source: 'import' });
+		await follow(db, me.id, known.username);
+
+		const ours = (await suggestedMembers(db, me.id, 10_000))
+			.map((u) => u.username)
+			.filter((n) => n.includes(run));
+		expect(ours).toEqual([busy.username, calm.username]);
 	});
 
 	it('follows once, refuses oneself and private profiles, and unfollows', async () => {
