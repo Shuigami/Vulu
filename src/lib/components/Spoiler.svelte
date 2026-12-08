@@ -17,7 +17,7 @@
 </script>
 
 {#if hidden}
-	<div class="relative overflow-hidden {className}">
+	<div class="relative overflow-hidden {onreveal ? 'min-h-14' : ''} {className}">
 		<div class="pointer-events-none blur-md select-none" aria-hidden="true" inert>
 			{@render children()}
 		</div>
