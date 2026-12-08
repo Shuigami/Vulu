@@ -412,3 +412,42 @@ test('the command palette moves a progress without leaving the page (#135)', asy
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/stats');
 });
+
+test('+1 made offline is kept, then saved once when back online (#133)', async ({
+	page,
+	context
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Offline ${unique()}`;
+	const id = await seedMedia('book', title, 300);
+	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
+	await page.goto('/');
+	const card = page.locator('[data-entry]', { hasText: title });
+	const plus = card.getByRole('button', { name: `+1 page for ${title}` });
+	await expect(plus).toBeVisible();
+	await context.setOffline(true);
+	await plus.click();
+	await plus.click();
+	await expect(card.getByText('7', { exact: true })).toBeVisible();
+	await expect(card.locator('[data-pending-sync]')).toBeVisible();
+	const queue = await page.evaluate(() => localStorage.getItem('vulu:offline-queue'));
+	if (process.env.E2E_SHOTS)
+		await card.screenshot({ path: `${process.env.E2E_SHOTS}/offline.png` });
+	await context.setOffline(false);
+	// The home page reloads its data (provider suggestions time out without a worker)
+	await expect(card.locator('[data-pending-sync]')).toBeHidden({ timeout: 20_000 });
+	await expect(card.getByText('7', { exact: true })).toBeVisible();
+	// The same queue sent again (a lost answer, another tab): nothing more is applied
+	const again = await page.evaluate(
+		(body) =>
+			fetch('/sync', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body
+			}).then((r) => r.json()),
+		queue!
+	);
+	expect(Object.values(again)).toEqual(['duplicate', 'duplicate']);
+	await page.reload();
+	await expect(card.getByText('7', { exact: true })).toBeVisible();
+});

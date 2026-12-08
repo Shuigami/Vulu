@@ -218,6 +218,13 @@ const fr: Messages = {
 		group: 'Note en étoiles',
 		half: (n) => `${String(n).replace('.', ',')} ${n >= 2 ? 'étoiles' : 'étoile'} sur 5`
 	},
+	offline: {
+		pending: 'Pas encore synchronisé',
+		refused: (n: number) =>
+			n === 1
+				? "Un changement fait hors ligne n'a pas pu être enregistré"
+				: `${n} changements faits hors ligne n'ont pas pu être enregistrés`
+	},
 	palette: {
 		title: 'Palette de commandes',
 		placeholder: 'Chercher une œuvre, une page, une action…',

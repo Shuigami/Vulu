@@ -234,6 +234,13 @@ export default {
 		group: 'Star rating',
 		half: (n: number) => `${n} ${n === 1 ? 'star' : 'stars'} out of 5`
 	},
+	offline: {
+		pending: 'Not synced yet',
+		refused: (n: number) =>
+			n === 1
+				? 'A change made offline could not be saved'
+				: `${n} changes made offline could not be saved`
+	},
 	palette: {
 		title: 'Command palette',
 		placeholder: 'Search works, pages, actions…',

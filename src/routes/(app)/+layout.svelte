@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -8,6 +9,8 @@
 	import CompletionDate from '#lib/components/CompletionDate.svelte';
 	import RateSheet from '#lib/components/RateSheet.svelte';
 	import { askPendingRating } from '#lib/rating.svelte.ts';
+	import { flush, loadQueue } from '#lib/offline.svelte.ts';
+	import { toastError } from '#lib/toast.svelte.ts';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
@@ -27,6 +30,17 @@
 	afterNavigate(followNavigation);
 	// A work finished on the page just left is asked about here (#123)
 	afterNavigate(({ to }) => to && askPendingRating(to.url.pathname));
+
+	// Changes made offline (#133): sent at the app's start and whenever the connection is back
+	async function sync() {
+		if (!data.user) return;
+		const refused = await flush(() => invalidateAll());
+		if (refused) toastError(m.offline.refused(refused));
+	}
+	onMount(() => {
+		loadQueue();
+		void sync();
+	});
 
 	// Placeholder while a work loads, only past a short delay so fast loads do not flash
 	// (not while swiping to the next work: the placeholder beside the page stands in)
@@ -114,6 +128,7 @@
 </script>
 
 <svelte:window
+	ononline={sync}
 	onscroll={onScroll}
 	onclick={(e) => {
 		if (menu?.open && !e.composedPath().includes(menu)) menu.open = false;

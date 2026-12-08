@@ -28,6 +28,13 @@
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
+	import {
+		enqueue,
+		isOffline,
+		isQueued,
+		queuedIncrements,
+		queuedStatus
+	} from '#lib/offline.svelte.ts';
 	import type { EntryChange } from '#lib/server/library.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 
@@ -71,7 +78,19 @@
 	} | null>(null);
 	// Hidden at once, until the reload confirms they left "En cours" (or brings them back)
 	let removed = $state<Record<number, true>>({});
-	const resume = $derived(data.entries.filter((e) => !removed[e.id]));
+	const resume = $derived(
+		data.entries.filter((e) => {
+			if (removed[e.id]) return false;
+			// A status changed offline (#133): gone until the sync says otherwise
+			const queued = queuedStatus(e.id);
+			return !queued || queued === 'in_progress';
+		})
+	);
+	/** The progress shown: a save on its way, plus the +1s waiting for the connection (#133). */
+	const shown = (e: Resume) => {
+		const p = (bumped[e.id] ?? e.progress) + queuedIncrements(e.id);
+		return e.totalUnits ? Math.min(p, e.totalUnits) : p;
+	};
 
 	function openMenu(entry: Resume, via: PressPoint['via']) {
 		const card = document.querySelector<HTMLElement>(`[data-entry="${entry.id}"]`);
@@ -109,7 +128,7 @@
 	const completeJump = (e: Resume) => {
 		const total = e.totalUnits;
 		// The progress shown: a save may still be on its way, before the page data reloads
-		const progress = bumped[e.id] ?? e.progress;
+		const progress = shown(e);
 		if (e.type === 'movie' || !total || progress >= total) return null;
 		return m.home.completeJump(e.type, progress + 1, total);
 	};
@@ -148,6 +167,11 @@
 		delete bumped[e.id];
 	}
 	async function setStatus(e: Resume, status: EntryStatus) {
+		if (isOffline()) {
+			enqueue({ entryId: e.id, kind: 'status', status });
+			done();
+			return;
+		}
 		removed[e.id] = true;
 		try {
 			await post('?/status', { entryId: e.id, status });
@@ -264,7 +288,7 @@
 				>
 					{#each resume as e (e.id)}
 						{@const unit = m.unit[e.type]}
-						{@const progress = bumped[e.id] ?? e.progress}
+						{@const progress = shown(e)}
 						{@const position = seasonPosition(e.seasons, progress)}
 						{@const href = resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
 						<!-- The whole card opens the work (a link covers it), except the +1 button. The link is
@@ -321,6 +345,11 @@
 								</div>
 								<p class="text-[13px] text-muted">
 									{e.year ?? ''}{e.score !== null ? ` · ★ ${toScale(e.score, scale)}/${scale}` : ''}
+									{#if isQueued(e.id)}
+										<span class="text-accent" data-pending-sync
+											>{e.year || e.score !== null ? '· ' : ''}{m.offline.pending}</span
+										>
+									{/if}
 								</p>
 								{#if unit}
 									<div class="mt-auto flex items-center gap-3">
@@ -374,7 +403,14 @@
 												},
 												ignore: ''
 											}}
-											use:enhance={() => {
+											use:enhance={({ cancel }) => {
+												// No connection: kept on the device, sent when it is back (#133)
+												if (isOffline()) {
+													cancel();
+													enqueue({ entryId: e.id, kind: 'increment' });
+													done();
+													return;
+												}
 												// Shown at once; the reload brings the saved value (or the old one back)
 												pending = e.id;
 												bumped[e.id] = progress + 1;
@@ -412,7 +448,7 @@
 			<ProgressSheet
 				title={e.title}
 				type={e.type}
-				progress={bumped[e.id] ?? e.progress}
+				progress={shown(e)}
 				total={e.totalUnits}
 				confirmComplete={completeJump(e)}
 				onsave={(n) => saveProgress(e, n)}
