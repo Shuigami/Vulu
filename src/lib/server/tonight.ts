@@ -6,9 +6,9 @@ import { libraryEntries, media } from './db/schema.ts';
  * "Tonight" (#134): what fits the evening's time, from the member's own library. In-progress and
  * planned movies and shows; ready-to-watch episodes first. Never longer than the time picked: a
  * movie without a known runtime is left out, an episode without one takes the show's runtime,
- * else a typical length (`TYPICAL_EPISODE`).
+ * else a typical length (`TYPICAL_EPISODE`). "2 h+" means up to 4 h, long films included.
  */
-export const TONIGHT_MINUTES = [30, 60, 150] as const;
+export const TONIGHT_MINUTES = [30, 60, 240] as const;
 export type TonightMinutes = (typeof TONIGHT_MINUTES)[number];
 const TYPICAL_EPISODE = { tv: 45, anime: 24 } as const;
 
