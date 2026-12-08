@@ -318,7 +318,7 @@
 								? 'border-accent bg-accent/10'
 								: 'border-line bg-surface hover:border-muted'}"
 						>
-							<Spoiler hidden={spoil && !e.seen && !current} class="rounded-lg"
+							<Spoiler hidden={current ? hide : spoil && !e.seen} class="rounded-lg"
 								><EpisodeStill src={e.stillUrl} /></Spoiler
 							>
 							<span
