@@ -30,7 +30,7 @@
 		</div>
 	{/each}
 </div>
-<p role="status" class="sr-only">{announce.text}</p>
+<p aria-live="polite" class="sr-only">{announce.text}</p>
 
 <style>
 	.burst > span {
