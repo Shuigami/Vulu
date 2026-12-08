@@ -381,3 +381,34 @@ test('the quick start adds a seen work and a wanted one (#130)', async ({ page, 
 	await expect(page.getByRole('link', { name: 'Completed 1' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Planned 1' })).toBeVisible();
 });
+
+test('the command palette moves a progress without leaving the page (#135)', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `E2E Palette ${unique()}`;
+	const id = await seedMedia('tv', title, 8);
+	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
+	await page.goto('/lists');
+	const palette = page.getByRole('dialog', { name: 'Command palette' });
+	// Once the page is hydrated
+	await expect(async () => {
+		await page.keyboard.press('Control+k');
+		await expect(palette).toBeVisible({ timeout: 1000 });
+	}).toPass();
+	await palette.getByRole('combobox').fill(title.slice(0, 14));
+	await expect(palette.getByRole('option', { name: `+1 ${title} 5 → 6 / 8` })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	if (process.env.E2E_SHOTS)
+		await palette.screenshot({ path: `${process.env.E2E_SHOTS}/palette.png` });
+	await page.keyboard.press('Enter');
+	await expect(palette).toBeHidden();
+	await expect(page).toHaveURL('/lists');
+	await page.keyboard.press('Control+k');
+	await palette.getByRole('combobox').fill(title);
+	await expect(palette.getByRole('option', { name: `+1 ${title} 6 → 7 / 8` })).toBeVisible();
+	// Pages too
+	await palette.getByRole('combobox').fill('stati');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL('/stats');
+});

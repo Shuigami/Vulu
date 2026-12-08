@@ -234,6 +234,20 @@ export default {
 		group: 'Star rating',
 		half: (n: number) => `${n} ${n === 1 ? 'star' : 'stars'} out of 5`
 	},
+	palette: {
+		title: 'Command palette',
+		placeholder: 'Search works, pages, actions…',
+		hint: 'Ctrl+K',
+		actions: 'Actions',
+		works: 'Works',
+		pages: 'Pages',
+		searchPage: 'Search',
+		plusOne: (title: string) => `+1 ${title}`,
+		complete: (title: string) => `Mark ${title} completed`,
+		searchFor: (q: string) => `Search “${q}”`,
+		empty: 'Nothing found',
+		failed: 'The action failed, try again'
+	},
 	searchBox: {
 		placeholder: 'Movie, TV show, anime, manga, book…',
 		shortcut: 'Shortcut: /',
