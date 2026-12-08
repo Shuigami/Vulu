@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Poster from '#lib/components/Poster.svelte';
@@ -17,8 +18,8 @@
 
 	// Quick start (#130): one work at a time; right "seen", left "not for me", up "want to"
 	type Choice = 'seen' | 'want' | 'skip';
-	// svelte-ignore state_referenced_locally -- the queue grows on its own once the page is open
-	let queue = $state<QuickCard[]>([...data.cards]);
+	// The first cards, then the streamed ones: the queue grows on its own once the page is open
+	let queue = $state<QuickCard[]>(untrack(() => [...data.cards]));
 	let index = $state(0);
 	let added = $state(0);
 	let loadingMore = $state(true);
