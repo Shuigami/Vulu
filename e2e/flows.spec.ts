@@ -265,3 +265,32 @@ test('new episodes are flagged, and a muted show leaves Continue (#124, #140)', 
 	if (process.env.E2E_SHOTS)
 		await page.screenshot({ path: `${process.env.E2E_SHOTS}/library.png` });
 });
+
+test('unseen episodes are blurred until revealed, unless turned off (#125)', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `E2E Spoilers ${unique()}`;
+	const id = await seedMedia('tv', title, 8);
+	const ids = await seedEpisodes(id, 8);
+	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
+	const reveal = page.getByRole('button', { name: 'Spoiler: tap to reveal' });
+
+	await page.goto(`/media/${id}/episodes/${ids[6]}`);
+	await expect(reveal.first()).toBeVisible();
+	if (process.env.E2E_SHOTS)
+		await page.screenshot({ path: `${process.env.E2E_SHOTS}/spoiler.png` });
+	await reveal.first().click();
+	await expect(reveal).toHaveCount(0);
+	// A seen episode is never hidden
+	await page.goto(`/media/${id}/episodes/${ids[2]}`);
+	await expect(page.getByRole('heading', { name: 'Episode 3' })).toBeVisible();
+	await expect(reveal).toHaveCount(0);
+
+	await page.goto('/settings');
+	await page.getByLabel('Show everything').check();
+	const saved = page.waitForResponse((r) => r.url().includes('?/preferences') && r.ok());
+	await page.locator('form[action="?/preferences"]').getByRole('button', { name: 'Save' }).click();
+	await saved;
+	await page.goto(`/media/${id}/episodes/${ids[6]}`);
+	await expect(page.getByRole('heading', { name: 'Episode 7' })).toBeVisible();
+	await expect(reveal).toHaveCount(0);
+});

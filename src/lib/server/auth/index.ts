@@ -43,6 +43,8 @@ export function createAuth(db: Db, config: AuthConfig) {
 				username: { type: 'string', required: false, input: true },
 				// Read-only here: exposed in the session to display scores in the user's scale
 				ratingScale: { type: 'number', required: false, input: false },
+				// Spoiler protection (#125), set from /settings
+				spoilers: { type: 'string', required: false, input: false },
 				// Interface language, set from /locale (hooks.server.ts reads it from the session)
 				locale: { type: 'string', required: false, input: false }
 			}

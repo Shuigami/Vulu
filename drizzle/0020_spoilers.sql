@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "spoilers" text DEFAULT 'blur' NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_spoilers_check" CHECK ("users"."spoilers" IN ('off', 'blur', 'titles'));

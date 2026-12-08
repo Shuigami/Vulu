@@ -16,6 +16,12 @@ export const COMMENT_MAX = 500;
 
 export const RATING_SCALES = [5, 10, 100] as const;
 
+/** Spoiler protection (#125): what unseen episodes hide. */
+export const SPOILER_MODES = ['off', 'blur', 'titles'] as const;
+export type SpoilerMode = (typeof SPOILER_MODES)[number];
+export const isSpoilerMode = (v: unknown): v is SpoilerMode =>
+	SPOILER_MODES.includes(v as SpoilerMode);
+
 /** Scores are stored out of 100 and shown in the user's scale (5, 10 or 100). */
 export const toScale = (score: number, scale: number) => Math.round((score * scale) / 10) / 10;
 export const fromScale = (value: number, scale: number) =>

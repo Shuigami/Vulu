@@ -13,6 +13,7 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
+	import Spoiler from '#lib/components/Spoiler.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import StoryButton from '#lib/components/StoryButton.svelte';
@@ -271,6 +272,10 @@
 		hidden = entry?.isPrivate ?? false;
 		muted = entry?.notInterested ?? false;
 	});
+	// Spoiler protection (#125): unseen episodes of a work in the library
+	const spoil = $derived(data.spoilers !== 'off' && !!entry);
+	const epTitle = (e: { number: number; title: string | null; seen?: boolean }) =>
+		(spoil && data.spoilers === 'titles' && !e.seen ? null : e.title) ?? m.media.episode(e.number);
 	// Releases to hide (#140): only series announce episodes
 	const airs = $derived(work.type === 'tv' || work.type === 'anime');
 	let startedInput: HTMLInputElement | undefined = $state();
@@ -510,7 +515,10 @@
 				href={episodeHref(nextUp.id)}
 				tabindex="-1"
 				aria-hidden="true"
-				class="w-32 shrink-0 sm:w-44"><EpisodeStill src={nextUp.stillUrl} class="rounded-xl" /></a
+				class="w-32 shrink-0 sm:w-44"
+				><Spoiler hidden={spoil} class="rounded-xl"
+					><EpisodeStill src={nextUp.stillUrl} class="rounded-xl" /></Spoiler
+				></a
 			>
 			<div class="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
 				<h2 id="next-up" class="text-xs font-bold tracking-widest text-accent-ink uppercase">
@@ -519,7 +527,7 @@
 				<a
 					href={episodeHref(nextUp.id)}
 					class="font-display text-lg leading-tight font-bold text-ink no-underline hover:underline sm:text-xl"
-					>{nextUp.label} · {nextUp.title ?? m.media.episode(nextUp.number)}</a
+					>{nextUp.label} · {epTitle(nextUp)}</a
 				>
 				<span class="text-[13px] text-muted"
 					>{[
@@ -716,7 +724,9 @@
 									tabindex="-1"
 									aria-hidden="true"
 									class="w-24 shrink-0 sm:w-32"
-									><EpisodeStill src={nextUp.stillUrl} class="rounded-lg" /></a
+									><Spoiler hidden={spoil} class="rounded-lg"
+										><EpisodeStill src={nextUp.stillUrl} class="rounded-lg" /></Spoiler
+									></a
 								>
 								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 									<span class="text-[11px] font-bold tracking-widest text-accent-ink uppercase"
@@ -725,7 +735,7 @@
 									<a
 										href={episodeHref(nextUp.id)}
 										class="line-clamp-2 leading-snug font-semibold text-ink no-underline hover:underline"
-										>{nextUp.label} · {nextUp.title ?? m.media.episode(nextUp.number)}</a
+										>{nextUp.label} · {epTitle(nextUp)}</a
 									>
 									<span class="text-xs text-muted"
 										>{[nextUp.airDate, nextUp.runtime && `${nextUp.runtime} min`]
@@ -1351,7 +1361,7 @@
 									<button
 										type="button"
 										aria-pressed={e.seen}
-										aria-label={m.media.tick(e.number, e.title, e.seen)}
+										aria-label={m.media.tick(e.number, epTitle(e), e.seen)}
 										disabled={marking || !e.aired}
 										class="relative z-10 mr-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border-2 before:absolute before:-inset-2.5 before:content-[''] disabled:cursor-default motion-safe:transition-colors {e.seen
 											? 'border-accent bg-accent text-on-accent'
@@ -1370,7 +1380,11 @@
 										></button
 									>
 								{/if}
-								<span class="hidden w-28 shrink-0 sm:block"><EpisodeStill src={e.stillUrl} /></span>
+								<span class="hidden w-28 shrink-0 sm:block"
+									><Spoiler hidden={spoil && !e.seen} class="rounded-lg"
+										><EpisodeStill src={e.stillUrl} /></Spoiler
+									></span
+								>
 								<span class="w-7 shrink-0 text-sm font-semibold text-muted tabular-nums"
 									>{e.number}</span
 								>
@@ -1379,7 +1393,7 @@
 										<a
 											href={episodeHref(e.id)}
 											class="truncate font-semibold text-ink no-underline outline-none after:absolute after:inset-0"
-											>{e.title ?? m.media.episode(e.number)}</a
+											>{epTitle(e)}</a
 										>
 										{#if isNext}
 											<span

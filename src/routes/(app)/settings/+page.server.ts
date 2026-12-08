@@ -8,7 +8,7 @@ import { QUEUES, type PushTestJob } from '#lib/server/jobs.ts';
 import { getNotificationSettings, setReleaseEmail } from '#lib/server/notifications.ts';
 import { removeAvatar, saveAvatar, setDisplayName } from '#lib/server/profile.ts';
 import { messages } from '#lib/i18n/index.ts';
-import { RATING_SCALES } from '#lib/labels.ts';
+import { isSpoilerMode, RATING_SCALES } from '#lib/labels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -17,6 +17,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 			username: users.username,
 			profileVisibility: users.profileVisibility,
 			ratingScale: users.ratingScale,
+			spoilers: users.spoilers,
 			displayName: users.displayName,
 			avatarUrl: users.avatarUrl,
 			email: users.email
@@ -76,14 +77,16 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const visibility = form.get('profileVisibility');
 		const ratingScale = Number(form.get('ratingScale'));
+		const spoilers = form.get('spoilers');
 		const m = messages(locals.locale).settings;
+		if (!isSpoilerMode(spoilers)) return fail(400, { error: m.badSpoilers });
 		if (visibility !== 'public' && visibility !== 'private')
 			return fail(400, { error: m.badVisibility });
 		if (!RATING_SCALES.includes(ratingScale as (typeof RATING_SCALES)[number]))
 			return fail(400, { error: m.badScale });
 		await db
 			.update(users)
-			.set({ profileVisibility: visibility, ratingScale })
+			.set({ profileVisibility: visibility, ratingScale, spoilers })
 			.where(eq(users.id, requireUser(locals, url).id));
 		return { saved: true };
 	}

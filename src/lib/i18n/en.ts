@@ -769,6 +769,17 @@ export default {
 			100: 'Like on AniList.'
 		} as Record<number, string>,
 		converted: 'Your existing ratings are converted, nothing is lost.',
+		spoilers: 'Spoilers',
+		spoilerModes: {
+			off: { label: 'Show everything', help: 'Synopses, images and titles of every episode.' },
+			blur: {
+				label: 'Blur unseen episodes',
+				help: 'Synopses and images past your progress are blurred, tap to reveal.'
+			},
+			titles: { label: 'Blur their titles too', help: 'Only the episode number stays readable.' }
+		},
+		spoilersHelp: 'Only for works in your library.',
+		badSpoilers: 'Unknown spoiler setting.',
 		notifications: 'Release notifications',
 		notificationsHelp:
 			'Every morning, the day’s episodes of the shows and anime you follow (planned, in progress or paused).',
@@ -967,6 +978,8 @@ export default {
 		nextRelease: 'Next release:',
 		upNext: 'Up next',
 		upNextShort: 'Up next',
+		spoiler: 'Spoiler: tap to reveal',
+		hiddenTitle: (n: number) => `Episode ${n}, title hidden`,
 		markAll: 'Mark the whole show as seen',
 		pickWhere: 'Pick where you are right away.',
 		freeAccount: 'Create a free account to track this work.',
