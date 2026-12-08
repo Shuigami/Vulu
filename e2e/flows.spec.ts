@@ -4,6 +4,7 @@ import {
 	seedEpisodes,
 	seedInProgress,
 	seedMedia,
+	seedColor,
 	seedPlanned,
 	seedProgress,
 	signUp,
@@ -546,4 +547,26 @@ test('a card poster flies into the media page and back, not under reduced motion
 	await page.getByRole('link', { name: title }).first().click();
 	await expect(page).toHaveURL(`/media/${id}`);
 	expect(await transitions()).toHaveLength(2);
+});
+
+test('a work with a poster colour gets its tint, others look as before (#132)', async ({
+	page
+}) => {
+	const tinted = await seedMedia('movie', `E2E Tint ${unique()}`, 1);
+	await seedColor(tinted, '#c0392b');
+	const plain = await seedMedia('movie', `E2E Plain ${unique()}`, 1);
+	await page.goto(`/media/${tinted}`);
+	const glow = page.locator('[data-ambient]');
+	await expect(glow).toHaveCount(1);
+	expect(await glow.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
+		'radial-gradient'
+	);
+	if (process.env.E2E_SHOTS) {
+		await page.screenshot({ path: `${process.env.E2E_SHOTS}/tint-light.png` });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.screenshot({ path: `${process.env.E2E_SHOTS}/tint-dark.png` });
+	}
+	await page.goto(`/media/${plain}`);
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(glow).toHaveCount(0);
 });

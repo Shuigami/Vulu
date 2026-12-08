@@ -40,6 +40,12 @@
 	let { data, form }: PageProps = $props();
 
 	const work = $derived(data.media);
+	// Ambient colour from the poster (#132), set by the worker; none: the page as before
+	const ambient = $derived(
+		typeof work.extra.color === 'string' && /^#[0-9a-f]{6}$/i.test(work.extra.color)
+			? work.extra.color
+			: null
+	);
 	// The works before and after this one in the row it was opened from (swiping, #97)
 	const around = $derived(neighbours(work.id));
 	const entry = $derived(data.entry);
@@ -395,7 +401,17 @@
 			</div>
 		{/if}
 	{/each}
-	<div class="flex flex-col">
+	<div class="relative isolate flex flex-col">
+		{#if ambient}
+			<!-- A faint glow of the poster's colour behind the header, fading into the page -->
+			<div
+				aria-hidden="true"
+				data-ambient
+				class="pointer-events-none absolute inset-x-0 -top-10 -z-10 h-[34rem] max-sm:-mx-4 sm:-inset-x-16"
+				style:background="radial-gradient(ellipse 36% 46% at 34% 48%, color-mix(in oklab, {ambient} 26%,
+				transparent), transparent)"
+			></div>
+		{/if}
 		{#if work.backdropUrl}
 			<!-- The bottom fades into the page so the poster and title sit on it. Phones: edge to
 				 edge, right under the header (cancels the gutters and top padding of <main>) -->
