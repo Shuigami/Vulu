@@ -5,7 +5,8 @@ import { untrack } from 'svelte';
 const KEY = 'vulu:recent-searches';
 export const RECENT_MAX = 8;
 
-function read(): string[] {
+/** The list kept on the device. */
+export function readRecent(): string[] {
 	try {
 		const list = JSON.parse(localStorage.getItem(KEY) ?? '[]');
 		return Array.isArray(list)
@@ -16,21 +17,19 @@ function read(): string[] {
 	}
 }
 
-/** Read lazily: the module also loads during server rendering, without localStorage. */
-export const recent = $state<{ list: string[]; loaded: boolean }>({ list: [], loaded: false });
+/**
+ * Read once when the module loads in the browser (empty during server rendering): reading it
+ * from a `$derived` would write state there, which Svelte refuses (the page would crash).
+ */
+export const recent = $state<{ list: string[] }>({
+	list: typeof localStorage === 'undefined' ? [] : readRecent()
+});
 
-/** The list, read from the device on first use. */
-export function recentSearches() {
-	if (!recent.loaded && typeof localStorage !== 'undefined') {
-		recent.list = read();
-		recent.loaded = true;
-	}
-	return recent.list;
-}
+/** The list of this device. */
+export const recentSearches = () => recent.list;
 
 function save(list: string[]) {
 	recent.list = list;
-	recent.loaded = true;
 	try {
 		localStorage.setItem(KEY, JSON.stringify(list));
 	} catch {

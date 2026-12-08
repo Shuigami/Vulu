@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	clearSearches,
 	forgetSearch,
+	readRecent,
 	recent,
 	recentSearches,
 	rememberSearch,
@@ -16,7 +17,7 @@ describe('recent searches (#128)', () => {
 			setItem: (k: string, v: string) => void store.set(k, v),
 			removeItem: (k: string) => void store.delete(k)
 		} as Storage;
-		recent.loaded = false;
+		recent.list = [];
 	});
 
 	it('keeps the latest first, once whatever the case, and at most 8', () => {
@@ -33,8 +34,7 @@ describe('recent searches (#128)', () => {
 	it('reads them back from the device, removes one or all', () => {
 		rememberSearch('dune');
 		rememberSearch('frieren');
-		recent.loaded = false;
-		expect(recentSearches()).toEqual(['frieren', 'dune']);
+		expect(readRecent()).toEqual(['frieren', 'dune']);
 		forgetSearch('FRIEREN');
 		expect(recentSearches()).toEqual(['dune']);
 		clearSearches();
@@ -43,6 +43,6 @@ describe('recent searches (#128)', () => {
 
 	it('survives broken storage', () => {
 		localStorage.setItem('vulu:recent-searches', '{not json');
-		expect(recentSearches()).toEqual([]);
+		expect(readRecent()).toEqual([]);
 	});
 });
