@@ -9,6 +9,7 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
+	import { rememberSearch } from '#lib/recent-searches.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -160,6 +161,7 @@
 	async function add(r: Result, as: EntryStatus = status) {
 		if (pending || r.entry) return;
 		pending = true;
+		rememberSearch(query);
 		const n = as === 'in_progress' && r.type !== 'movie' ? progress : 0;
 		// A provider result is imported into the catalogue first (the worker fetches it)
 		if (r.id === null) r.id = await importResult(r);

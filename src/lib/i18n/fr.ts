@@ -222,7 +222,10 @@ const fr: Messages = {
 		placeholder: 'Film, série, anime, manga, livre…',
 		shortcut: 'Raccourci : /',
 		suggestions: 'Suggestions',
-		all: (q) => `Tous les résultats pour « ${q} »`
+		all: (q) => `Tous les résultats pour « ${q} »`,
+		recent: 'Recherches récentes',
+		forget: (q) => `Retirer « ${q} » des recherches récentes`,
+		clear: 'Tout effacer'
 	},
 	entryMenu: {
 		label: (title) => `Statut de ${title}`,

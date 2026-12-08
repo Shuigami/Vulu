@@ -238,7 +238,10 @@ export default {
 		placeholder: 'Movie, TV show, anime, manga, book…',
 		shortcut: 'Shortcut: /',
 		suggestions: 'Suggestions',
-		all: (q: string) => `All results for “${q}”`
+		all: (q: string) => `All results for “${q}”`,
+		recent: 'Recent searches',
+		forget: (q: string) => `Remove “${q}” from recent searches`,
+		clear: 'Clear all'
 	},
 	entryMenu: {
 		label: (title: string) => `Status of ${title}`,

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
+	import { rememberSearch } from '#lib/recent-searches.svelte.ts';
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { startBrowse } from '#lib/browse.svelte.ts';
@@ -37,6 +38,10 @@
 	// Opened without a query (the app's "Search" shortcut, #126): straight into the search box
 	onMount(() => {
 		if (!data.q) openSearch();
+	});
+	// Every search run is offered again by the empty search boxes (#128)
+	$effect(() => {
+		if (data.q) rememberSearch(data.q);
 	});
 
 	const filterHref = (type?: string) =>
