@@ -5,13 +5,26 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import { authErrorMessage } from '#lib/auth-errors.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import type { PageProps } from './$types';
 
 	const m = $derived(i18n.m);
+
+	// Posted before hydration (#147): the action's answer
+	let { form: posted }: PageProps = $props();
 
 	// Better Auth redirects here with ?token=… or ?error=INVALID_TOKEN
 	const token = page.url.searchParams.get('token');
 	const linkError = page.url.searchParams.get('error');
 	let error = $state('');
+	// The client's error, else the action's answer (posted before hydration, #147)
+	const shown = $derived(
+		error ||
+			(posted?.error === 'mismatch'
+				? m.reset.mismatch
+				: posted?.error
+					? authErrorMessage(posted.error, m)
+					: '')
+	);
 	let pending = $state(false);
 
 	async function submit(event: SubmitEvent) {
@@ -72,7 +85,7 @@
 				class="field"
 			/>
 		</label>
-		{#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
+		{#if shown}<p role="alert" class="text-sm text-danger">{shown}</p>{/if}
 		<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.reset.submit}</button>
 	</form>
 	<p class="text-center text-[13px] text-muted">{m.reset.sessions}</p>

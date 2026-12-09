@@ -10,7 +10,7 @@
 
 	const m = $derived(i18n.m);
 
-	let { data }: PageProps = $props();
+	let { data, form: posted }: PageProps = $props();
 
 	// Only same-site paths, to avoid an open redirect.
 	const target = page.url.searchParams.get('redirectTo') ?? '/';
@@ -18,7 +18,12 @@
 
 	const reset = page.url.searchParams.has('reset');
 	const oauthError = page.url.searchParams.get('error');
-	let error = $state(oauthError ? authErrorMessage(oauthError, i18n.m) : '');
+	// Posted before hydration (#147): the action's answer
+	let error = $state('');
+	// The client's error, else the action's answer (posted before hydration, #147)
+	const shown = $derived(
+		error || (posted?.error || oauthError ? authErrorMessage(posted?.error ?? oauthError, m) : '')
+	);
 	let pending = $state(false);
 
 	async function submit(event: SubmitEvent) {
@@ -54,7 +59,14 @@
 <form method="post" class="flex flex-col gap-3.5" onsubmit={submit}>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.login.email}
-		<input name="email" type="email" autocomplete="email" required class="field" />
+		<input
+			name="email"
+			type="email"
+			autocomplete="email"
+			required
+			class="field"
+			value={posted?.email ?? ''}
+		/>
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.login.password}
@@ -66,7 +78,7 @@
 	{#if reset}<p role="status" class="text-sm text-success">
 			{m.login.changed}
 		</p>{/if}
-	{#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
+	{#if shown}<p role="alert" class="text-sm text-danger">{shown}</p>{/if}
 	<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.nav.signIn}</button>
 </form>
 

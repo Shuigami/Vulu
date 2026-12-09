@@ -10,14 +10,17 @@
 
 	const m = $derived(i18n.m);
 
-	let { data }: PageProps = $props();
+	let { data, form: posted }: PageProps = $props();
 
 	// Back to the page that sent here (a shared link, #82); only same-site paths, like sign-in
 	const target = page.url.searchParams.get('redirectTo') ?? '/';
 	const redirectTo = target.startsWith('/') && !target.startsWith('//') ? target : '/';
 	const back = redirectTo === '/' ? '' : `?redirectTo=${encodeURIComponent(redirectTo)}`;
 
+	// Posted before hydration (#147): the action's answer
 	let error = $state('');
+	// The client's error, else the action's answer (posted before hydration, #147)
+	const shown = $derived(error || (posted?.error ? authErrorMessage(posted.error, m) : ''));
 	let pending = $state(false);
 
 	async function submit(event: SubmitEvent) {
@@ -53,12 +56,20 @@
 <form method="post" class="flex flex-col gap-3.5" onsubmit={submit}>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.login.email}
-		<input name="email" type="email" autocomplete="email" required class="field" />
+		<input
+			name="email"
+			type="email"
+			autocomplete="email"
+			required
+			class="field"
+			value={posted?.email ?? ''}
+		/>
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.signup.username}
 		<input
 			name="username"
+			value={posted?.username ?? ''}
 			autocomplete="username"
 			required
 			minlength="3"
@@ -70,7 +81,7 @@
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.signup.displayName}
-		<input name="displayName" autocomplete="name" class="field" />
+		<input name="displayName" autocomplete="name" class="field" value={posted?.displayName ?? ''} />
 	</label>
 	<label class="flex flex-col gap-1.5 text-sm font-medium">
 		{m.signup.password}
@@ -83,7 +94,7 @@
 			class="field"
 		/>
 	</label>
-	{#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
+	{#if shown}<p role="alert" class="text-sm text-danger">{shown}</p>{/if}
 	<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.signup.submit}</button>
 </form>
 
