@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import ChallengeGoals from '#lib/components/ChallengeGoals.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import { edgefade } from '#lib/edgefade.ts';
@@ -503,7 +504,7 @@
 					</h3>
 					<ul class="flex flex-col gap-2">
 						{#each s.calendar[selected].events as e, i (i)}
-							<li class="flex items-center gap-3">
+							<li class="flex items-center gap-3" use:workmenu={{ work: workOf(e) }}>
 								<Poster src={e.posterUrl} title={e.title} type={e.type} class="w-9 rounded-md" />
 								<div class="min-w-0 flex-1">
 									<a

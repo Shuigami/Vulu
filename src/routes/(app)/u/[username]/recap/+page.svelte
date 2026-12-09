@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import Meta from '#lib/components/Meta.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
@@ -478,6 +479,7 @@
 											href={resolve('/(app)/media/[id]', { id: String(f.mediaId) })}
 											title={f.title}
 											aria-label={f.title}
+											use:workmenu={{ work: workOf(f) }}
 										>
 											<Poster
 												src={f.posterUrl}
@@ -504,6 +506,7 @@
 								<li class={i === 0 ? 'col-span-4 sm:w-[min(28vh,20vw)]' : 'sm:w-[min(19vh,13vw)]'}>
 									<a
 										href={resolve('/(app)/media/[id]', { id: String(t.mediaId) })}
+										use:workmenu={{ work: workOf(t) }}
 										class="group flex text-ink no-underline {i === 0
 											? 'items-end gap-4 sm:flex-col sm:items-start sm:gap-3'
 											: 'flex-col gap-2'}"

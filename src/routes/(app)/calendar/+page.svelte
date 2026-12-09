@@ -3,6 +3,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import type { MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -97,7 +98,10 @@
 						</h2>
 						<ul class="flex min-w-0 flex-[1_1_400px] flex-col gap-2">
 							{#each day.items as item (item.key)}
-								<li class="flex items-center gap-3.5 card rounded-[14px] py-2.5 pr-4 pl-2.5">
+								<li
+									class="flex items-center gap-3.5 card rounded-[14px] py-2.5 pr-4 pl-2.5"
+									use:workmenu={{ work: workOf({ ...item, title: item.mediaTitle }) }}
+								>
 									<Poster src={item.posterUrl} title={item.mediaTitle} class="w-11 rounded-lg" />
 									<div class="min-w-0 flex-1">
 										<a
@@ -240,7 +244,10 @@
 					{#if selected.items.length}
 						<ul class="flex flex-col gap-2.5">
 							{#each selected.items as item (item.key)}
-								<li class="flex items-center gap-3">
+								<li
+									class="flex items-center gap-3"
+									use:workmenu={{ work: workOf({ ...item, title: item.mediaTitle }) }}
+								>
 									<Poster src={item.posterUrl} title={item.mediaTitle} class="w-10 rounded-lg" />
 									<div class="min-w-0 flex-1">
 										<a

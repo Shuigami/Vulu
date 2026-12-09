@@ -277,7 +277,9 @@ const fr: Messages = {
 		complete: 'Terminer',
 		open: 'Ouvrir la fiche',
 		notInterested: 'Ne plus m’intéresser',
-		interested: 'M’intéresse à nouveau'
+		interested: 'M’intéresse à nouveau',
+		add: 'Ajouter à la bibliothèque comme',
+		signIn: 'Se connecter pour suivre'
 	},
 	unitOne: { movie: null, tv: 'Épisode', anime: 'Épisode', manga: 'Chapitre', book: 'Page' },
 	quickAdd: {

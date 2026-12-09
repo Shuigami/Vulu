@@ -8,6 +8,7 @@
 	import { opening, startOpening } from '#lib/opening.svelte.ts';
 	import { scrolltap } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
+	import { workmenu, type MenuWork } from '#lib/work-menu.svelte.ts';
 
 	/** A work in the catalogue (`mediaId`) or a provider result, imported when opened. */
 	type Item = {
@@ -22,6 +23,15 @@
 		note?: string;
 	};
 	let { items, label }: { items: Item[]; label: string } = $props();
+	// Long press (#151): the status menu, adding a provider result imports it first
+	const menuWork = (i: Item): MenuWork => ({
+		mediaId: i.mediaId,
+		type: i.type as MediaType,
+		title: i.title,
+		posterUrl: i.posterUrl,
+		provider: i.provider,
+		externalId: i.externalId
+	});
 	// Opening a work remembers the row: the media page swipes along it
 	const browseFrom = (index: number) => startBrowse(items, index);
 	const forms: HTMLFormElement[] = $state([]);
@@ -85,6 +95,7 @@
 					href={resolve('/(app)/media/[id]', { id: String(i.mediaId) })}
 					class="group flex flex-col gap-2 text-ink no-underline"
 					onclick={() => browseFrom(index)}
+					use:workmenu={{ work: menuWork(i) }}
 				>
 					{@render poster(i)}
 					<span class={caption}>
@@ -120,6 +131,7 @@
 							e.preventDefault();
 							forms[index]?.requestSubmit();
 						}}
+						use:workmenu={{ work: menuWork(i) }}
 					>
 						{@render poster(i)}
 						<span class={caption}>

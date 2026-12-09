@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import Poster from './Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import type { TonightPick } from '#lib/server/tonight.ts';
 
 	/** "Tonight" (#134): what fits the time available, from the member's library. */
@@ -41,7 +42,11 @@
 	{#if shown.length}
 		<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each shown as p (p.entryId)}
-				<li class="relative flex items-center gap-3 card p-2.5" data-tonight={p.entryId}>
+				<li
+					class="relative flex items-center gap-3 card p-2.5"
+					data-tonight={p.entryId}
+					use:workmenu={{ work: workOf(p) }}
+				>
 					<a
 						href={resolve('/(app)/media/[id]', { id: String(p.mediaId) })}
 						class="absolute inset-0 rounded-2xl"><span class="sr-only">{p.title}</span></a

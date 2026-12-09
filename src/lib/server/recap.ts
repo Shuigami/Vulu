@@ -151,12 +151,13 @@ export async function yearRecap(db: Db, userId: string, viewerId: string, year =
 			.select({
 				mediaId: ev.mediaId,
 				title: ev.title,
+				type: ev.type,
 				posterUrl: ev.posterUrl,
 				total: sql<number>`(count(*) over ())::int`
 			})
 			.from(ev)
 			.where(and(isCompleted, eq(ev.score, 100)))
-			.groupBy(ev.mediaId, ev.title, ev.posterUrl)
+			.groupBy(ev.mediaId, ev.title, ev.type, ev.posterUrl)
 			.orderBy(desc(sql`max(${ev.local})`))
 			.limit(RECAP_FAVORITES)
 	]);
@@ -192,6 +193,7 @@ export async function yearRecap(db: Db, userId: string, viewerId: string, year =
 		favorites: favorites.map((f) => ({
 			mediaId: f.mediaId,
 			title: f.title,
+			type: f.type,
 			posterUrl: f.posterUrl
 		})),
 		favoritesCount: favorites[0]?.total ?? 0,

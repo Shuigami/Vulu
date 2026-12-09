@@ -7,6 +7,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu } from '#lib/work-menu.svelte.ts';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES } from '#lib/labels.ts';
 	import { opening, startOpening } from '#lib/opening.svelte.ts';
@@ -167,6 +168,18 @@
 							class="{adding === r.key
 								? 'animate-pulse border-accent'
 								: ''} relative flex items-center gap-4 card rounded-[14px] py-2.5 pr-3.5 pl-2.5 hover:border-muted"
+							use:workmenu={{
+								work: {
+									mediaId: r.id,
+									type: r.type,
+									title: r.title,
+									posterUrl: r.posterUrl,
+									provider: r.provider ?? undefined,
+									externalId: r.externalId ?? undefined
+								},
+								// The stretched title is a button for provider results: only "+" keeps its press
+								ignore: '[data-no-longpress]'
+							}}
 						>
 							<Poster src={r.posterUrl} title={r.title} type={r.type} class="w-13 rounded-lg" />
 							<div class="min-w-0 flex-1">
@@ -216,6 +229,7 @@
 								<form
 									method="post"
 									class="relative z-20"
+									data-no-longpress
 									action={actionUrl(r.id ? 'add' : 'import')}
 									use:enhance={() => {
 										adding = r.key;

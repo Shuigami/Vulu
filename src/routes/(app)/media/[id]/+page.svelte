@@ -11,6 +11,7 @@
 	import Marquee from '#lib/components/Marquee.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu } from '#lib/work-menu.svelte.ts';
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
 	import Spoiler from '#lib/components/Spoiler.svelte';
@@ -531,7 +532,15 @@
 										aria-current={current ? 'page' : undefined}
 										aria-label={m.media.volume(v.number)}
 										class="{current ? 'chip-on' : 'chip'} min-w-10 justify-center px-3 tabular-nums"
-										>{v.number}</a
+										use:workmenu={{
+											work: {
+												mediaId: v.mediaId,
+												type: work.type,
+												title: m.media.volume(v.number),
+												posterUrl: v.posterUrl
+											},
+											disabled: current
+										}}>{v.number}</a
 									>
 								</li>
 							{/each}
