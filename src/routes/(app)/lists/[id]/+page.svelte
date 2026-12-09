@@ -204,7 +204,7 @@
 			</form>
 			{#if data.q}
 				{#if data.results.length}
-					<ul class="grid gap-2 sm:grid-cols-2">
+					<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 						{#each data.results as r (r.id)}
 							{@const inList = inListIds.has(r.id)}
 							<li class="flex items-center gap-3 card p-2">

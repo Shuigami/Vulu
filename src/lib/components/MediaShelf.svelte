@@ -5,7 +5,7 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import type { MediaType } from '#lib/labels.ts';
 	import { startBrowse } from '#lib/browse.svelte.ts';
-	import { opening } from '#lib/opening.svelte.ts';
+	import { opening, startOpening } from '#lib/opening.svelte.ts';
 	import { scrolltap } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 
@@ -101,8 +101,10 @@
 					bind:this={forms[index]}
 					use:enhance={() => {
 						browseFrom(index);
-						opening.active = true;
+						const stillHere = startOpening();
 						return async ({ update }) => {
+							// Gone elsewhere meanwhile: the work stays imported, the page stays (#148)
+							if (!stillHere()) return;
 							await update();
 							opening.active = false;
 						};

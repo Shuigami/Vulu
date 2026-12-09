@@ -615,7 +615,7 @@
 			</table>
 		</section>
 
-		<div class="grid gap-9 lg:grid-cols-2">
+		<div class="grid grid-cols-1 gap-9 lg:grid-cols-2">
 			<section class="flex flex-col gap-4 card p-5" aria-labelledby="scores-title">
 				<h2 id="scores-title" class="h2">{m.stats.scores}</h2>
 				{#if ratings.count}

@@ -9,7 +9,7 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES } from '#lib/labels.ts';
-	import { opening } from '#lib/opening.svelte.ts';
+	import { opening, startOpening } from '#lib/opening.svelte.ts';
 	import { byRelevance, groupVolumes, relevance } from '#lib/relevance.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -184,8 +184,10 @@
 										action={actionUrl('open')}
 										use:enhance={() => {
 											browseFrom(index);
-											opening.active = true;
+											const stillHere = startOpening();
 											return async ({ update }) => {
+												// Gone elsewhere meanwhile: the work stays imported, the page stays (#148)
+												if (!stillHere()) return;
 												await update();
 												opening.active = false;
 											};

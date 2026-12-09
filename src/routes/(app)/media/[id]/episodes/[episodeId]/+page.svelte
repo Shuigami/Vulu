@@ -259,7 +259,7 @@
 	</div>
 
 	{#if ep.previous || ep.next}
-		<nav aria-label={m.media.neighbours} class="grid gap-3 sm:grid-cols-2">
+		<nav aria-label={m.media.neighbours} class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			{#each [ep.previous, ep.next] as n, i (i)}
 				{#if n}
 					<a

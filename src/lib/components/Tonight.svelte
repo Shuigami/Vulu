@@ -39,7 +39,7 @@
 		</div>
 	</div>
 	{#if shown.length}
-		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+		<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each shown as p (p.entryId)}
 				<li class="relative flex items-center gap-3 card p-2.5" data-tonight={p.entryId}>
 					<a
