@@ -4,6 +4,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
 	import StoryButton from '#lib/components/StoryButton.svelte';
@@ -132,6 +133,7 @@
 					<a
 						href={resolve('/(app)/media/[id]', { id: String(l.mediaId) })}
 						class="group flex flex-col gap-1.5 text-sm text-ink no-underline"
+						use:workmenu={{ work: workOf(l) }}
 					>
 						<Poster src={l.posterUrl} title={l.title} class="w-full rounded-[10px] tile-frame" />
 						<span class="leading-tight font-semibold group-hover:underline">{l.title}</span>
@@ -148,7 +150,7 @@
 		<h2 id="clashes" class="h2">{m.compat.clashes}</h2>
 		<ul class="flex flex-col gap-3">
 			{#each r.clashes as c (c.mediaId)}
-				<li class="flex items-center gap-4 card p-3">
+				<li class="flex items-center gap-4 card p-3" use:workmenu={{ work: workOf(c) }}>
 					<Poster src={c.posterUrl} title={c.title} class="w-12 rounded-lg" />
 					<a
 						href={resolve('/(app)/media/[id]', { id: String(c.mediaId) })}

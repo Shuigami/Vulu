@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
 	import StoryButton from '#lib/components/StoryButton.svelte';
@@ -295,6 +296,7 @@
 						href={resolve('/(app)/media/[id]', { id: String(item.mediaId) })}
 						class="group flex flex-col gap-2.5 text-ink no-underline"
 						onclick={() => startBrowse(shown, index)}
+						use:workmenu={{ work: workOf(item) }}
 					>
 						<div class="relative overflow-hidden rounded-xl tile-frame">
 							{#if ranks}

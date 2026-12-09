@@ -10,7 +10,8 @@
 	type Props = {
 		/** The work's title: the menu's accessible name (the card itself stays visible). */
 		title: string;
-		status: EntryStatus;
+		/** Null: the work is not in the library, the choices add it (#151). */
+		status: EntryStatus | null;
 		/** The work's media type, for its status names ("Plan to read"). */
 		type?: string;
 		/** The pressed card: left clear of the veil, the menu floats right under it (or above). */
@@ -22,6 +23,10 @@
 		onselect: (status: EntryStatus) => void;
 		/** "Not interested any more" (#140), offered when given. */
 		onmute?: () => void;
+		/** The entry is muted already: the same place offers "Interested again". */
+		muted?: boolean;
+		/** Signed out (#151): only this sign-in link and "Open". */
+		signIn?: string;
 		onclose: () => void;
 	};
 	let {
@@ -33,12 +38,16 @@
 		confirmComplete = null,
 		onselect,
 		onmute,
+		muted = false,
+		signIn,
 		onclose
 	}: Props = $props();
 
 	// Most common first; dropping, the one that is hard to take back, last and in red
 	const ORDER: EntryStatus[] = ['in_progress', 'paused', 'completed', 'planned', 'dropped'];
-	const choices = $derived(ORDER.filter((s) => s !== status));
+	// Not in the library yet: the three ways a work is usually added
+	const ADD: EntryStatus[] = ['planned', 'in_progress', 'completed'];
+	const choices = $derived(signIn ? [] : status === null ? ADD : ORDER.filter((s) => s !== status));
 	/** 24×24 stroke paths, one per status. */
 	const ICONS: Record<EntryStatus, string> = {
 		in_progress: 'M8 5.5v13l10.5-6.5z',
@@ -192,6 +201,35 @@
 				</div>
 			</div>
 		{:else}
+			{#if signIn}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- the caller resolves it -->
+				<a
+					href={signIn}
+					data-item
+					class="{item} text-ink"
+					style:--i={0}
+					onclick={() => dialog?.close()}
+				>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="text-muted"><path d={ICONS.planned} /></svg
+					>
+					{m.entryMenu.signIn}
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{:else if status === null}
+				<p class="entry-menu-item px-3 pt-2 pb-1 text-xs font-semibold text-muted">
+					{m.entryMenu.add}
+				</p>
+			{/if}
 			{#each choices as s, i (s)}
 				<button
 					type="button"
@@ -239,7 +277,7 @@
 						stroke-linejoin="round"
 						class="text-muted"><path d={BELL_OFF} /></svg
 					>
-					{m.entryMenu.notInterested}
+					{muted ? m.entryMenu.interested : m.entryMenu.notInterested}
 				</button>
 			{/if}
 			{#if href}
@@ -249,7 +287,7 @@
 					{href}
 					data-item
 					class="{item} font-normal text-muted"
-					style:--i={choices.length + (onmute ? 1 : 0)}
+					style:--i={Math.max(choices.length, signIn ? 1 : 0) + (onmute ? 1 : 0)}
 					onclick={() => dialog?.close()}
 				>
 					<svg

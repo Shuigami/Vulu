@@ -5,8 +5,10 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import { COMMENT_MAX, REACTIONS, toScale } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import type { MediaType } from '#lib/labels.ts';
 
 	const m = $derived(i18n.m);
 
@@ -18,6 +20,7 @@
 		avatarUrl: string | null;
 		mediaId: number;
 		title: string;
+		type: MediaType;
 		posterUrl: string | null;
 		verb: string;
 		score: number | null;
@@ -74,7 +77,11 @@
 						>
 					{/if}
 					<span class="text-muted">{i.verb}</span>
-					<a href={media} class="font-semibold text-ink no-underline hover:underline">{i.title}</a>
+					<a
+						href={media}
+						class="font-semibold text-ink no-underline hover:underline"
+						use:workmenu={{ work: workOf(i) }}>{i.title}</a
+					>
 					{#if i.score !== null}<span class="whitespace-nowrap text-accent-ink"
 							>★ {toScale(i.score, scale)}/{scale}</span
 						>{/if}
@@ -83,7 +90,7 @@
 						class="block text-[13px] text-muted no-underline hover:underline">{i.when}</a
 					>
 				</p>
-				<a href={media} tabindex="-1" aria-hidden="true">
+				<a href={media} tabindex="-1" aria-hidden="true" use:workmenu={{ work: workOf(i) }}>
 					<Poster src={i.posterUrl} title={i.title} class="w-10 rounded-md" />
 				</a>
 			</div>

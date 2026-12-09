@@ -19,6 +19,7 @@
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
+	import WorkMenu from '#lib/components/WorkMenu.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import { navigationStarted, opening } from '#lib/opening.svelte.ts';
@@ -322,6 +323,7 @@
 {/if}
 <CommandPalette signedIn={!!data.user} />
 <Celebration />
+<WorkMenu signedIn={!!data.user} />
 
 {#snippet navLink(link: (typeof links)[number])}
 	{@const current = isCurrent(link.href)}

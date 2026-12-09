@@ -8,6 +8,7 @@
 	import { done, toastError } from '#lib/toast.svelte.ts';
 	import { resolve } from '$app/paths';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import StartHere from '#lib/components/StartHere.svelte';
 	import NewEpisodes from '#lib/components/NewEpisodes.svelte';
 	import { BELL_OFF, ENTRY_STATUSES, MEDIA_TYPES, toScale, type EntryStatus } from '#lib/labels.ts';
@@ -353,6 +354,7 @@
 							href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
 							class="group flex min-w-0 flex-1 items-center gap-3 text-ink no-underline"
 							onclick={(ev) => open(ev, e.id, index)}
+							use:workmenu={{ work: workOf(e), disabled: selecting }}
 						>
 							<Poster
 								src={e.posterUrl}
@@ -425,6 +427,7 @@
 							href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
 							class="group flex flex-col gap-2.5 text-ink no-underline"
 							onclick={(ev) => open(ev, e.id, index)}
+							use:workmenu={{ work: workOf(e), disabled: selecting }}
 							aria-current={selecting && selected.has(e.id) ? 'true' : undefined}
 						>
 							<div

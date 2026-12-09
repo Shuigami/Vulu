@@ -665,3 +665,48 @@ test.describe('before the JavaScript has loaded (#147)', () => {
 		await expect(page.locator('input[name=username]')).toHaveValue(username);
 	});
 });
+
+test('a long press on any work opens its status menu, or adds it (#151)', async ({ page }) => {
+	const user = await signUp(page);
+	const show = `E2E Menu ${unique()}`;
+	const showId = await seedMedia('tv', show, 10);
+	await seedInProgress(user.id, showId);
+
+	// Library grid: a right click (a long press on touch screens) opens the "Reprendre" menu
+	await page.goto('/library');
+	const card = page.locator(`a[href="/media/${showId}"]`).first();
+	await card.click({ button: 'right' });
+	const menu = page.getByRole('dialog', { name: `Status of ${show}` });
+	await menu.getByRole('button', { name: 'Paused' }).click();
+	await expect(menu).toBeHidden();
+	await page.reload();
+	await page.locator(`a[href="/media/${showId}"]`).first().click({ button: 'right' });
+	await expect(menu.getByRole('button', { name: 'In progress' })).toBeVisible();
+	await expect(menu.getByRole('button', { name: 'Paused' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+
+	// A search result not in the library: the menu adds it
+	const book = `E2E Menu Book ${unique()}`;
+	const bookId = await seedMedia('book', book, 300);
+	await page.goto(`/search?q=${encodeURIComponent(book)}`);
+	await page.locator(`a[href="/media/${bookId}"]`).click({ button: 'right' });
+	const add = page.getByRole('dialog', { name: `Status of ${book}` });
+	await expect(add).toContainText('Add to the library as');
+	await add.getByRole('button', { name: 'Plan to read' }).click();
+	await expect(add).toBeHidden();
+	await expect(page.getByText('In your library')).toBeVisible();
+});
+
+test('signed out, the work menu offers to sign in (#151)', async ({ page }) => {
+	const title = `E2E Menu Out ${unique()}`;
+	const id = await seedMedia('book', title, 100);
+	await page.goto(`/search?q=${encodeURIComponent(title)}`);
+	await page.locator(`a[href="/media/${id}"]`).click({ button: 'right' });
+	const menu = page.getByRole('dialog', { name: `Status of ${title}` });
+	await expect(menu.getByRole('link', { name: 'Sign in to track' })).toHaveAttribute(
+		'href',
+		`/login?redirectTo=${encodeURIComponent(`/search?q=${encodeURIComponent(title)}`)}`
+	);
+	await expect(menu.getByRole('link', { name: 'Open the page' })).toBeVisible();
+});

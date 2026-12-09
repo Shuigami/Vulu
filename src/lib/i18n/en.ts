@@ -293,7 +293,9 @@ export default {
 		complete: 'Complete',
 		open: 'Open the page',
 		notInterested: 'Not interested any more',
-		interested: 'Interested again'
+		interested: 'Interested again',
+		add: 'Add to the library as',
+		signIn: 'Sign in to track'
 	},
 	unitOne: {
 		movie: null,

@@ -24,6 +24,7 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
+	import { workmenu } from '#lib/work-menu.svelte.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { seasonPosition } from '#lib/seasons.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
@@ -585,7 +586,17 @@
 				>
 					{#each data.week as w (w.key)}
 						<!-- Whole card opens the work, like the resume cards -->
-						<li class="group relative flex gap-4 card p-3.5 tile-frame">
+						<li
+							class="group relative flex gap-4 card p-3.5 tile-frame"
+							use:workmenu={{
+								work: {
+									mediaId: w.mediaId,
+									type: w.type,
+									title: w.mediaTitle,
+									posterUrl: w.posterUrl
+								}
+							}}
+						>
 							<Poster src={w.posterUrl} title={w.mediaTitle} class="w-16 rounded-[10px]" />
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
 								<div class="flex items-baseline justify-between gap-2">

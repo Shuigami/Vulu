@@ -7,6 +7,7 @@
 	import ChallengeGoals from '#lib/components/ChallengeGoals.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
 	import StoryButton from '#lib/components/StoryButton.svelte';
@@ -130,6 +131,7 @@
 						<a
 							href={resolve('/(app)/media/[id]', { id: String(f.mediaId) })}
 							class="group flex flex-col gap-1.5 text-sm text-ink no-underline hover:underline"
+							use:workmenu={{ work: workOf(f) }}
 						>
 							<Poster src={f.posterUrl} title={f.title} class="w-full rounded-[10px] tile-frame" />
 							<span class="leading-tight font-semibold">{f.title}</span>

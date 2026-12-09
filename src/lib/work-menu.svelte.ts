@@ -1,0 +1,143 @@
+/**
+ * The long press menu on any work (#151): `use:workmenu` on a card (long press, right click, the
+ * context menu key) opens the status menu of the "Reprendre" cards (`EntryMenu.svelte`), drawn by
+ * `WorkMenu.svelte` in the app layout. The viewer's entry is fetched as the finger lands (the long
+ * press leaves time for it), so the menu opens at once with the right choices.
+ */
+import { resolve } from '$app/paths';
+import { haptic } from './haptics';
+import type { MediaType } from './labels';
+import { longpress, type PressPoint } from './longpress';
+import type { MenuEntry } from './server/work-menu';
+
+/** A work shown on a card: in the catalogue (`mediaId`), or a provider result imported on use. */
+export type MenuWork = {
+	mediaId: number | null;
+	type: MediaType;
+	title: string;
+	posterUrl?: string | null;
+	provider?: string;
+	externalId?: string;
+};
+
+/** A card's work in the catalogue, from any row that has these fields. */
+export const workOf = (w: {
+	mediaId: number;
+	type: MediaType | string;
+	title: string;
+	posterUrl?: string | null;
+}): MenuWork => ({
+	mediaId: w.mediaId,
+	type: w.type as MediaType,
+	title: w.title,
+	posterUrl: w.posterUrl
+});
+
+export type OpenMenu = {
+	work: MenuWork;
+	via: PressPoint['via'];
+	anchor: DOMRect;
+	returnTo: HTMLElement | null;
+	/** The viewer's entry; null when the work is not in their library (or signed out). */
+	entry: MenuEntry | null;
+};
+
+export const workMenu = $state<{ open: OpenMenu | null; signedIn: boolean }>({
+	open: null,
+	signedIn: false
+});
+
+/** Entries fetched lately, by work: a few seconds, so a change made elsewhere shows. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, never rendered
+const cache = new Map<number, { at: number; entry: Promise<MenuEntry | null> }>();
+const FRESH_MS = 5000;
+
+function fetchEntry(mediaId: number): Promise<MenuEntry | null> {
+	const hit = cache.get(mediaId);
+	if (hit && performance.now() - hit.at < FRESH_MS) return hit.entry;
+	const entry = fetch(`${resolve('entry')}?media=${mediaId}`)
+		.then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+		.then((d: { entry: MenuEntry | null }) => d.entry);
+	// A failure is not kept: the next press asks again
+	entry.catch(() => cache.delete(mediaId));
+	cache.set(mediaId, { at: performance.now(), entry });
+	return entry;
+}
+
+/** After a change: the next menu reads the entry again. */
+export const forgetEntries = () => cache.clear();
+
+/** The card's box at its normal size (it is still sunk by the long press when the menu opens). */
+export function unscaled(card: HTMLElement) {
+	const box = card.getBoundingClientRect();
+	const k = 1 / (Number(getComputedStyle(card).scale) || 1);
+	const [cx, cy, w, h] = [
+		box.left + box.width / 2,
+		box.top + box.height / 2,
+		box.width,
+		box.height
+	];
+	return new DOMRect(cx - (w * k) / 2, cy - (h * k) / 2, w * k, h * k);
+}
+
+export async function openWorkMenu(work: MenuWork, card: HTMLElement, via: PressPoint['via']) {
+	const focused = document.activeElement;
+	const returnTo =
+		focused instanceof HTMLElement && card.contains(focused)
+			? focused
+			: (card.querySelector<HTMLElement>('a, button') ?? card);
+	const anchor = unscaled(card);
+	if (via === 'touch') haptic('tap');
+	let entry: MenuEntry | null = null;
+	if (workMenu.signedIn && work.mediaId !== null)
+		// Unreadable (offline): the menu offers adding, which changes the status if it is there
+		entry = await fetchEntry(work.mediaId).catch(() => null);
+	workMenu.open = { work, via, anchor, returnTo, entry };
+}
+
+export type WorkMenuOptions = {
+	work: MenuWork;
+	disabled?: boolean;
+	/** Presses starting on these keep their own behaviour (`longpress`'s default otherwise). */
+	ignore?: string;
+};
+
+/** Long press, right click or the context menu key on `node` opens the menu of `work`. */
+export function workmenu(node: HTMLElement, options: WorkMenuOptions) {
+	let opts = options;
+	let press: ReturnType<typeof longpress> | null = null;
+	// No native callout (link preview, image menu) on iOS, no text selection under the finger
+	node.style.setProperty('-webkit-touch-callout', 'none');
+	node.style.setProperty('-webkit-user-select', 'none');
+	node.style.setProperty('user-select', 'none');
+
+	const warm = () => {
+		if (!opts.disabled && workMenu.signedIn && opts.work.mediaId !== null)
+			fetchEntry(opts.work.mediaId).catch(() => {});
+	};
+	const sync = () => {
+		if (opts.disabled) {
+			press?.destroy();
+			press = null;
+		} else
+			press ??= longpress(node, {
+				ignore: opts.ignore,
+				onpress: (at) => {
+					if (!opts.disabled) openWorkMenu(opts.work, node, at.via);
+				}
+			});
+	};
+	sync();
+	// Pointer only: tabbing through a grid of cards would fetch every one
+	node.addEventListener('pointerdown', warm);
+	return {
+		update(next: WorkMenuOptions) {
+			opts = next;
+			sync();
+		},
+		destroy() {
+			press?.destroy();
+			node.removeEventListener('pointerdown', warm);
+		}
+	};
+}

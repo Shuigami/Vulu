@@ -14,7 +14,7 @@ import {
 	upcomingEpisodes
 } from '#lib/server/calendar.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { isEntryStatus, MEDIA_TYPES } from '#lib/labels.ts';
+import { isEntryStatus, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
 import {
 	popularOnVulu,
 	recommendations,
@@ -87,6 +87,7 @@ function groupWeek(
 			release: [number, number];
 			mediaId: number;
 			mediaTitle: string;
+			type: MediaType;
 			posterUrl: string | null;
 			progress: number;
 			totalUnits: number | null;
@@ -111,6 +112,7 @@ function groupWeek(
 				release: [n, n],
 				mediaId: r.mediaId,
 				mediaTitle: r.mediaTitle,
+				type: r.type,
 				posterUrl: r.posterUrl,
 				progress: r.progress,
 				totalUnits: r.totalUnits

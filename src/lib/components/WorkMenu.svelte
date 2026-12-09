@@ -1,0 +1,118 @@
+<script lang="ts">
+	// The long press menu on any work (#151), opened by `use:workmenu` (work-menu.svelte.ts)
+	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import EntryMenu from './EntryMenu.svelte';
+	import type { EntryStatus } from '#lib/labels.ts';
+	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
+	import { enqueue, isOffline } from '#lib/offline.svelte.ts';
+	import { done, toastError } from '#lib/toast.svelte.ts';
+	import { forgetEntries, workMenu, type OpenMenu } from '#lib/work-menu.svelte.ts';
+	import type { EntryChange } from '#lib/server/library.ts';
+
+	let { signedIn }: { signedIn: boolean } = $props();
+	$effect.pre(() => {
+		workMenu.signedIn = signedIn;
+	});
+
+	const m = $derived(i18n.m);
+	const open = $derived(workMenu.open);
+
+	const href = (o: OpenMenu) =>
+		o.work.mediaId === null
+			? undefined
+			: resolve('/(app)/media/[id]', { id: String(o.work.mediaId) });
+	const signIn = $derived(
+		`${resolve('login')}?redirectTo=${encodeURIComponent(page.url.pathname + page.url.search)}`
+	);
+	// "Terminé" fills the progress: asked first when that counts many units as seen
+	const completeJump = (o: OpenMenu) => {
+		const e = o.entry;
+		if (!e || e.type === 'movie' || !e.totalUnits || e.progress >= e.totalUnits) return null;
+		return m.home.completeJump(e.type, e.progress + 1, e.totalUnits);
+	};
+
+	/** The work named the way the endpoint takes it: its id, or the provider result to import. */
+	const target = (o: OpenMenu) =>
+		o.work.mediaId !== null
+			? { mediaId: o.work.mediaId }
+			: { type: o.work.type, provider: o.work.provider, externalId: o.work.externalId };
+
+	async function post(body: Record<string, unknown>) {
+		const res = await fetch(resolve('entry'), {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+		if (!res.ok) throw new Error(`entry: ${res.status}`);
+		forgetEntries();
+		return res.json();
+	}
+
+	async function select(o: OpenMenu, status: EntryStatus) {
+		// Offline (#133): queued like on "Reprendre" when the entry exists; adding needs the server
+		if (isOffline()) {
+			if (!o.entry) return toastError(m.home.statusFailed);
+			enqueue({ entryId: o.entry.id, kind: 'status', status });
+			return done();
+		}
+		try {
+			const change = (await post({ ...target(o), status })) as EntryChange;
+			if (change.completed)
+				askRating(
+					{
+						mediaId: change.mediaId,
+						title: o.work.title,
+						type: o.work.type,
+						posterUrl: o.work.posterUrl
+					},
+					change.score
+				);
+			done();
+			await invalidateAll();
+		} catch {
+			toastError(m.home.statusFailed);
+		}
+	}
+
+	async function mute(o: OpenMenu) {
+		try {
+			await post({ ...target(o), mute: !o.entry?.notInterested });
+			done();
+			await invalidateAll();
+		} catch {
+			toastError(m.home.statusFailed);
+		}
+	}
+
+	function close() {
+		const was = workMenu.open;
+		workMenu.open = null;
+		// Keyboard and mouse: back to the card (a finger does not need the focus ring)
+		if (was && was.via !== 'touch' && was.returnTo?.isConnected)
+			was.returnTo.focus({ preventScroll: true });
+	}
+</script>
+
+{#if open}
+	{@const o = open}
+	{#key o}
+		<EntryMenu
+			title={o.work.title}
+			status={o.entry?.status ?? null}
+			type={o.work.type}
+			anchor={o.anchor}
+			href={href(o)}
+			signIn={signedIn ? undefined : signIn}
+			confirmComplete={completeJump(o)}
+			onselect={(s) => select(o, s)}
+			onmute={o.entry && (o.work.type === 'tv' || o.work.type === 'anime')
+				? () => mute(o)
+				: undefined}
+			muted={o.entry?.notInterested}
+			onclose={close}
+		/>
+	{/key}
+{/if}
