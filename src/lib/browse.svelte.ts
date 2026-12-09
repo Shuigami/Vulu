@@ -7,7 +7,7 @@ import { browser } from '$app/env';
 import { goto, preloadData } from '$app/navigation';
 import { deserialize } from '$app/forms';
 import { resolve } from '$app/paths';
-import { opening } from './opening.svelte.ts';
+import { opening, startOpening } from './opening.svelte.ts';
 
 /** A work of the row: in the catalogue (`mediaId`), or a provider result imported when reached. */
 export type BrowseItem = {
@@ -231,11 +231,12 @@ export async function step(mediaId: number, dir: 1 | -1, swiped = false): Promis
 async function open(item: BrowseItem, index: number, swiped: boolean) {
 	let href: string | null;
 	if (item.mediaId === null) {
-		if (!swiped) opening.active = true;
+		const stillHere = startOpening(!swiped);
 		href = await importItem(item);
 		opening.active = false;
 		const id = href?.match(/\/media\/(\d+)/)?.[1];
-		if (!href || !id) return false;
+		// Gone elsewhere meanwhile: the work stays imported, the page stays (#148)
+		if (!href || !id || !stillHere()) return false;
 		item.mediaId = Number(id);
 	} else href = mediaHref(item.mediaId);
 	state.row!.index = index;

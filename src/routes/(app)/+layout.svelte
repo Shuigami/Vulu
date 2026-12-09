@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { afterNavigate, goto, invalidateAll, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, invalidateAll, onNavigate } from '$app/navigation';
 	import { pageTransition, showSkeleton as revealSkeleton } from '#lib/view-transitions.ts';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -21,7 +21,7 @@
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
-	import { opening } from '#lib/opening.svelte.ts';
+	import { navigationStarted, opening } from '#lib/opening.svelte.ts';
 	import { openSearch, searchUi } from '#lib/search-ui.svelte.ts';
 	import type { LayoutProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -32,6 +32,8 @@
 
 	// The row of works a media page was opened from lives while browsing its works (#97)
 	afterNavigate(followNavigation);
+	// A work still importing is not opened once the member has gone elsewhere (#148)
+	beforeNavigate(navigationStarted);
 	// Cross-fades, and posters flying into the media page (#122); not while swiping (#97)
 	onNavigate((nav) =>
 		pageTransition(nav, {
