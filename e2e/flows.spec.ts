@@ -480,6 +480,18 @@ test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ pa
 	await expect(card.getByText('3', { exact: true })).toBeVisible({ timeout: 20_000 });
 });
 
+test('a long title in Tonight stays within a phone screen (#149)', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const user = await signUp(page);
+	const title = `E2E A very long film title that never ends, the director's cut ${unique()}`;
+	await seedPlanned(user.id, await seedMedia('movie', title, 1, 50));
+	await page.goto('/');
+	await expect(
+		page.getByRole('region', { name: 'Tonight' }).getByRole('link', { name: title })
+	).toBeAttached();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test('completing a work is celebrated, with a message only under reduced motion (#127)', async ({
 	page
 }) => {
@@ -613,4 +625,43 @@ test('the empty search box offers the recent searches (#128)', async ({ page }) 
 	}).toPass();
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Oops');
 	expect(errors).toEqual([]);
+});
+
+test.describe('before the JavaScript has loaded (#147)', () => {
+	test.use({ javaScriptEnabled: false });
+
+	test('signing up and in work from the plain forms', async ({ page, context }) => {
+		const username = `e2e_${unique()}`;
+		await page.goto('/signup');
+		await page.locator('input[name=email]').fill(`${username}@example.com`);
+		await page.locator('input[name=username]').fill(username);
+		await page.locator('input[name=password]').fill('e2e-password-123');
+		await page.getByRole('button', { name: 'Create my account' }).click();
+		// Without JavaScript the page waits for the provider suggestions (no worker in tests)
+		await expect(page).toHaveURL('/start', { timeout: 20_000 });
+		await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+
+		await context.clearCookies();
+		await page.goto('/login?redirectTo=/library');
+		await page.locator('input[name=email]').fill(`${username}@example.com`);
+		await page.locator('input[name=password]').fill('wrong-password');
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page.getByRole('alert')).toHaveText('Wrong e-mail or password.');
+		await expect(page.locator('input[name=email]')).toHaveValue(`${username}@example.com`);
+		await page.locator('input[name=password]').fill('e2e-password-123');
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL('/library');
+	});
+
+	test('a taken username is reported, the fields kept', async ({ page, context }) => {
+		const { username } = await signUp(page);
+		await context.clearCookies();
+		await page.goto('/signup');
+		await page.locator('input[name=email]').fill(`other_${username}@example.com`);
+		await page.locator('input[name=username]').fill(username);
+		await page.locator('input[name=password]').fill('e2e-password-123');
+		await page.getByRole('button', { name: 'Create my account' }).click();
+		await expect(page.getByRole('alert')).toHaveText('This username is taken.');
+		await expect(page.locator('input[name=username]')).toHaveValue(username);
+	});
 });
