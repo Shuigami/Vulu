@@ -679,6 +679,7 @@ const fr: Messages = {
 		following: (n) => s(n, 'abonnement', 'abonnements'),
 		favoriteEarlier: (title) => `Avancer ${title} dans les favoris`,
 		favoriteLater: (title) => `Reculer ${title} dans les favoris`,
+		favoritesHint: 'Appuie longuement sur un favori, puis fais-le glisser pour le déplacer.',
 		compare: 'Comparer nos goûts',
 		followed: 'Abonné',
 		follow: 'Suivre',

@@ -8,7 +8,7 @@ import {
 	feed,
 	feedView,
 	follow,
-	moveFavorite,
+	orderFavorites,
 	profileByUsername,
 	unfollow
 } from '#lib/server/social.ts';
@@ -47,11 +47,14 @@ export const actions: Actions = {
 	unfollow: async ({ params, locals, url }) => {
 		await unfollow(db, requireUser(locals, url).id, params.username);
 	},
-	// The owner's own favorites, one place earlier or later
-	moveFavorite: async ({ request, locals, url }) => {
-		const form = await request.formData();
-		const mediaId = Number(form.get('mediaId'));
-		if (!Number.isInteger(mediaId)) return fail(400);
-		await moveFavorite(db, requireUser(locals, url).id, mediaId, form.get('earlier') === 'true');
+	// The owner's favorites in a new order (drag, or the arrows): media ids, comma-separated
+	orderFavorites: async ({ request, locals, url }) => {
+		const order = String((await request.formData()).get('order') ?? '')
+			.split(',')
+			.map(Number)
+			.filter((id) => Number.isInteger(id) && id > 0)
+			.slice(0, 100);
+		if (!order.length) return fail(400);
+		await orderFavorites(db, requireUser(locals, url).id, order);
 	}
 };

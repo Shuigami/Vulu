@@ -13,7 +13,7 @@ import {
 	followList,
 	likeReview,
 	mediaEntries,
-	moveFavorite,
+	orderFavorites,
 	nowInProgress,
 	profileByUsername,
 	ratingSummary,
@@ -96,24 +96,26 @@ describe('follows and feed', () => {
 		expect(ours).toEqual([busy.username, calm.username]);
 	});
 
-	it('orders favorites as moved, new favorites first', async () => {
-		const me = await user('fav');
+	it('orders favorites as chosen, new favorites first', async () => {
+		const [me, other] = [await user('fav'), await user('fav2')];
 		const [a, b, c] = [await movie('Fav A'), await movie('Fav B'), await movie('Fav C')];
 		for (const id of [a, b]) await watch(me.id, id, { isFavorite: true });
+		await watch(other.id, c, { isFavorite: true });
 		const order = async () =>
 			(await profileByUsername(db, me.username, me.id))!.favorites.map((f) => f.mediaId);
 		expect(await order()).toEqual([b, a]);
 
-		await moveFavorite(db, me.id, a, true);
+		// Someone else's favorite and duplicates are dropped
+		await orderFavorites(db, me.id, [a, c, b, a]);
 		expect(await order()).toEqual([a, b]);
-		await moveFavorite(db, me.id, a, true); // already first
-		await moveFavorite(db, me.id, b, false); // already last
-		expect(await order()).toEqual([a, b]);
+		const [row] = await db
+			.select({ order: users.favoriteOrder })
+			.from(users)
+			.where(eq(users.id, me.id));
+		expect(row.order).toEqual([a, b]);
 
 		await watch(me.id, c, { isFavorite: true });
 		expect(await order()).toEqual([c, a, b]);
-		await moveFavorite(db, me.id, c, false);
-		expect(await order()).toEqual([a, c, b]);
 	});
 
 	it('follows once, refuses oneself and private profiles, and unfollows', async () => {

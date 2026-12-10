@@ -695,6 +695,7 @@ export default {
 		following: (n: number): string => (n === 1 ? 'following' : 'following'),
 		favoriteEarlier: (title: string) => `Move ${title} earlier in favorites`,
 		favoriteLater: (title: string) => `Move ${title} later in favorites`,
+		favoritesHint: 'Long press a favorite, then drag it to move it.',
 		compare: 'Compare our tastes',
 		followed: 'Following',
 		follow: 'Follow',
