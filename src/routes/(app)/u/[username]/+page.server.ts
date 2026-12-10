@@ -1,10 +1,17 @@
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { db } from '#lib/server/app.ts';
 import { challengeOf, challengeYears } from '#lib/server/challenges.ts';
 import { requireUser, viewerId as viewerOf } from '#lib/server/guard.ts';
 import { listsOf } from '#lib/server/lists.ts';
 import { RECAP_YEAR } from '#lib/server/recap.ts';
-import { feed, feedView, follow, profileByUsername, unfollow } from '#lib/server/social.ts';
+import {
+	feed,
+	feedView,
+	follow,
+	moveFavorite,
+	profileByUsername,
+	unfollow
+} from '#lib/server/social.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -39,5 +46,12 @@ export const actions: Actions = {
 	},
 	unfollow: async ({ params, locals, url }) => {
 		await unfollow(db, requireUser(locals, url).id, params.username);
+	},
+	// The owner's own favorites, one place earlier or later
+	moveFavorite: async ({ request, locals, url }) => {
+		const form = await request.formData();
+		const mediaId = Number(form.get('mediaId'));
+		if (!Number.isInteger(mediaId)) return fail(400);
+		await moveFavorite(db, requireUser(locals, url).id, mediaId, form.get('earlier') === 'true');
 	}
 };

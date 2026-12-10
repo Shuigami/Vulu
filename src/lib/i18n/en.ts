@@ -693,6 +693,8 @@ export default {
 		completedWorks: (n: number) => `${n} ${n === 1 ? 'work' : 'works'} completed`,
 		private: 'private profile',
 		following: (n: number): string => (n === 1 ? 'following' : 'following'),
+		favoriteEarlier: (title: string) => `Move ${title} earlier in favorites`,
+		favoriteLater: (title: string) => `Move ${title} later in favorites`,
 		compare: 'Compare our tastes',
 		followed: 'Following',
 		follow: 'Follow',

@@ -677,6 +677,8 @@ const fr: Messages = {
 		completedWorks: (n) => `${n} ${s(n, 'œuvre terminée', 'œuvres terminées')}`,
 		private: 'profil privé',
 		following: (n) => s(n, 'abonnement', 'abonnements'),
+		favoriteEarlier: (title) => `Avancer ${title} dans les favoris`,
+		favoriteLater: (title) => `Reculer ${title} dans les favoris`,
 		compare: 'Comparer nos goûts',
 		followed: 'Abonné',
 		follow: 'Suivre',

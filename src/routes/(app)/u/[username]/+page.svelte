@@ -126,8 +126,8 @@
 		<section aria-labelledby="favorites" class="flex flex-col gap-5">
 			<h2 id="favorites" class="h2">{m.library.favorites}</h2>
 			<ul class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
-				{#each p.favorites as f (f.mediaId)}
-					<li>
+				{#each p.favorites as f, index (f.mediaId)}
+					<li class="flex flex-col gap-2">
 						<a
 							href={resolve('/(app)/media/[id]', { id: String(f.mediaId) })}
 							class="group flex flex-col gap-1.5 text-sm text-ink no-underline hover:underline"
@@ -139,6 +139,27 @@
 									>★ {toScale(f.score, scale)}/{scale}</span
 								>{/if}
 						</a>
+						{#if p.isSelf && p.favorites.length > 1}
+							<form method="post" action="?/moveFavorite" use:enhance class="flex gap-1">
+								<input type="hidden" name="mediaId" value={f.mediaId} />
+								<button
+									name="earlier"
+									value="true"
+									disabled={index === 0}
+									aria-label={m.profile.favoriteEarlier(f.title)}
+									class="grid size-8 cursor-pointer place-items-center rounded-full border border-line text-sm hover:border-muted disabled:cursor-default disabled:opacity-40"
+									>←</button
+								>
+								<button
+									name="earlier"
+									value="false"
+									disabled={index === p.favorites.length - 1}
+									aria-label={m.profile.favoriteLater(f.title)}
+									class="grid size-8 cursor-pointer place-items-center rounded-full border border-line text-sm hover:border-muted disabled:cursor-default disabled:opacity-40"
+									>→</button
+								>
+							</form>
+						{/if}
 					</li>
 				{/each}
 			</ul>

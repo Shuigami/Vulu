@@ -13,6 +13,7 @@ import {
 	followList,
 	likeReview,
 	mediaEntries,
+	moveFavorite,
 	nowInProgress,
 	profileByUsername,
 	ratingSummary,
@@ -93,6 +94,26 @@ describe('follows and feed', () => {
 			.map((u) => u.username)
 			.filter((n) => n.includes(run));
 		expect(ours).toEqual([busy.username, calm.username]);
+	});
+
+	it('orders favorites as moved, new favorites first', async () => {
+		const me = await user('fav');
+		const [a, b, c] = [await movie('Fav A'), await movie('Fav B'), await movie('Fav C')];
+		for (const id of [a, b]) await watch(me.id, id, { isFavorite: true });
+		const order = async () =>
+			(await profileByUsername(db, me.username, me.id))!.favorites.map((f) => f.mediaId);
+		expect(await order()).toEqual([b, a]);
+
+		await moveFavorite(db, me.id, a, true);
+		expect(await order()).toEqual([a, b]);
+		await moveFavorite(db, me.id, a, true); // already first
+		await moveFavorite(db, me.id, b, false); // already last
+		expect(await order()).toEqual([a, b]);
+
+		await watch(me.id, c, { isFavorite: true });
+		expect(await order()).toEqual([c, a, b]);
+		await moveFavorite(db, me.id, c, false);
+		expect(await order()).toEqual([a, c, b]);
 	});
 
 	it('follows once, refuses oneself and private profiles, and unfollows', async () => {
