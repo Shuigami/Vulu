@@ -44,7 +44,7 @@
 <div class="flex flex-col gap-12">
 	<section class="flex flex-wrap items-center gap-x-6 gap-y-4">
 		<Avatar src={p.user.avatarUrl} {name} class="size-20 text-3xl" />
-		<div class="min-w-0 flex-1">
+		<div class="min-w-48 flex-1">
 			<h1 class="font-display text-[36px] leading-none font-extrabold tracking-tight">{name}</h1>
 			<p class="mt-1.5 text-sm text-muted">
 				@{p.user.username}{p.user.profileVisibility === 'private' ? ` · ${m.profile.private}` : ''}
