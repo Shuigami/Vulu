@@ -101,6 +101,11 @@ export const users = pgTable(
 		// Spoiler protection (#125): unseen episodes' stills and synopses blurred, titles too
 		spoilers: text().notNull().default('blur'),
 		profileVisibility: visibility().notNull().default('public'),
+		// Favorites in the order chosen on the profile (media ids); others come first, newest first
+		favoriteOrder: bigint({ mode: 'number' })
+			.array()
+			.notNull()
+			.default(sql`'{}'`),
 		plan: text().notNull().default('free'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()

@@ -41,6 +41,7 @@ CREATE TABLE users (
   spoilers      text NOT NULL DEFAULT 'blur'      -- épisodes non vus floutés (#125)
                 CHECK (spoilers IN ('off', 'blur', 'titles')),
   profile_visibility visibility NOT NULL DEFAULT 'public',
+  favorite_order bigint[] NOT NULL DEFAULT '{}',       -- ordre des favoris sur le profil (ids de media)
   plan          text NOT NULL DEFAULT 'free',          -- prêt pour le freemium
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now(),

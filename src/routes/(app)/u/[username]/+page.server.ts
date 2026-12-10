@@ -1,10 +1,17 @@
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { db } from '#lib/server/app.ts';
 import { challengeOf, challengeYears } from '#lib/server/challenges.ts';
 import { requireUser, viewerId as viewerOf } from '#lib/server/guard.ts';
 import { listsOf } from '#lib/server/lists.ts';
 import { RECAP_YEAR } from '#lib/server/recap.ts';
-import { feed, feedView, follow, profileByUsername, unfollow } from '#lib/server/social.ts';
+import {
+	feed,
+	feedView,
+	follow,
+	orderFavorites,
+	profileByUsername,
+	unfollow
+} from '#lib/server/social.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -39,5 +46,15 @@ export const actions: Actions = {
 	},
 	unfollow: async ({ params, locals, url }) => {
 		await unfollow(db, requireUser(locals, url).id, params.username);
+	},
+	// The owner's favorites in a new order (drag, or the arrows): media ids, comma-separated
+	orderFavorites: async ({ request, locals, url }) => {
+		const order = String((await request.formData()).get('order') ?? '')
+			.split(',')
+			.map(Number)
+			.filter((id) => Number.isInteger(id) && id > 0)
+			.slice(0, 100);
+		if (!order.length) return fail(400);
+		await orderFavorites(db, requireUser(locals, url).id, order);
 	}
 };

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
+	import { flip } from 'svelte/animate';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
@@ -12,6 +13,7 @@
 	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
 	import StoryButton from '#lib/components/StoryButton.svelte';
 	import { toScale } from '#lib/labels.ts';
+	import { sortable } from '#lib/sortable.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
@@ -24,6 +26,16 @@
 	const completedCount = $derived(p.completed.reduce((n, c) => n + c.count, 0));
 	const list = (which: 'followers' | 'following') =>
 		resolve('/(app)/u/[username]/[which]', { username: p.user.username, which });
+
+	// One's own favorites move with a long press then a drag, or the arrows
+	let favorites = $derived(p.favorites);
+	let orderForm: HTMLFormElement | undefined = $state();
+	const ids = (list: { mediaId: number }[]) => list.map((f) => f.mediaId).join(',');
+	function moved(from: number, to: number) {
+		const next = [...favorites];
+		next.splice(to, 0, ...next.splice(from, 1));
+		return next;
+	}
 </script>
 
 <Meta
@@ -125,13 +137,29 @@
 	{#if p.favorites.length}
 		<section aria-labelledby="favorites" class="flex flex-col gap-5">
 			<h2 id="favorites" class="h2">{m.library.favorites}</h2>
-			<ul class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
-				{#each p.favorites as f (f.mediaId)}
-					<li>
+			{#if p.isSelf && favorites.length > 1}
+				<p class="-mt-3 text-sm text-muted">{m.profile.favoritesHint}</p>
+				<form bind:this={orderForm} method="post" action="?/orderFavorites" use:enhance hidden>
+					<input type="hidden" name="order" value={ids(favorites)} />
+				</form>
+			{/if}
+			<ul
+				class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4"
+				use:sortable={{
+					disabled: !p.isSelf || favorites.length < 2,
+					onmove: (from, to) => (favorites = moved(from, to)),
+					ondrop: () => orderForm?.requestSubmit()
+				}}
+			>
+				{#each favorites as f, index (f.mediaId)}
+					<li
+						class="relative flex flex-col gap-2 transition-[scale] data-dragging:z-10 data-dragging:scale-105 data-dragging:cursor-grabbing"
+						animate:flip={{ duration: 200 }}
+					>
 						<a
 							href={resolve('/(app)/media/[id]', { id: String(f.mediaId) })}
 							class="group flex flex-col gap-1.5 text-sm text-ink no-underline hover:underline"
-							use:workmenu={{ work: workOf(f) }}
+							use:workmenu={{ work: workOf(f), disabled: p.isSelf }}
 						>
 							<Poster src={f.posterUrl} title={f.title} class="w-full rounded-[10px] tile-frame" />
 							<span class="leading-tight font-semibold">{f.title}</span>
@@ -139,6 +167,26 @@
 									>★ {toScale(f.score, scale)}/{scale}</span
 								>{/if}
 						</a>
+						{#if p.isSelf && favorites.length > 1}
+							<form method="post" action="?/orderFavorites" use:enhance class="flex gap-1">
+								<button
+									name="order"
+									value={ids(moved(index, index - 1))}
+									disabled={index === 0}
+									aria-label={m.profile.favoriteEarlier(f.title)}
+									class="grid size-8 cursor-pointer place-items-center rounded-full border border-line text-sm hover:border-muted disabled:cursor-default disabled:opacity-40"
+									>←</button
+								>
+								<button
+									name="order"
+									value={ids(moved(index, index + 1))}
+									disabled={index === favorites.length - 1}
+									aria-label={m.profile.favoriteLater(f.title)}
+									class="grid size-8 cursor-pointer place-items-center rounded-full border border-line text-sm hover:border-muted disabled:cursor-default disabled:opacity-40"
+									>→</button
+								>
+							</form>
+						{/if}
 					</li>
 				{/each}
 			</ul>

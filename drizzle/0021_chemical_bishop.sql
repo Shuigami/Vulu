@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "favorite_order" bigint[] DEFAULT '{}' NOT NULL;

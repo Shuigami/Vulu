@@ -104,6 +104,33 @@ export async function nowInProgress(db: Db, username: string, anonymousId: strin
 	return { user, items };
 }
 
+// Favorites not placed yet (new ones) first, newest first, then the chosen order
+const favoritesOrder = [
+	sql`array_position(${users.favoriteOrder}, ${libraryEntries.mediaId}) nulls first`,
+	desc(libraryEntries.updatedAt)
+];
+
+/** Stores the order of the user's favorites (media ids); ids that are not their favorites are dropped. */
+export async function orderFavorites(db: Db, userId: string, mediaIds: number[]) {
+	if (!mediaIds.length) return;
+	const mine = new Set(
+		(
+			await db
+				.select({ id: libraryEntries.mediaId })
+				.from(libraryEntries)
+				.where(
+					and(
+						eq(libraryEntries.userId, userId),
+						eq(libraryEntries.isFavorite, true),
+						inArray(libraryEntries.mediaId, mediaIds)
+					)
+				)
+		).map((r) => r.id)
+	);
+	const favoriteOrder = [...new Set(mediaIds)].filter((id) => mine.has(id));
+	await db.update(users).set({ favoriteOrder }).where(eq(users.id, userId));
+}
+
 export async function profileByUsername(db: Db, username: string, viewerId: string) {
 	const [user] = await db
 		.select({
@@ -139,7 +166,7 @@ export async function profileByUsername(db: Db, username: string, viewerId: stri
 			.innerJoin(users, eq(users.id, libraryEntries.userId))
 			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 			.where(and(visibleEntries, eq(libraryEntries.isFavorite, true)))
-			.orderBy(desc(libraryEntries.updatedAt))
+			.orderBy(...favoritesOrder)
 			.limit(12)
 	]);
 	return {
