@@ -2,7 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { volumeSiblings } from '#lib/server/volumes.ts';
 import { and, desc, eq, sum } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
-import { QUEUES } from '#lib/server/jobs.ts';
+import { QUEUES, type ImportJob } from '#lib/server/jobs.ts';
 import { requireUser, viewerId as viewerOf } from '#lib/server/guard.ts';
 import {
 	describeAirDate,
@@ -53,7 +53,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		.from(libraryEntries)
 		.where(and(eq(libraryEntries.mediaId, id), eq(libraryEntries.userId, viewerOf(locals))));
 	const externalIds = await db
-		.select({ provider: mediaExternalIds.provider, externalId: mediaExternalIds.externalId })
+		.select({
+			provider: mediaExternalIds.provider,
+			externalId: mediaExternalIds.externalId,
+			isPrimary: mediaExternalIds.isPrimary
+		})
 		.from(mediaExternalIds)
 		.where(eq(mediaExternalIds.mediaId, id));
 	const next = await nextEpisode(db, id, startOfToday());
@@ -111,6 +115,15 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 				boss.send(QUEUES.syncEpisodes, { mediaId: id }, { singletonKey: `episodes:${id}` })
 			)
 			.catch((err) => console.error('[media] episode sync not queued', err));
+	// Works stored before credits (#156): re-imported on their first visit, ahead of the backfill
+	const primary = externalIds.find((e) => e.isPrimary);
+	if (primary && !('credits' in m.extra)) {
+		const { provider, externalId } = primary;
+		const job: ImportJob = { type: m.type, provider, externalId, refresh: true };
+		getBoss()
+			.then((boss) => boss.send(QUEUES.importMedia, job, { singletonKey: `credits:${id}` }))
+			.catch((err) => console.error('[media] credits import not queued', err));
+	}
 	return {
 		media: m,
 		entry: entry ?? null,

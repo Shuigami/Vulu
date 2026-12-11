@@ -101,7 +101,9 @@ await boss.work<ImportJob, ImportOutput>(
 	QUEUES.importMedia,
 	{ localConcurrency: 3 },
 	async ([job]) => {
-		const { type, externalId, refresh } = job.data;
+		const { type, provider, externalId, refresh } = job.data;
+		// The id must be the type's source's (a TMDB id typed anime would be asked to AniList)
+		if (providers[type].name !== provider) return { mediaId: null };
 		const mediaId = await importMedia(db, providers, type, externalId, { refresh });
 		console.log(`[worker] import ${type} ${externalId} -> media ${mediaId}`);
 		// Episodes come in a separate job so adding a show stays fast for the user
