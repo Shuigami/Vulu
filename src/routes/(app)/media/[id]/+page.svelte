@@ -8,6 +8,7 @@
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BrowseNav from '#lib/components/BrowseNav.svelte';
+	import CreditsRow from '#lib/components/Credits.svelte';
 	import Marquee from '#lib/components/Marquee.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import Poster from '#lib/components/Poster.svelte';
@@ -32,6 +33,7 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
+	import type { Credits } from '#lib/server/providers/types.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { bottombar } from '#lib/bottombar.ts';
@@ -55,7 +57,13 @@
 	const secondary = $derived(m.secondaryUnit[work.type]);
 	const year = $derived(work.startDate?.slice(0, 4));
 	const extra = $derived(
-		work.extra as { genres?: string[]; studios?: string[]; authors?: string[]; format?: string }
+		work.extra as {
+			genres?: string[];
+			studios?: string[];
+			authors?: string[];
+			format?: string;
+			credits?: Credits;
+		}
 	);
 	const makers = $derived((work.type === 'book' ? extra.authors : extra.studios) ?? []);
 	const sourceUrl = $derived.by(() => {
@@ -1288,6 +1296,10 @@
 						>
 					{/if}
 				</section>
+			{/if}
+
+			{#if extra.credits && (extra.credits.crew.length || extra.credits.cast.length)}
+				<CreditsRow credits={extra.credits} type={work.type} />
 			{/if}
 
 			{#if showGrid && total && unit}

@@ -1101,6 +1101,22 @@ const fr: Messages = {
 		notes: 'Notes privées',
 		notesHelp: 'visibles par toi seul',
 		journal: 'Mon journal',
+		credits: (type: string) =>
+			type === 'book' || type === 'manga'
+				? 'Auteurs'
+				: type === 'anime'
+					? 'Équipe et personnages'
+					: 'Casting et équipe',
+		voicedBy: (name: string) => `Voix : ${name}`,
+		crewRole: {
+			director: 'Réalisation',
+			creator: 'Création',
+			author: 'Auteur',
+			story: 'Scénario',
+			art: 'Dessin',
+			writer: 'Écriture',
+			music: 'Musique'
+		},
 		newListName: 'Nom de la nouvelle liste',
 		info: 'Fiche',
 		readingTime: 'Mon temps de lecture',
