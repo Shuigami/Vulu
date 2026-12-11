@@ -1119,6 +1119,22 @@ export default {
 		notes: 'Private notes',
 		notesHelp: 'visible to you only',
 		journal: 'My journal',
+		credits: (type: string): string =>
+			type === 'book' || type === 'manga'
+				? 'Authors'
+				: type === 'anime'
+					? 'Staff and characters'
+					: 'Cast and crew',
+		voicedBy: (name: string) => `Voiced by ${name}`,
+		crewRole: {
+			director: 'Director',
+			creator: 'Creator',
+			author: 'Author',
+			story: 'Story',
+			art: 'Art',
+			writer: 'Writer',
+			music: 'Music'
+		},
 		newListName: 'Name of the new list',
 		info: 'Details',
 		readingTime: 'My reading time',

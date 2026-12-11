@@ -537,6 +537,28 @@ export function staleAiringMedia(db: Db, limit = 1000) {
 		.limit(limit);
 }
 
+/**
+ * Works stored before credits (#156), by id after `after`: the backfill walks them once per
+ * worker start, so works a provider no longer knows are not fetched again in a loop.
+ */
+export function mediaWithoutCredits(db: Db, after: number, limit: number) {
+	return db
+		.select({
+			id: media.id,
+			type: media.type,
+			provider: mediaExternalIds.provider,
+			externalId: mediaExternalIds.externalId
+		})
+		.from(media)
+		.innerJoin(
+			mediaExternalIds,
+			and(eq(mediaExternalIds.mediaId, media.id), eq(mediaExternalIds.isPrimary, true))
+		)
+		.where(and(gt(media.id, after), sql`not ${media.extra} ? 'credits'`))
+		.orderBy(asc(media.id))
+		.limit(limit);
+}
+
 /** A user's TV shows and anime still airing whose episodes were never synced (e.g. after an import). */
 export async function airingWithoutEpisodes(db: Db, userId: string): Promise<number[]> {
 	const rows = await db

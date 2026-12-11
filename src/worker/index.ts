@@ -7,6 +7,7 @@ import {
 	discoverProvider,
 	hasEpisodes,
 	importMedia,
+	mediaWithoutCredits,
 	searchProvider,
 	staleAiringMedia,
 	syncEpisodes
@@ -17,6 +18,7 @@ import {
 	QUEUES,
 	type DiscoverJob,
 	type ColorJob,
+	type CreditsJob,
 	type EpisodesJob,
 	type FranchiseJob,
 	type JellyfinJob,
@@ -99,7 +101,9 @@ await boss.work<ImportJob, ImportOutput>(
 	QUEUES.importMedia,
 	{ localConcurrency: 3 },
 	async ([job]) => {
-		const { type, externalId, refresh } = job.data;
+		const { type, provider, externalId, refresh } = job.data;
+		// The id must be the type's source's (a TMDB id typed anime would be asked to AniList)
+		if (providers[type].name !== provider) return { mediaId: null };
 		const mediaId = await importMedia(db, providers, type, externalId, { refresh });
 		console.log(`[worker] import ${type} ${externalId} -> media ${mediaId}`);
 		// Episodes come in a separate job so adding a show stays fast for the user
@@ -160,6 +164,26 @@ await boss.work<ColorJob>(QUEUES.mediaColor, async ([job]) => {
 });
 await boss.send(QUEUES.mediaColor, {}, { singletonKey: 'colors:all' });
 await boss.schedule(QUEUES.mediaColor, '30 4 * * *'); // daily, 04:30 UTC
+
+// Cast, crew and authors (#156) of works stored before them: re-imported 20 at a time, one every
+// 5 s, so the providers' rate limits (AniList: 30 a minute) stay free for searches. Episodes and
+// colour are left alone.
+await boss.work<CreditsJob>(QUEUES.mediaCredits, async ([job]) => {
+	const rows = await mediaWithoutCredits(db, job.data.after, 20);
+	for (const r of rows) {
+		if (providers[r.type].name !== r.provider) continue; // e.g. a TMDB work typed anime
+		try {
+			await importMedia(db, providers, r.type, r.externalId, { refresh: true });
+		} catch (err) {
+			console.warn(`[worker] credits of media ${r.id} failed`, err);
+		}
+		await new Promise((done) => setTimeout(done, 5000));
+	}
+	console.log(`[worker] credits: ${rows.length} works after ${job.data.after}`);
+	if (rows.length === 20) await boss.send(QUEUES.mediaCredits, { after: rows.at(-1)!.id });
+});
+// shortcut: walked again at every start; works no provider knows any more are re-tried each time
+await boss.send(QUEUES.mediaCredits, { after: 0 }, { singletonKey: 'credits:all' });
 
 // Daily: re-import airing media that users follow (status, totals), which re-syncs episodes.
 await boss.work(QUEUES.refreshAiring, async () => {

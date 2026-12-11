@@ -4,9 +4,13 @@
 import type { ImportItem } from '../imports/types';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch, type RateLimiter } from './http';
 import {
+	CAST_MAX,
+	mergeCrew,
 	plainText,
 	uniqueTitles,
 	yearOf,
+	type Credits,
+	type CrewRole,
 	type FranchiseSeason,
 	type MediaType,
 	type ProviderClient,
@@ -37,6 +41,9 @@ type AniMedia = {
 	genres: string[] | null;
 	isAdult: boolean;
 	studios: { nodes: { name: string }[] } | null;
+	// `get` only (#156)
+	staff?: { edges: { role: string; node: AniPerson }[] };
+	characters?: { edges: { node: AniPerson; voiceActors: AniPerson[] }[] };
 	relations?: {
 		edges: {
 			relationType: string;
@@ -44,6 +51,55 @@ type AniMedia = {
 		}[];
 	};
 };
+
+type AniPerson = { name: { full: string | null }; image: { medium: string | null } | null };
+
+// Staff roles kept (exact AniList strings: "Director (ep 3)" or "Art (assistant)" are someone else)
+const STAFF_ROLES: Record<string, CrewRole[]> = {
+	'Original Creator': ['creator'],
+	'Original Story': ['creator'],
+	'Story & Art': ['story', 'art'],
+	Story: ['story'],
+	Art: ['art'],
+	Director: ['director'],
+	'Series Composition': ['writer'],
+	Music: ['music']
+};
+const PERSON = 'name { full } image { medium }';
+const CREDIT_FIELDS = `staff(sort: [RELEVANCE, ID], perPage: 25) { edges { role node { ${PERSON} } } }
+  characters(sort: [ROLE, RELEVANCE, ID], perPage: ${CAST_MAX}) {
+    edges { node { ${PERSON} } voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) { ${PERSON} } }
+  }`;
+
+// AniList answers a "no image" picture (…/medium/default.jpg) for people without a photo
+const photo = (p: AniPerson) => {
+	const url = p.image?.medium ?? null;
+	return url && !/\/default\.\w+$/.test(url) ? url : null;
+};
+
+function credits(m: AniMedia): Credits {
+	const crew = (m.staff?.edges ?? []).flatMap((e) =>
+		e.node.name.full
+			? (STAFF_ROLES[e.role] ?? []).map((role) => ({
+					name: e.node.name.full!,
+					image: photo(e.node),
+					role
+				}))
+			: []
+	);
+	const cast = (m.characters?.edges ?? []).flatMap((e) =>
+		e.node.name.full
+			? [
+					{
+						name: e.node.name.full,
+						image: photo(e.node),
+						role: e.voiceActors[0]?.name.full ?? null
+					}
+				]
+			: []
+	);
+	return { crew: mergeCrew(crew), cast };
+}
 
 const FIELDS = `id idMal type format status title { romaji english native } synonyms
   startDate { year month day } coverImage { extraLarge large } isAdult`;
@@ -123,7 +179,8 @@ function toProviderMedia(m: AniMedia): ProviderMedia {
 			extra: {
 				format: m.format,
 				genres: m.genres ?? [],
-				...(isAnime && { studios: m.studios?.nodes.map((s) => s.name) ?? [] })
+				...(isAnime && { studios: m.studios?.nodes.map((s) => s.name) ?? [] }),
+				...((m.staff || m.characters) && { credits: credits(m) })
 			}
 		},
 		externalIds: [
@@ -283,7 +340,7 @@ export function createAniListClient(
 		},
 
 		async get(id, type) {
-			const fields = `${DETAIL_FIELDS} relations { edges { relationType node { id format startDate { year month day } } } }`;
+			const fields = `${DETAIL_FIELDS} ${CREDIT_FIELDS} relations { edges { relationType node { id format startDate { year month day } } } }`;
 			const byId = new Map<number, AniMedia | null>();
 			const load = async (id: number) => {
 				if (!byId.has(id)) {
