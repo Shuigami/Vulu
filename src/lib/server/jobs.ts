@@ -18,7 +18,8 @@ export const QUEUES = {
 	animeFranchises: 'anime-franchises',
 	releaseNotifications: 'release-notifications',
 	pushTest: 'push-test',
-	mediaColor: 'media-color'
+	mediaColor: 'media-color',
+	mediaCredits: 'media-credits'
 } as const;
 
 export type SearchJob = { type: MediaType; query: string };
@@ -35,6 +36,8 @@ export type ImportJob = {
 export type EpisodesJob = { mediaId: number };
 /** A work's poster colour (#132); without `mediaId`, a batch of works that have none yet. */
 export type ColorJob = { mediaId?: number };
+/** Re-imports a batch of works stored without credits (#156), past the id `after`. */
+export type CreditsJob = { after: number };
 /** One anime work to turn into its franchise; without `mediaId`, queues every one left. */
 export type FranchiseJob = { mediaId?: number };
 /** A user's library import; AniList lists are fetched by the worker, CSV rows come parsed. */
