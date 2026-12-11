@@ -20,6 +20,39 @@ export type SearchResult = {
 	anime?: boolean;
 };
 
+/** Crew roles shown on the media page (#156), translated there; provider jobs outside it are dropped. */
+export const CREW_ROLES = [
+	'director',
+	'creator',
+	'author',
+	'story',
+	'art',
+	'writer',
+	'music'
+] as const;
+export type CrewRole = (typeof CREW_ROLES)[number];
+
+/**
+ * Who made a work (#156), kept in `media.extra.credits`. Cast: the actor and their character
+ * (TMDB), or the character and their Japanese voice actor (AniList). Images are hot-linked.
+ */
+export type Credits = {
+	crew: { name: string; image: string | null; roles: CrewRole[] }[];
+	cast: { name: string; image: string | null; role: string | null }[];
+};
+export const CAST_MAX = 15;
+
+/** One crew row per person, their roles merged in the order met. */
+export function mergeCrew(rows: { name: string; image: string | null; role: CrewRole }[]) {
+	const out: Credits['crew'] = [];
+	for (const { name, image, role } of rows) {
+		const person = out.find((p) => p.name === name);
+		if (!person) out.push({ name, image, roles: [role] });
+		else if (!person.roles.includes(role)) person.roles.push(role);
+	}
+	return out;
+}
+
 export type SearchOptions = { year?: number; english?: boolean; keepAnime?: boolean };
 
 /** Everything needed to insert or refresh a media in the catalogue. */

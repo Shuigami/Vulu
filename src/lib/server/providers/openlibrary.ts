@@ -1,7 +1,14 @@
 // Open Library API (books). No key; requests must carry an identifying User-Agent.
 // https://openlibrary.org/developers/api — kept to 1 request/second.
 import { createRateLimiter, fetchJson, type Fetch, type RateLimiter } from './http';
-import { plainText, uniqueTitles, type ProviderClient, type SearchResult } from './types';
+import {
+	mergeCrew,
+	plainText,
+	uniqueTitles,
+	type Credits,
+	type ProviderClient,
+	type SearchResult
+} from './types';
 
 const BASE = 'https://openlibrary.org';
 const cover = (id: number | null | undefined, size: 'M' | 'L') =>
@@ -11,6 +18,7 @@ type SearchDoc = {
 	key: string; // '/works/OL893414W'
 	title: string;
 	author_name?: string[];
+	author_key?: string[]; // same order as author_name
 	first_publish_year?: number;
 	cover_i?: number;
 	number_of_pages_median?: number;
@@ -26,7 +34,21 @@ type Work = {
 	subjects?: string[];
 };
 
-const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median';
+const SEARCH_FIELDS =
+	'key,title,author_name,author_key,first_publish_year,cover_i,number_of_pages_median';
+// `default=false`: a 404 instead of a blank image when the author has no photo (the page shows initials)
+const authorPhoto = (key: string | undefined) =>
+	key ? `https://covers.openlibrary.org/a/olid/${key}-M.jpg?default=false` : null;
+const credits = (d: SearchDoc | undefined): Credits => ({
+	crew: mergeCrew(
+		(d?.author_name ?? []).map((name, i) => ({
+			name,
+			image: authorPhoto(d?.author_key?.[i]),
+			role: 'author'
+		}))
+	),
+	cast: []
+});
 const workId = (key: string) => key.replace('/works/', '');
 const toResult = (d: SearchDoc): SearchResult => ({
 	provider: 'openlibrary',
@@ -76,7 +98,7 @@ export function createOpenLibraryClient(
 							startDate: doc.first_publish_year ? `${doc.first_publish_year}-01-01` : null,
 							posterUrl: cover(doc.cover_i, 'L'),
 							totalUnits: doc.number_of_pages_median ?? null,
-							extra: { authors: doc.author_name ?? [] }
+							extra: { authors: doc.author_name ?? [], credits: credits(doc) }
 						},
 						externalIds: [{ provider: 'openlibrary', externalId: workId(doc.key) }],
 						titles: uniqueTitles([{ title: doc.title, locale: null }])
@@ -121,6 +143,7 @@ export function createOpenLibraryClient(
 					totalUnits: doc?.number_of_pages_median ?? null,
 					extra: {
 						authors: doc?.author_name ?? [],
+						credits: credits(doc),
 						subjects: (work.subjects ?? []).slice(0, 20)
 					}
 				},

@@ -2,8 +2,12 @@
 // https://developer.themoviedb.org/docs — stays well under the ~40 requests/second limit.
 import { createRateLimiter, fetchJson, type Fetch, type RateLimiter } from './http';
 import {
+	CAST_MAX,
+	mergeCrew,
 	plainText,
 	uniqueTitles,
+	type Credits,
+	type CrewRole,
 	yearOf,
 	type MediaType,
 	type ProviderClient,
@@ -14,7 +18,7 @@ import {
 
 const BASE = 'https://api.themoviedb.org/3';
 const LANGUAGE = 'fr-FR';
-const image = (path: string | null | undefined, size: 'w342' | 'w780' | 'w1280') =>
+const image = (path: string | null | undefined, size: 'w185' | 'w342' | 'w780' | 'w1280') =>
 	path ? `https://image.tmdb.org/t/p/${size}${path}` : null;
 
 type SearchItem = {
@@ -49,7 +53,16 @@ type SeasonDetail = {
 		still_path?: string | null;
 	}[];
 };
+type Person = { id: number; name: string; profile_path: string | null };
+type CastMember = Person & {
+	order?: number;
+	character?: string; // movie
+	roles?: { character: string; episode_count: number }[]; // tv, aggregate_credits
+};
 type Details = SearchItem & {
+	credits?: { cast?: CastMember[]; crew?: (Person & { job: string })[] }; // movie
+	aggregate_credits?: { cast?: CastMember[] }; // tv
+	created_by?: Person[]; // tv
 	overview: string | null;
 	status: string | null;
 	backdrop_path: string | null;
@@ -78,6 +91,34 @@ const STATUS: Record<string, ProviderMedia['media']['status']> = {
 	'Post Production': 'announced',
 	Pilot: 'announced'
 };
+
+// Movie jobs kept, in the order shown; TV shows keep their creators only
+const JOBS: Record<string, CrewRole> = {
+	Director: 'director',
+	Novel: 'author',
+	Screenplay: 'writer',
+	Writer: 'writer',
+	'Original Music Composer': 'music'
+};
+
+function credits(d: Details): Credits {
+	const photo = (p: Person) => image(p.profile_path, 'w185');
+	const crew = d.created_by
+		? d.created_by.map((p) => ({ name: p.name, image: photo(p), role: 'creator' as const }))
+		: (d.credits?.crew ?? [])
+				.filter((p) => p.job in JOBS)
+				.sort((a, b) => Object.keys(JOBS).indexOf(a.job) - Object.keys(JOBS).indexOf(b.job))
+				.map((p) => ({ name: p.name, image: photo(p), role: JOBS[p.job] }));
+	const cast = (d.credits?.cast ?? d.aggregate_credits?.cast ?? [])
+		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+		.slice(0, CAST_MAX)
+		.map((p) => ({
+			name: p.name,
+			image: photo(p),
+			role: (p.character ?? p.roles?.[0]?.character) || null
+		}));
+	return { crew: mergeCrew(crew), cast };
+}
 
 const ANIMATION_GENRE = 16;
 /**
@@ -164,7 +205,7 @@ export function createTmdbClient(opts: {
 		async get(id, type) {
 			const k = kind(type);
 			const d = await get<Details>(`/${k}/${encodeURIComponent(id)}`, {
-				append_to_response: 'external_ids,alternative_titles'
+				append_to_response: `external_ids,alternative_titles,${k === 'movie' ? 'credits' : 'aggregate_credits'}`
 			});
 			if (!d) return null;
 			const isMovie = k === 'movie';
@@ -191,7 +232,8 @@ export function createTmdbClient(opts: {
 					isAdult: d.adult ?? false,
 					extra: {
 						genres: d.genres?.map((g) => g.name) ?? [],
-						originalLanguage: d.original_language ?? null
+						originalLanguage: d.original_language ?? null,
+						credits: credits(d)
 					}
 				},
 				externalIds: [

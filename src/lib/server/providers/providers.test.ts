@@ -125,6 +125,55 @@ describe('AniList client', () => {
 		]);
 	});
 
+	it('keeps the key staff roles and the characters with their voice actor (#156)', async () => {
+		const person = (full: string | null) => ({
+			name: { full },
+			image: { medium: `https://img/${full}` }
+		});
+		const Media = {
+			...frieren,
+			staff: {
+				edges: [
+					{ role: 'Original Creator', node: person('Kanehito Yamada') },
+					{ role: 'Director', node: person('Keiichirou Saitou') },
+					{ role: 'Director (ep 3)', node: person('Someone Else') },
+					{ role: 'Music', node: person('Evan Call') },
+					{ role: 'Story & Art', node: person('Tsukasa Abe') },
+					{ role: 'Original Creator', node: person('Tsukasa Abe') }
+				]
+			},
+			characters: {
+				edges: [
+					{ node: person('Frieren'), voiceActors: [person('Atsumi Tanezaki')] },
+					{
+						node: { name: { full: 'Himmel' }, image: { medium: 'https://x/medium/default.jpg' } },
+						voiceActors: []
+					},
+					{ node: person(null), voiceActors: [] }
+				]
+			}
+		};
+		const { fetch } = fakeFetch([['anilist', () => json({ data: { Media } })]]);
+		const result = await createAniListClient({ fetch, limiter: noWait }).get('154587', 'anime');
+
+		expect(result?.media.extra?.credits).toEqual({
+			crew: [
+				{ name: 'Kanehito Yamada', image: 'https://img/Kanehito Yamada', roles: ['creator'] },
+				{ name: 'Keiichirou Saitou', image: 'https://img/Keiichirou Saitou', roles: ['director'] },
+				{ name: 'Evan Call', image: 'https://img/Evan Call', roles: ['music'] },
+				{
+					name: 'Tsukasa Abe',
+					image: 'https://img/Tsukasa Abe',
+					roles: ['story', 'art', 'creator']
+				}
+			],
+			cast: [
+				{ name: 'Frieren', image: 'https://img/Frieren', role: 'Atsumi Tanezaki' },
+				{ name: 'Himmel', image: null, role: null }
+			]
+		});
+	});
+
 	it('returns null for an unknown id', async () => {
 		const { fetch } = fakeFetch([
 			[
@@ -267,6 +316,7 @@ describe('Open Library client', () => {
 								key: '/works/OL893414W',
 								title: 'Dune',
 								author_name: ['Frank Herbert'],
+								author_key: ['OL79034A'],
 								first_publish_year: 1965,
 								number_of_pages_median: 608
 							}
@@ -291,7 +341,19 @@ describe('Open Library client', () => {
 			startDate: '1965-01-01',
 			totalUnits: 608,
 			posterUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg',
-			extra: { authors: ['Frank Herbert'] }
+			extra: {
+				authors: ['Frank Herbert'],
+				credits: {
+					crew: [
+						{
+							name: 'Frank Herbert',
+							image: 'https://covers.openlibrary.org/a/olid/OL79034A-M.jpg?default=false',
+							roles: ['author']
+						}
+					],
+					cast: []
+				}
+			}
 		});
 	});
 });
@@ -339,6 +401,49 @@ describe('TMDB client', () => {
 		});
 		expect(result?.externalIds.map((i) => i.provider)).toEqual(['tmdb', 'imdb', 'tvdb']);
 		expect(result?.titles.map((t) => t.title)).toEqual(['Severance', 'Dissociés']);
+	});
+
+	it("reads a movie's director, writers and cast in the same request (#156)", async () => {
+		const movie = {
+			id: 438631,
+			title: 'Dune',
+			release_date: '2021-09-15',
+			poster_path: null,
+			backdrop_path: null,
+			credits: {
+				cast: [
+					{ id: 2, name: 'Rebecca Ferguson', profile_path: null, order: 1, character: 'Jessica' },
+					{ id: 1, name: 'Timothée Chalamet', profile_path: '/t.jpg', order: 0, character: 'Paul' }
+				],
+				crew: [
+					{ id: 3, name: 'Denis Villeneuve', profile_path: '/d.jpg', job: 'Screenplay' },
+					{ id: 4, name: 'Hans Zimmer', profile_path: null, job: 'Original Music Composer' },
+					{ id: 3, name: 'Denis Villeneuve', profile_path: '/d.jpg', job: 'Director' },
+					{ id: 5, name: 'Someone', profile_path: null, job: 'Gaffer' }
+				]
+			}
+		};
+		const { fetch, calls } = fakeFetch([['/movie/438631', () => json(movie)]]);
+		const result = await createTmdbClient({ apiKey: 'v3key', fetch, limiter: noWait }).get(
+			'438631',
+			'movie'
+		);
+
+		expect(new URL(calls[0].url).searchParams.get('append_to_response')).toContain('credits');
+		expect(result?.media.extra?.credits).toEqual({
+			crew: [
+				{
+					name: 'Denis Villeneuve',
+					image: 'https://image.tmdb.org/t/p/w185/d.jpg',
+					roles: ['director', 'writer']
+				},
+				{ name: 'Hans Zimmer', image: null, roles: ['music'] }
+			],
+			cast: [
+				{ name: 'Timothée Chalamet', image: 'https://image.tmdb.org/t/p/w185/t.jpg', role: 'Paul' },
+				{ name: 'Rebecca Ferguson', image: null, role: 'Jessica' }
+			]
+		});
 	});
 
 	it('leaves Japanese animated series to AniList', async () => {
