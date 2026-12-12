@@ -356,7 +356,10 @@
 							/>
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
 								<div class="flex items-center gap-1.5">
-									<TypeTag type={e.type} /><NewEpisodes count={e.aired - progress} />
+									<TypeTag type={e.type} /><NewEpisodes
+										count={e.aired - progress}
+										next={e.nextSeason}
+									/>
 								</div>
 								<!-- One line, scrolling when too long: every card fits the poster's height -->
 								<div aria-hidden="true">

@@ -27,7 +27,8 @@ const fr: Messages = {
 		releasing: 'En cours de sortie',
 		finished: 'Sortie terminée',
 		cancelled: 'Annulé',
-		hiatus: 'En pause'
+		hiatus: 'En suspens',
+		betweenSeasons: 'Entre deux saisons'
 	},
 	unit: { movie: null, tv: 'épisodes', anime: 'épisodes', manga: 'chapitres', book: 'pages' },
 	secondaryUnit: { movie: null, tv: 'saisons', anime: null, manga: 'volumes', book: null },
@@ -430,6 +431,9 @@ const fr: Messages = {
 		newEpisodes: (n: number) => `${n} nouveau${n > 1 ? 'x' : ''}`,
 		newEpisodesLabel: (n: number) =>
 			n > 1 ? `${n} nouveaux épisodes sortis` : '1 nouvel épisode sorti',
+		upToDate: 'À jour',
+		nextSeason: (n: number, date: string | null) =>
+			date ? `Saison ${n} le ${date}` : `Saison ${n} annoncée`,
 		changeStatus: (title) => `Changer le statut de ${title}`,
 		progressSeason: (title, season) => `Progression de ${title}, saison ${season}`,
 		progress: (title) => `Progression de ${title}`,
