@@ -13,6 +13,7 @@ import {
 	timeAgo
 } from '#lib/server/calendar.ts';
 import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/server/db/schema.ts';
+import { staleCredits } from '#lib/server/catalogue.ts';
 import {
 	addToLibrary,
 	completionDate,
@@ -130,9 +131,10 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 				boss.send(QUEUES.syncEpisodes, { mediaId: id }, { singletonKey: `episodes:${id}` })
 			)
 			.catch((err) => console.error('[media] episode sync not queued', err));
-	// Works stored before credits (#156): re-imported on their first visit, ahead of the backfill
+	// Works stored before credits (#156) or their people's ids (#159): re-imported on their first
+	// visit, ahead of the backfill
 	const primary = externalIds.find((e) => e.isPrimary);
-	if (primary && !('credits' in m.extra)) {
+	if (primary && staleCredits(m.extra)) {
 		const { provider, externalId } = primary;
 		const job: ImportJob = { type: m.type, provider, externalId, refresh: true };
 		getBoss()

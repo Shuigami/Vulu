@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import CreditsRow from '#lib/components/Credits.svelte';
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
 	import Spoiler from '#lib/components/Spoiler.svelte';
 	import Poster from '#lib/components/Poster.svelte';
@@ -207,6 +208,11 @@
 				<Spoiler hidden={hide} onreveal={reveal} class="rounded-xl"
 					><p class="leading-relaxed">{ep.overview}</p></Spoiler
 				>
+			{/if}
+
+			{#if ep.credits && (ep.credits.crew.length || ep.credits.cast.length)}
+				<!-- That episode's people (#160), always TMDB's; guest stars can spoil a return -->
+				<CreditsRow credits={ep.credits} type="tv" hideGuests={hide} />
 			{/if}
 
 			{#if data.user}

@@ -15,9 +15,13 @@ import { cached, DAY } from './providers/cache';
 import { createOpenLibraryClient } from './providers/openlibrary';
 import { createTmdbClient } from './providers/tmdb';
 import {
+	CREDITS_VERSION,
 	yearOf,
+	type Credits,
 	type FranchiseSeason,
 	type MediaType,
+	type Person,
+	type PersonProvider,
 	type Provider,
 	type ProviderClient,
 	type ProviderEpisodes,
@@ -81,6 +85,55 @@ export async function discoverProvider(
 	if (!compute) return [];
 	const key = externalId ? `${name}:recs:${type}:${externalId}` : `${name}:trending:${type}`;
 	return (await cached(db, key, DAY, compute)) ?? [];
+}
+
+/** Someone's page (#159), from the provider that knows them (cached a day). */
+export async function personProvider(
+	db: Db,
+	providers: Providers,
+	provider: PersonProvider,
+	id: string
+): Promise<Person | null> {
+	const client = { tmdb: providers.movie, anilist: providers.anime, openlibrary: providers.book }[
+		provider
+	].client;
+	if (!client.person) return null;
+	return cached(db, `${provider}:person:${id}`, DAY, () => client.person!(id));
+}
+
+/**
+ * An episode's full credits (#160): TMDB's, regulars included, stored on the episode. Only TV
+ * shows: anime episodes are numbered across TMDB seasons, not by them. Returns whether stored.
+ */
+export async function syncEpisodeCredits(db: Db, providers: Providers, episodeId: number) {
+	const [row] = await db
+		.select({
+			type: media.type,
+			showId: mediaExternalIds.externalId,
+			season: seasons.number,
+			number: episodes.number
+		})
+		.from(episodes)
+		.innerJoin(media, eq(media.id, episodes.mediaId))
+		.innerJoin(seasons, eq(seasons.id, episodes.seasonId))
+		.innerJoin(
+			mediaExternalIds,
+			and(
+				eq(mediaExternalIds.mediaId, media.id),
+				eq(mediaExternalIds.isPrimary, true),
+				eq(mediaExternalIds.provider, 'tmdb')
+			)
+		)
+		.where(and(eq(episodes.id, episodeId), eq(media.type, 'tv')));
+	const client = providers.tv.client;
+	if (!row || !client.episodeCredits) return false;
+	const { showId, season, number } = row;
+	const credits = await cached(db, `tmdb:episode-credits:${showId}:${season}:${number}`, DAY, () =>
+		client.episodeCredits!(showId, season, number)
+	);
+	if (!credits) return false;
+	await db.update(episodes).set({ credits }).where(eq(episodes.id, episodeId));
+	return true;
 }
 
 /**
@@ -457,7 +510,10 @@ export function storeEpisodes(db: Db, mediaId: number, data: ProviderEpisodes): 
 			airDate: sql`excluded.air_date`,
 			runtimeMinutes: sql`excluded.runtime_minutes`,
 			overview: sql`excluded.overview`,
-			stillUrl: sql`excluded.still_url`
+			stillUrl: sql`excluded.still_url`,
+			// Full credits fetched on the episode's page (#160) are kept over a season's
+			credits: sql`case when ${episodes.credits} ->> 'full' = 'true' then ${episodes.credits}
+				else coalesce(excluded.credits, ${episodes.credits}) end`
 		};
 		const withSeason = rows.filter((r) => r.seasonId !== null);
 		const withoutSeason = rows.filter((r) => r.seasonId === null);
@@ -537,26 +593,38 @@ export function staleAiringMedia(db: Db, limit = 1000) {
 		.limit(limit);
 }
 
+/** Credits to fetch again: none yet (#156), or stored before people carried their id (#159). */
+export const staleCredits = (extra: Record<string, unknown>) =>
+	((extra.credits as Credits | undefined)?.v ?? 0) < CREDITS_VERSION;
+
 /**
- * Works stored before credits (#156), by id after `after`: the backfill walks them once per
+ * Works stored before credits (#156) or their people's ids (#159), by id after `after`: the backfill walks them once per
  * worker start, so works a provider no longer knows are not fetched again in a loop.
  */
 export function mediaWithoutCredits(db: Db, after: number, limit: number) {
-	return db
-		.select({
-			id: media.id,
-			type: media.type,
-			provider: mediaExternalIds.provider,
-			externalId: mediaExternalIds.externalId
-		})
-		.from(media)
-		.innerJoin(
-			mediaExternalIds,
-			and(eq(mediaExternalIds.mediaId, media.id), eq(mediaExternalIds.isPrimary, true))
-		)
-		.where(and(gt(media.id, after), sql`not ${media.extra} ? 'credits'`))
-		.orderBy(asc(media.id))
-		.limit(limit);
+	return (
+		db
+			.select({
+				id: media.id,
+				type: media.type,
+				provider: mediaExternalIds.provider,
+				externalId: mediaExternalIds.externalId
+			})
+			.from(media)
+			.innerJoin(
+				mediaExternalIds,
+				and(eq(mediaExternalIds.mediaId, media.id), eq(mediaExternalIds.isPrimary, true))
+			)
+			// Stored before people carried their id (#159): version 1
+			.where(
+				and(
+					gt(media.id, after),
+					sql`coalesce((${media.extra} -> 'credits' ->> 'v')::int, 0) < ${CREDITS_VERSION}`
+				)
+			)
+			.orderBy(asc(media.id))
+			.limit(limit)
+	);
 }
 
 /** A user's TV shows and anime still airing whose episodes were never synced (e.g. after an import). */

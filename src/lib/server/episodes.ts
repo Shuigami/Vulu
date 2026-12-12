@@ -349,6 +349,7 @@ export async function episodePage(
 			runtimeMinutes: episodes.runtimeMinutes,
 			overview: episodes.overview,
 			stillUrl: episodes.stillUrl,
+			credits: episodes.credits,
 			seasonId: episodes.seasonId,
 			seasonNumber: seasons.number,
 			// Episodes synced before overviews and stills were stored: none of them has one

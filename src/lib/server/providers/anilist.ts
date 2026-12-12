@@ -5,7 +5,9 @@ import type { ImportItem } from '../imports/types';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch, type RateLimiter } from './http';
 import {
 	CAST_MAX,
+	CREDITS_VERSION,
 	mergeCrew,
+	newestFirst,
 	plainText,
 	uniqueTitles,
 	yearOf,
@@ -13,6 +15,7 @@ import {
 	type CrewRole,
 	type FranchiseSeason,
 	type MediaType,
+	type Person,
 	type ProviderClient,
 	type ProviderMedia,
 	type SearchResult
@@ -52,7 +55,11 @@ type AniMedia = {
 	};
 };
 
-type AniPerson = { name: { full: string | null }; image: { medium: string | null } | null };
+type AniPerson = {
+	id: number;
+	name: { full: string | null };
+	image: { medium: string | null } | null;
+};
 
 // Staff roles kept (exact AniList strings: "Director (ep 3)" or "Art (assistant)" are someone else)
 const STAFF_ROLES: Record<string, CrewRole[]> = {
@@ -65,22 +72,22 @@ const STAFF_ROLES: Record<string, CrewRole[]> = {
 	'Series Composition': ['writer'],
 	Music: ['music']
 };
-const PERSON = 'name { full } image { medium }';
+const PERSON = 'id name { full } image { medium }';
 const CREDIT_FIELDS = `staff(sort: [RELEVANCE, ID], perPage: 25) { edges { role node { ${PERSON} } } }
   characters(sort: [ROLE, RELEVANCE, ID], perPage: ${CAST_MAX}) {
     edges { node { ${PERSON} } voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) { ${PERSON} } }
   }`;
 
 // AniList answers a "no image" picture (…/medium/default.jpg) for people without a photo
-const photo = (p: AniPerson) => {
-	const url = p.image?.medium ?? null;
-	return url && !/\/default\.\w+$/.test(url) ? url : null;
-};
+const realPhoto = (url: string | null | undefined) =>
+	url && !/\/default\.\w+$/.test(url) ? url : null;
+const photo = (p: AniPerson) => realPhoto(p.image?.medium);
 
 function credits(m: AniMedia): Credits {
 	const crew = (m.staff?.edges ?? []).flatMap((e) =>
 		e.node.name.full
 			? (STAFF_ROLES[e.role] ?? []).map((role) => ({
+					id: String(e.node.id),
 					name: e.node.name.full!,
 					image: photo(e.node),
 					role
@@ -91,6 +98,8 @@ function credits(m: AniMedia): Credits {
 		e.node.name.full
 			? [
 					{
+						// The character's row opens their voice actor's page (#159)
+						...(e.voiceActors[0] && { id: String(e.voiceActors[0].id) }),
 						name: e.node.name.full,
 						image: photo(e.node),
 						role: e.voiceActors[0]?.name.full ?? null
@@ -98,7 +107,7 @@ function credits(m: AniMedia): Credits {
 				]
 			: []
 	);
-	return { crew: mergeCrew(crew), cast };
+	return { v: CREDITS_VERSION, crew: mergeCrew(crew), cast };
 }
 
 const FIELDS = `id idMal type format status title { romaji english native } synonyms
@@ -147,6 +156,55 @@ const toDate = (d: FuzzyDate) =>
 		: null;
 
 const displayTitle = (m: AniMedia) => m.title.english ?? m.title.romaji ?? m.title.native ?? '?';
+
+type AniStaff = {
+	name: { full: string | null };
+	image: { large: string | null } | null;
+	description: string | null;
+	dateOfBirth: FuzzyDate;
+	staffMedia: { edges: { staffRole: string; node: AniMedia }[] };
+	characterMedia: {
+		edges: { characters: ({ name: { full: string | null } } | null)[]; node: AniMedia }[];
+	};
+};
+const STAFF_FIELDS = `name { full } image { large } description(asHtml: false) dateOfBirth { year month day }
+  staffMedia(sort: [START_DATE_DESC], perPage: 50) { edges { staffRole node { ${FIELDS} } } }
+  characterMedia(sort: [START_DATE_DESC], perPage: 50) { edges { characters { name { full } } node { ${FIELDS} } } }`;
+
+/** Someone's page (#159): their works as staff (roles shown on works) and as a voice actor. */
+function toPerson(st: AniStaff): Person {
+	const works: Person['works'] = [];
+	const seen = new Set<string>();
+	const add = (m: AniMedia, role: Person['works'][number]['role'], character: string | null) => {
+		if (m.isAdult || seen.has(`${role}:${m.id}`)) return;
+		seen.add(`${role}:${m.id}`);
+		works.push({ ...toSearchResult(m), role, character });
+	};
+	for (const e of st.staffMedia.edges)
+		for (const role of STAFF_ROLES[e.staffRole] ?? []) add(e.node, role, null);
+	for (const e of st.characterMedia.edges)
+		add(
+			e.node,
+			'voice',
+			e.characters
+				.map((c) => c?.name.full)
+				.filter(Boolean)
+				.join(', ') || null
+		);
+	const d = st.dateOfBirth;
+	const pad = (n: number | null) => String(n).padStart(2, '0');
+	return {
+		name: st.name.full ?? '?',
+		image: realPhoto(st.image?.large),
+		bio: plainText(st.description),
+		birthday: d?.year
+			? d.month && d.day
+				? `${d.year}-${pad(d.month)}-${pad(d.day)}`
+				: String(d.year)
+			: null,
+		works: works.sort(newestFirst)
+	};
+}
 
 const toSearchResult = (m: AniMedia): SearchResult => ({
 	provider: 'anilist',
@@ -337,6 +395,14 @@ export function createAniListClient(
 				.map((n) => n.mediaRecommendation)
 				.filter((m): m is AniMedia => !!m)
 				.map(toSearchResult);
+		},
+
+		async person(id) {
+			const data = await query<{ Staff: AniStaff | null }>(
+				`query ($id: Int) { Staff(id: $id) { ${STAFF_FIELDS} } }`,
+				{ id: Number(id) }
+			);
+			return data?.Staff ? toPerson(data.Staff) : null;
 		},
 
 		async get(id, type) {

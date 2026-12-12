@@ -37,6 +37,17 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		locals.locale
 	);
 	if (!episode) error(404, t.errors.episodeNotFound);
+	// Its full credits (#160): the regulars in it are only in the episode's own TMDB credits
+	if (m.type === 'tv' && !episode.credits?.full)
+		getBoss()
+			.then((boss) =>
+				boss.send(
+					QUEUES.episodeCredits,
+					{ episodeId: episode.id },
+					{ singletonKey: `episode-credits:${episode.id}` }
+				)
+			)
+			.catch((err) => console.error('[episode] credits not queued', err));
 	// Episodes synced before synopses and stills were stored: fetch them again once
 	if (episode.stale)
 		getBoss()

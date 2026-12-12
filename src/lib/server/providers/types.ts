@@ -37,21 +37,67 @@ export type CrewRole = (typeof CREW_ROLES)[number];
  * (TMDB), or the character and their Japanese voice actor (AniList). Images are hot-linked.
  */
 export type Credits = {
-	crew: { name: string; image: string | null; roles: CrewRole[] }[];
-	cast: { name: string; image: string | null; role: string | null }[];
+	/** `CREDITS_VERSION` when people carry their provider `id` (#159); absent before. */
+	v?: number;
+	crew: { id?: string; name: string; image: string | null; roles: CrewRole[] }[];
+	/**
+	 * `id`: the person's page (#159), for AniList the voice actor's. `guest`: an episode's guest
+	 * star (#160).
+	 */
+	cast: { id?: string; name: string; image: string | null; role: string | null; guest?: boolean }[];
+	/** An episode's credits completed with its regular cast (#160, fetched on its page). */
+	full?: boolean;
 };
 export const CAST_MAX = 15;
+/** Bumped when stored credits miss something: the backfill and first visits fetch them again. */
+export const CREDITS_VERSION = 2;
 
 /** One crew row per person, their roles merged in the order met. */
-export function mergeCrew(rows: { name: string; image: string | null; role: CrewRole }[]) {
+export function mergeCrew(
+	rows: { id?: string; name: string; image: string | null; role: CrewRole }[]
+) {
 	const out: Credits['crew'] = [];
-	for (const { name, image, role } of rows) {
-		const person = out.find((p) => p.name === name);
-		if (!person) out.push({ name, image, roles: [role] });
+	for (const { id, name, image, role } of rows) {
+		const person = out.find((p) => (id ? p.id === id : p.name === name));
+		if (!person) out.push({ ...(id && { id }), name, image, roles: [role] });
 		else if (!person.roles.includes(role)) person.roles.push(role);
 	}
 	return out;
 }
+
+/** What someone did on a work, the person page's groups (#159). */
+export type PersonRole = CrewRole | 'cast' | 'voice';
+export const PERSON_ROLES: PersonRole[] = [
+	'director',
+	'creator',
+	'author',
+	'story',
+	'art',
+	'writer',
+	'music',
+	'cast',
+	'voice'
+];
+/** Someone's page (#159), built from the provider's answer: nothing is stored but the cache. */
+export type Person = {
+	name: string;
+	image: string | null;
+	bio: string | null;
+	/** YYYY-MM-DD, or YYYY when the provider only knows the year. */
+	birthday: string | null;
+	/** Newest first; one row per work and role, `character` for cast and voice. */
+	works: (SearchResult & { role: PersonRole; character: string | null })[];
+};
+/** Providers with person pages, and the shape of their ids. */
+export const PERSON_IDS = {
+	tmdb: /^\d{1,10}$/,
+	anilist: /^\d{1,10}$/,
+	openlibrary: /^OL\d{1,12}A$/
+};
+export type PersonProvider = keyof typeof PERSON_IDS;
+/** Newest first, works without a year last. */
+export const newestFirst = (a: { year: number | null }, b: { year: number | null }) =>
+	(b.year ?? -1) - (a.year ?? -1);
 
 export type SearchOptions = { year?: number; english?: boolean; keepAnime?: boolean };
 
@@ -93,6 +139,8 @@ export type ProviderEpisodes = {
 		runtimeMinutes: number | null;
 		overview?: string | null;
 		stillUrl?: string | null; // TMDB only
+		/** TMDB: the episode's directors, writers and guest stars (#160). */
+		credits?: Credits | null;
 	}[];
 	/** True when only upcoming episodes are listed (AniList airing schedule). */
 	upcomingOnly: boolean;
@@ -114,6 +162,10 @@ export interface ProviderClient {
 	trending?(type: MediaType): Promise<SearchResult[]>;
 	/** Works the provider's users liked along with this one. */
 	recommendations?(externalId: string, type: MediaType): Promise<SearchResult[]>;
+	/** Someone's page (#159): who they are and their works. Null when the provider does not know them. */
+	person?(id: string): Promise<Person | null>;
+	/** TMDB: an episode's full credits, regulars included (#160). Null when unknown. */
+	episodeCredits?(showId: string, season: number, episode: number): Promise<Credits | null>;
 	/** Books only: finds a book from an import row (ISBN first, then title and author). */
 	lookup?(book: BookLookup): Promise<ProviderMedia | null>;
 }

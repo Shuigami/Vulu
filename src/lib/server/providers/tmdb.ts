@@ -3,13 +3,17 @@
 import { createRateLimiter, fetchJson, type Fetch, type RateLimiter } from './http';
 import {
 	CAST_MAX,
+	CREDITS_VERSION,
 	mergeCrew,
+	newestFirst,
 	plainText,
 	uniqueTitles,
 	type Credits,
 	type CrewRole,
 	yearOf,
 	type MediaType,
+	type Person,
+	type PersonRole,
 	type ProviderClient,
 	type ProviderEpisodes,
 	type ProviderMedia,
@@ -51,18 +55,21 @@ type SeasonDetail = {
 		runtime: number | null;
 		overview?: string | null;
 		still_path?: string | null;
+		crew?: (TmdbPerson & { job: string })[];
+		guest_stars?: CastMember[];
 	}[];
 };
-type Person = { id: number; name: string; profile_path: string | null };
-type CastMember = Person & {
+type TmdbPerson = { id: number; name: string; profile_path: string | null };
+
+type CastMember = TmdbPerson & {
 	order?: number;
 	character?: string; // movie
 	roles?: { character: string; episode_count: number }[]; // tv, aggregate_credits
 };
 type Details = SearchItem & {
-	credits?: { cast?: CastMember[]; crew?: (Person & { job: string })[] }; // movie
+	credits?: { cast?: CastMember[]; crew?: (TmdbPerson & { job: string })[] }; // movie
 	aggregate_credits?: { cast?: CastMember[] }; // tv
-	created_by?: Person[]; // tv
+	created_by?: TmdbPerson[]; // tv
 	overview: string | null;
 	status: string | null;
 	backdrop_path: string | null;
@@ -101,23 +108,93 @@ const JOBS: Record<string, CrewRole> = {
 	'Original Music Composer': 'music'
 };
 
-function credits(d: Details): Credits {
-	const photo = (p: Person) => image(p.profile_path, 'w185');
-	const crew = d.created_by
-		? d.created_by.map((p) => ({ name: p.name, image: photo(p), role: 'creator' as const }))
-		: (d.credits?.crew ?? [])
-				.filter((p) => p.job in JOBS)
-				.sort((a, b) => Object.keys(JOBS).indexOf(a.job) - Object.keys(JOBS).indexOf(b.job))
-				.map((p) => ({ name: p.name, image: photo(p), role: JOBS[p.job] }));
-	const cast = (d.credits?.cast ?? d.aggregate_credits?.cast ?? [])
+// An episode's crew (#160): its directors and writers
+const EPISODE_JOBS: Record<string, CrewRole> = {
+	Director: 'director',
+	Writer: 'writer',
+	Teleplay: 'writer',
+	Story: 'writer'
+};
+// A person's works (#159): the jobs shown on works, and TV creators
+const PERSON_JOBS: Record<string, CrewRole> = { ...JOBS, ...EPISODE_JOBS, Creator: 'creator' };
+
+const photo = (p: TmdbPerson) => image(p.profile_path, 'w185');
+const crewRows = (
+	crew: (TmdbPerson & { job: string })[] | undefined,
+	jobs: Record<string, CrewRole>
+) =>
+	(crew ?? [])
+		.filter((p) => p.job in jobs)
+		.sort((a, b) => Object.keys(jobs).indexOf(a.job) - Object.keys(jobs).indexOf(b.job))
+		.map((p) => ({ id: String(p.id), name: p.name, image: photo(p), role: jobs[p.job] }));
+const castRows = (cast: CastMember[] | undefined, guest = false) =>
+	(cast ?? [])
 		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 		.slice(0, CAST_MAX)
 		.map((p) => ({
+			id: String(p.id),
 			name: p.name,
 			image: photo(p),
-			role: (p.character ?? p.roles?.[0]?.character) || null
+			role: (p.character ?? p.roles?.[0]?.character) || null,
+			...(guest && { guest })
 		}));
-	return { crew: mergeCrew(crew), cast };
+
+function credits(d: Details): Credits {
+	const crew = d.created_by
+		? d.created_by.map((p) => ({
+				id: String(p.id),
+				name: p.name,
+				image: photo(p),
+				role: 'creator' as const
+			}))
+		: crewRows(d.credits?.crew, JOBS);
+	const cast = castRows(d.credits?.cast ?? d.aggregate_credits?.cast);
+	return { v: CREDITS_VERSION, crew: mergeCrew(crew), cast };
+}
+
+/** An episode's credits (#160): its crew, then the regulars in it (full credits), then guests. */
+const episodeCredits = (
+	crew: (TmdbPerson & { job: string })[] | undefined,
+	guests: CastMember[] | undefined,
+	regulars?: CastMember[]
+): Credits => ({
+	v: CREDITS_VERSION,
+	crew: mergeCrew(crewRows(crew, EPISODE_JOBS)),
+	cast: [...castRows(regulars), ...castRows(guests, true)],
+	...(regulars && { full: true })
+});
+
+type PersonCredit = SearchItem & {
+	media_type: 'movie' | 'tv';
+	character?: string;
+	job?: string;
+};
+type PersonDetails = TmdbPerson & {
+	biography?: string | null;
+	birthday?: string | null;
+	combined_credits?: { cast?: PersonCredit[]; crew?: PersonCredit[] };
+};
+
+/** Someone's page (#159): cast and kept crew jobs, anime and adult works left out. */
+function toPerson(d: PersonDetails): Person {
+	const works: Person['works'] = [];
+	const seen = new Set<string>();
+	const add = (c: PersonCredit, role: PersonRole, character: string | null) => {
+		const key = `${role}:${c.media_type}:${c.id}`;
+		if (seen.has(key) || c.adult || isAnime(c)) return;
+		seen.add(key);
+		works.push({ ...toResults([c], c.media_type)[0], role, character });
+	};
+	for (const c of d.combined_credits?.cast ?? []) add(c, 'cast', c.character || null);
+	for (const c of d.combined_credits?.crew ?? [])
+		if (c.job && c.job in PERSON_JOBS) add(c, PERSON_JOBS[c.job], null);
+	return {
+		name: d.name,
+		image: image(d.profile_path, 'w342'),
+		bio: d.biography || null,
+		birthday: d.birthday || null,
+		works: works.sort(newestFirst)
+	};
 }
 
 const ANIMATION_GENRE = 16;
@@ -251,6 +328,22 @@ export function createTmdbClient(opts: {
 			};
 		},
 
+		async person(id) {
+			const d = await get<PersonDetails>(`/person/${encodeURIComponent(id)}`, {
+				append_to_response: 'combined_credits'
+			});
+			return d && toPerson(d);
+		},
+
+		async episodeCredits(showId, season, episode) {
+			const d = await get<{
+				cast?: CastMember[];
+				guest_stars?: CastMember[];
+				crew?: (TmdbPerson & { job: string })[];
+			}>(`/tv/${encodeURIComponent(showId)}/season/${season}/episode/${episode}/credits`, {});
+			return d && episodeCredits(d.crew, d.guest_stars, d.cast ?? []);
+		},
+
 		async episodes(id, type) {
 			if (type !== 'tv') return null;
 			const show = await get<{ seasons?: SeasonSummary[] }>(`/tv/${encodeURIComponent(id)}`, {});
@@ -280,7 +373,10 @@ export function createTmdbClient(opts: {
 						airDate: e.air_date ? new Date(`${e.air_date}T00:00:00Z`) : null,
 						runtimeMinutes: e.runtime ?? null,
 						overview: e.overview || null,
-						stillUrl: image(e.still_path, 'w780')
+						stillUrl: image(e.still_path, 'w780'),
+						// Nothing to show: no credits stored, the strip stays away
+						credits:
+							e.crew?.length || e.guest_stars?.length ? episodeCredits(e.crew, e.guest_stars) : null
 					});
 				}
 			}

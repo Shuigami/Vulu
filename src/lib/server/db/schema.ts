@@ -21,6 +21,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { Credits } from '../providers/types';
 
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
@@ -302,7 +303,9 @@ export const episodes = pgTable(
 		airDate: timestamptz(),
 		runtimeMinutes: integer(),
 		overview: text(),
-		stillUrl: text() // hot-linked from the provider CDN
+		stillUrl: text(), // hot-linked from the provider CDN
+		// TMDB: the episode's directors, writers and guest stars, then its regulars (#160)
+		credits: jsonb().$type<Credits>()
 	},
 	(t) => [
 		unique('episodes_season_id_number_key').on(t.seasonId, t.number),

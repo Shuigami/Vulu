@@ -126,7 +126,9 @@ describe('AniList client', () => {
 	});
 
 	it('keeps the key staff roles and the characters with their voice actor (#156)', async () => {
+		const ids: Record<string, number> = {};
 		const person = (full: string | null) => ({
+			id: (ids[String(full)] ??= Object.keys(ids).length + 1),
 			name: { full },
 			image: { medium: `https://img/${full}` }
 		});
@@ -146,7 +148,11 @@ describe('AniList client', () => {
 				edges: [
 					{ node: person('Frieren'), voiceActors: [person('Atsumi Tanezaki')] },
 					{
-						node: { name: { full: 'Himmel' }, image: { medium: 'https://x/medium/default.jpg' } },
+						node: {
+							id: 99,
+							name: { full: 'Himmel' },
+							image: { medium: 'https://x/medium/default.jpg' }
+						},
 						voiceActors: []
 					},
 					{ node: person(null), voiceActors: [] }
@@ -156,19 +162,43 @@ describe('AniList client', () => {
 		const { fetch } = fakeFetch([['anilist', () => json({ data: { Media } })]]);
 		const result = await createAniListClient({ fetch, limiter: noWait }).get('154587', 'anime');
 
+		// People carry their AniList id (#159); a character opens their voice actor's page
+		const id = (name: string) => String(ids[name]);
 		expect(result?.media.extra?.credits).toEqual({
+			v: 2,
 			crew: [
-				{ name: 'Kanehito Yamada', image: 'https://img/Kanehito Yamada', roles: ['creator'] },
-				{ name: 'Keiichirou Saitou', image: 'https://img/Keiichirou Saitou', roles: ['director'] },
-				{ name: 'Evan Call', image: 'https://img/Evan Call', roles: ['music'] },
 				{
+					id: id('Kanehito Yamada'),
+					name: 'Kanehito Yamada',
+					image: 'https://img/Kanehito Yamada',
+					roles: ['creator']
+				},
+				{
+					id: id('Keiichirou Saitou'),
+					name: 'Keiichirou Saitou',
+					image: 'https://img/Keiichirou Saitou',
+					roles: ['director']
+				},
+				{
+					id: id('Evan Call'),
+					name: 'Evan Call',
+					image: 'https://img/Evan Call',
+					roles: ['music']
+				},
+				{
+					id: id('Tsukasa Abe'),
 					name: 'Tsukasa Abe',
 					image: 'https://img/Tsukasa Abe',
 					roles: ['story', 'art', 'creator']
 				}
 			],
 			cast: [
-				{ name: 'Frieren', image: 'https://img/Frieren', role: 'Atsumi Tanezaki' },
+				{
+					id: id('Atsumi Tanezaki'),
+					name: 'Frieren',
+					image: 'https://img/Frieren',
+					role: 'Atsumi Tanezaki'
+				},
 				{ name: 'Himmel', image: null, role: null }
 			]
 		});
@@ -431,17 +461,24 @@ describe('TMDB client', () => {
 
 		expect(new URL(calls[0].url).searchParams.get('append_to_response')).toContain('credits');
 		expect(result?.media.extra?.credits).toEqual({
+			v: 2,
 			crew: [
 				{
+					id: '3',
 					name: 'Denis Villeneuve',
 					image: 'https://image.tmdb.org/t/p/w185/d.jpg',
 					roles: ['director', 'writer']
 				},
-				{ name: 'Hans Zimmer', image: null, roles: ['music'] }
+				{ id: '4', name: 'Hans Zimmer', image: null, roles: ['music'] }
 			],
 			cast: [
-				{ name: 'Timothée Chalamet', image: 'https://image.tmdb.org/t/p/w185/t.jpg', role: 'Paul' },
-				{ name: 'Rebecca Ferguson', image: null, role: 'Jessica' }
+				{
+					id: '1',
+					name: 'Timothée Chalamet',
+					image: 'https://image.tmdb.org/t/p/w185/t.jpg',
+					role: 'Paul'
+				},
+				{ id: '2', name: 'Rebecca Ferguson', image: null, role: 'Jessica' }
 			]
 		});
 	});
@@ -502,7 +539,16 @@ describe('episodes', () => {
 									air_date: '2022-02-17',
 									runtime: 57,
 									overview: 'Le début.',
-									still_path: '/e1.jpg'
+									still_path: '/e1.jpg',
+									// That episode's people (#160)
+									crew: [
+										{ id: 7, name: 'Kim', profile_path: null, job: 'Director' },
+										{ id: 8, name: 'Lee', profile_path: null, job: 'Teleplay' },
+										{ id: 9, name: 'Grip', profile_path: null, job: 'Key Grip' }
+									],
+									guest_stars: [
+										{ id: 10, name: 'Guest', profile_path: null, character: 'Rival', order: 0 }
+									]
 								},
 								{ episode_number: 2, name: '', air_date: null, runtime: null }
 							]
@@ -548,7 +594,8 @@ describe('episodes', () => {
 				airDate: new Date('2021-12-15T00:00:00Z'),
 				runtimeMinutes: 10,
 				overview: null,
-				stillUrl: null
+				stillUrl: null,
+				credits: null
 			},
 			{
 				seasonNumber: 1,
@@ -558,7 +605,15 @@ describe('episodes', () => {
 				airDate: new Date('2022-02-17T00:00:00Z'),
 				runtimeMinutes: 57,
 				overview: 'Le début.',
-				stillUrl: 'https://image.tmdb.org/t/p/w780/e1.jpg'
+				stillUrl: 'https://image.tmdb.org/t/p/w780/e1.jpg',
+				credits: {
+					v: 2,
+					crew: [
+						{ id: '7', name: 'Kim', image: null, roles: ['director'] },
+						{ id: '8', name: 'Lee', image: null, roles: ['writer'] }
+					],
+					cast: [{ id: '10', name: 'Guest', image: null, role: 'Rival', guest: true }]
+				}
 			},
 			{
 				seasonNumber: 1,
@@ -568,7 +623,8 @@ describe('episodes', () => {
 				airDate: null,
 				runtimeMinutes: null,
 				overview: null,
-				stillUrl: null
+				stillUrl: null,
+				credits: null
 			}
 		]);
 		expect(result?.upcomingOnly).toBe(false);
@@ -695,6 +751,225 @@ describe('trending and recommendations', () => {
 				year: 1965,
 				posterUrl: expect.stringContaining('7-M')
 			}
+		]);
+	});
+});
+
+describe('person pages (#159) and episode credits (#160)', () => {
+	it('TMDB: a person with their cast and kept crew works, newest first, anime left out', async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/person/525',
+				() =>
+					json({
+						id: 525,
+						name: 'Christopher Nolan',
+						profile_path: '/n.jpg',
+						biography: 'Réalisateur.',
+						birthday: '1970-07-30',
+						combined_credits: {
+							cast: [
+								{
+									id: 1,
+									media_type: 'movie',
+									title: 'Cameo',
+									release_date: '2005-01-01',
+									poster_path: null,
+									character: 'Himself'
+								}
+							],
+							crew: [
+								{
+									id: 2,
+									media_type: 'movie',
+									title: 'Inception',
+									release_date: '2010-07-15',
+									poster_path: '/i.jpg',
+									job: 'Director'
+								},
+								{
+									id: 2,
+									media_type: 'movie',
+									title: 'Inception',
+									release_date: '2010-07-15',
+									poster_path: '/i.jpg',
+									job: 'Writer'
+								},
+								{
+									id: 2,
+									media_type: 'movie',
+									title: 'Inception',
+									release_date: '2010-07-15',
+									poster_path: '/i.jpg',
+									job: 'Director'
+								},
+								{
+									id: 3,
+									media_type: 'movie',
+									title: 'Oppenheimer',
+									release_date: '2023-07-19',
+									poster_path: null,
+									job: 'Director'
+								},
+								{
+									id: 4,
+									media_type: 'tv',
+									name: 'Show',
+									first_air_date: '2015-01-01',
+									poster_path: null,
+									job: 'Creator'
+								},
+								{
+									id: 5,
+									media_type: 'movie',
+									title: 'Coffee',
+									release_date: '2020-01-01',
+									poster_path: null,
+									job: 'Catering'
+								},
+								{
+									id: 6,
+									media_type: 'tv',
+									name: 'Anime',
+									poster_path: null,
+									genre_ids: [16],
+									origin_country: ['JP'],
+									job: 'Director'
+								}
+							]
+						}
+					})
+			]
+		]);
+		const person = await createTmdbClient({ apiKey: 'k', fetch, limiter: noWait }).person!('525');
+		expect(new URL(calls[0].url).searchParams.get('append_to_response')).toBe('combined_credits');
+		expect(person).toMatchObject({
+			name: 'Christopher Nolan',
+			image: 'https://image.tmdb.org/t/p/w342/n.jpg',
+			bio: 'Réalisateur.',
+			birthday: '1970-07-30'
+		});
+		expect(person!.works.map((w) => [w.title, w.type, w.role, w.year, w.character])).toEqual([
+			['Oppenheimer', 'movie', 'director', 2023, null],
+			['Show', 'tv', 'creator', 2015, null],
+			['Inception', 'movie', 'director', 2010, null],
+			['Inception', 'movie', 'writer', 2010, null],
+			['Cameo', 'movie', 'cast', 2005, 'Himself']
+		]);
+	});
+
+	it("TMDB: an episode's full credits, regulars before guests", async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/credits',
+				() =>
+					json({
+						cast: [{ id: 1, name: 'Lead', profile_path: null, character: 'Hero', order: 0 }],
+						guest_stars: [
+							{ id: 2, name: 'Guest', profile_path: null, character: 'Rival', order: 0 }
+						],
+						crew: [{ id: 3, name: 'Kim', profile_path: null, job: 'Director' }]
+					})
+			]
+		]);
+		const credits = await createTmdbClient({ apiKey: 'k', fetch, limiter: noWait }).episodeCredits!(
+			'95396',
+			1,
+			3
+		);
+		expect(calls[0].url).toContain('/tv/95396/season/1/episode/3/credits');
+		expect(credits).toEqual({
+			v: 2,
+			full: true,
+			crew: [{ id: '3', name: 'Kim', image: null, roles: ['director'] }],
+			cast: [
+				{ id: '1', name: 'Lead', image: null, role: 'Hero' },
+				{ id: '2', name: 'Guest', image: null, role: 'Rival', guest: true }
+			]
+		});
+	});
+
+	it('AniList: staff works by kept role and voice roles with their characters', async () => {
+		const media = (id: number, year: number, extra = {}) => ({
+			id,
+			type: 'ANIME',
+			title: { romaji: `Work ${id}`, english: null, native: null },
+			startDate: { year, month: 1, day: 1 },
+			coverImage: null,
+			isAdult: false,
+			...extra
+		});
+		const { fetch } = fakeFetch([
+			[
+				'anilist',
+				() =>
+					json({
+						data: {
+							Staff: {
+								name: { full: 'Atsumi Tanezaki' },
+								image: { large: 'https://img/large.jpg' },
+								description: 'Voice actress.',
+								dateOfBirth: { year: 1989, month: 9, day: 27 },
+								staffMedia: {
+									edges: [
+										{ staffRole: 'Theme Song Performance', node: media(1, 2020) },
+										{ staffRole: 'Director', node: media(2, 2022) }
+									]
+								},
+								characterMedia: {
+									edges: [
+										{
+											characters: [{ name: { full: 'Frieren' } }],
+											node: media(154587, 2023)
+										},
+										{ characters: [null], node: media(3, 2019, { isAdult: true }) }
+									]
+								}
+							}
+						}
+					})
+			]
+		]);
+		const person = await createAniListClient({ fetch, limiter: noWait }).person!('95869');
+		expect(person).toMatchObject({
+			name: 'Atsumi Tanezaki',
+			image: 'https://img/large.jpg',
+			bio: 'Voice actress.',
+			birthday: '1989-09-27'
+		});
+		expect(person!.works.map((w) => [w.externalId, w.role, w.character])).toEqual([
+			['154587', 'voice', 'Frieren'],
+			['2', 'director', null]
+		]);
+	});
+
+	it('Open Library: the author and their works from the search index', async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/authors/OL79034A.json',
+				() =>
+					json({ name: 'Frank Herbert', bio: { value: 'Writer.' }, birth_date: '8 October 1920' })
+			],
+			[
+				'/search.json',
+				() =>
+					json({
+						docs: [{ key: '/works/OL893414W', title: 'Dune', first_publish_year: 1965, cover_i: 1 }]
+					})
+			]
+		]);
+		const person = await createOpenLibraryClient({ fetch, limiter: noWait }).person!('OL79034A');
+		const search = new URL(calls.find((c) => c.url.includes('/search.json'))!.url);
+		expect(search.searchParams.get('q')).toBe('author_key:OL79034A');
+		expect(search.searchParams.get('sort')).toBe('new');
+		expect(person).toMatchObject({
+			name: 'Frank Herbert',
+			bio: 'Writer.',
+			birthday: '1920',
+			image: 'https://covers.openlibrary.org/a/olid/OL79034A-L.jpg?default=false'
+		});
+		expect(person!.works).toEqual([
+			expect.objectContaining({ externalId: 'OL893414W', role: 'author', year: 1965 })
 		]);
 	});
 });

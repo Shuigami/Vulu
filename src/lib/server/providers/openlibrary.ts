@@ -2,10 +2,12 @@
 // https://openlibrary.org/developers/api — kept to 1 request/second.
 import { createRateLimiter, fetchJson, type Fetch, type RateLimiter } from './http';
 import {
+	CREDITS_VERSION,
 	mergeCrew,
 	plainText,
 	uniqueTitles,
 	type Credits,
+	type Person,
 	type ProviderClient,
 	type SearchResult
 } from './types';
@@ -37,11 +39,13 @@ type Work = {
 const SEARCH_FIELDS =
 	'key,title,author_name,author_key,first_publish_year,cover_i,number_of_pages_median';
 // `default=false`: a 404 instead of a blank image when the author has no photo (the page shows initials)
-const authorPhoto = (key: string | undefined) =>
-	key ? `https://covers.openlibrary.org/a/olid/${key}-M.jpg?default=false` : null;
+const authorPhoto = (key: string | undefined, size: 'M' | 'L' = 'M') =>
+	key ? `https://covers.openlibrary.org/a/olid/${key}-${size}.jpg?default=false` : null;
 const credits = (d: SearchDoc | undefined): Credits => ({
+	v: CREDITS_VERSION,
 	crew: mergeCrew(
 		(d?.author_name ?? []).map((name, i) => ({
+			...(d?.author_key?.[i] && { id: d.author_key[i] }),
 			name,
 			image: authorPhoto(d?.author_key?.[i]),
 			role: 'author'
@@ -70,8 +74,9 @@ export function createOpenLibraryClient(
 		fetchJson<T>('openlibrary', `${BASE}${path}`, { fetch, limiter, timeoutMs });
 
 	// `timeoutMs`: the search page gives up sooner (Open Library often takes 5-15 s); imports wait
-	async function searchDocs(q: string, limit: number, timeoutMs?: number) {
+	async function searchDocs(q: string, limit: number, timeoutMs?: number, sort?: string) {
 		const params = new URLSearchParams({ q, fields: SEARCH_FIELDS, limit: String(limit) });
+		if (sort) params.set('sort', sort);
 		return (await get<{ docs: SearchDoc[] }>(`/search.json?${params}`, timeoutMs))?.docs ?? [];
 	}
 
@@ -106,6 +111,28 @@ export function createOpenLibraryClient(
 				}
 			}
 			return null;
+		},
+
+		// Someone's page (#159): the author and their works from the search index (years, covers)
+		async person(id) {
+			const [author, docs] = await Promise.all([
+				get<{
+					name?: string;
+					bio?: string | { value: string };
+					birth_date?: string;
+				}>(`/authors/${encodeURIComponent(id)}.json`),
+				searchDocs(`author_key:${id}`, 100, undefined, 'new')
+			]);
+			if (!author?.name) return null;
+			const bio = typeof author.bio === 'string' ? author.bio : author.bio?.value;
+			return {
+				name: author.name,
+				image: authorPhoto(id, 'L'),
+				bio: plainText(bio) || null,
+				// Free text ("12 May 1920", "1920"): only a year is kept for sure
+				birthday: author.birth_date?.match(/\b\d{4}\b/)?.[0] ?? null,
+				works: docs.map((d) => ({ ...toResult(d), role: 'author' as const, character: null }))
+			} satisfies Person;
 		},
 
 		async search(q) {
