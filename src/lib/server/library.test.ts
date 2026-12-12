@@ -12,6 +12,7 @@ import {
 	bulkStatus,
 	countByStatus,
 	entryMedia,
+	groupJournal,
 	countNotInterested,
 	incrementProgress,
 	setNotInterested,
@@ -50,12 +51,53 @@ const entry = (over: Partial<typeof libraryEntries.$inferSelect> = {}) => ({
 });
 const anime = { type: 'anime' as const, totalUnits: 12, runtimeMinutes: 24 };
 
+describe('groupJournal', () => {
+	const at = (iso: string) => new Date(iso);
+	const ev = (
+		id: number,
+		kind: string,
+		amount: number | null,
+		progressAfter: number | null,
+		when: string
+	) => ({
+		id,
+		kind,
+		amount,
+		progressAfter,
+		episodeId: kind === 'episode' ? id : null,
+		source: 'manual',
+		occurredAt: at(when)
+	});
+
+	it('merges consecutive progress of one day into a range (#157)', () => {
+		const rows = groupJournal([
+			ev(6, 'episode', 1, 6, '2026-11-08T21:00:00Z'),
+			ev(5, 'episode', 2, 5, '2026-11-08T20:00:00Z'),
+			ev(4, 'episode', 1, 3, '2026-11-08T19:00:00Z'),
+			ev(3, 'started', null, null, '2026-11-08T19:00:00Z'),
+			// The day before (Paris): its own row
+			ev(2, 'episode', 1, 2, '2026-11-07T22:00:00Z'),
+			// Not following: a gap (episode 1 skipped by hand, logging nothing)
+			ev(1, 'episode', 1, 0, '2026-11-07T21:00:00Z'),
+			// Logged before progress_after: left alone
+			ev(0, 'episode', 1, null, '2026-11-07T20:00:00Z')
+		]);
+		expect(rows.map((r) => [r.id, r.amount, r.progressAfter, r.episodeId])).toEqual([
+			[6, 4, 6, null],
+			[3, null, null, null],
+			[2, 1, 2, 2],
+			[1, 1, 0, 1],
+			[0, 1, null, 0]
+		]);
+	});
+});
+
 describe('applyChange', () => {
 	it('starts a planned entry on first progress and logs watched minutes', () => {
 		const { next, events } = applyChange(entry(), { progress: 2 }, anime, TODAY);
 		expect(next).toMatchObject({ status: 'in_progress', progress: 2, startedOn: TODAY });
 		expect(events).toEqual([
-			{ kind: 'episode', amount: 2, minutes: 48 },
+			{ kind: 'episode', amount: 2, progressAfter: 2, minutes: 48 },
 			{ kind: 'started', amount: null, minutes: null }
 		]);
 	});
@@ -100,7 +142,9 @@ describe('applyChange', () => {
 		const done = entry({ status: 'completed', progress: 300, completedOn: '2026-01-01' });
 		const raised = applyChange(done, { totalUnitsOverride: 320 }, book, TODAY);
 		expect(raised.next).toMatchObject({ status: 'completed', progress: 320 });
-		expect(raised.events).toEqual([{ kind: 'pages', amount: 20, minutes: null }]);
+		expect(raised.events).toEqual([
+			{ kind: 'pages', amount: 20, progressAfter: 320, minutes: null }
+		]);
 		// Back to the catalogue count
 		expect(applyChange(reading, { totalUnitsOverride: null }, book, TODAY).next).toMatchObject({
 			progress: 300,

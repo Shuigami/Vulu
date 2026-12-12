@@ -16,6 +16,7 @@ import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/se
 import {
 	addToLibrary,
 	completionDate,
+	groupJournal,
 	isCurrentView,
 	listViews,
 	redateView,
@@ -87,6 +88,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 				id: activityEvents.id,
 				kind: activityEvents.kind,
 				amount: activityEvents.amount,
+				progressAfter: activityEvents.progressAfter,
+				episodeId: activityEvents.episodeId,
 				source: activityEvents.source,
 				occurredAt: activityEvents.occurredAt,
 				precision: activityEvents.precision
@@ -94,7 +97,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			.from(activityEvents)
 			.where(mine)
 			.orderBy(desc(activityEvents.occurredAt), desc(activityEvents.id))
-			.limit(12),
+			// Grouped by day below: read more so a binge still leaves a dozen rows
+			.limit(60)
+			.then((rows) => groupJournal(rows).slice(0, 12)),
 		db
 			.select({ minutes: sum(activityEvents.minutes).mapWith(Number) })
 			.from(activityEvents)

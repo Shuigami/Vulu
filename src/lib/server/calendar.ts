@@ -115,6 +115,9 @@ export function episodeLabel(e: { seasonNumber: number | null; number: number },
 	return m.season(e.seasonNumber, e.number);
 }
 
+/** "2026-11-30": the day of an instant in TIMEZONE. */
+export const dayKey = (d: Date) => dayKeyFormat.format(d);
+
 /** "2026-11" for the current month in TIMEZONE. */
 export const currentMonth = (now = new Date()) => dayKeyFormat.format(now).slice(0, 7);
 

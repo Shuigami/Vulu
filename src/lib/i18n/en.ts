@@ -80,7 +80,9 @@ export default {
 	episode: {
 		absolute: (n: number) => `Ep. ${n}`,
 		special: (n: number) => `Special ${n}`,
-		season: (season: number, n: number) => `S${season}E${n}`
+		season: (season: number, n: number) => `S${season}E${n}`,
+		/** The end of a range in one season: "S1E3 – E6" */
+		short: (n: number) => `E${n}`
 	},
 	common: {
 		cancel: 'Cancel',
@@ -1123,6 +1125,12 @@ export default {
 		notes: 'Private notes',
 		notesHelp: 'visible to you only',
 		journal: 'My journal',
+		journalEpisodes: (from: number, to: number) => `Episodes ${from} – ${to}`,
+		journalSeason: (n: number) => `Season ${n} seen`,
+		journalChapter: (n: number) => `Chapter ${n}`,
+		journalChapters: (from: number, to: number) => `Chapters ${from} – ${to}`,
+		journalPage: (n: number) => `Page ${n}`,
+		journalPages: (from: number, to: number) => `Pages ${from} – ${to}`,
 		credits: (type: string): string =>
 			type === 'book' || type === 'manga'
 				? 'Authors'
