@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, like, notLike, or, isNull, sql } from 'drizzle-orm';
 import type { MediaType } from '../labels';
+import { dayKey } from './calendar';
 import type { Db } from './db';
 import { activityEvents, libraryEntries, media, mediaTitles } from './db/schema';
 
@@ -43,6 +44,7 @@ type CompletionDate = Pick<Entry, 'completedOn' | 'completedPrecision'>;
 
 type MediaInfo = { type: MediaType; totalUnits: number | null; runtimeMinutes: number | null };
 type Event = Pick<EventInsert, 'kind' | 'amount' | 'minutes'> &
+	Partial<Pick<EventInsert, 'progressAfter'>> &
 	Partial<Pick<EventInsert, 'occurredAt' | 'precision'>> & { past?: true };
 /** Earlier viewings are keyed `past:<uuid>`, so the current run's completion is told apart. */
 const PAST = 'past:';
@@ -167,6 +169,7 @@ export function applyChange(
 		events.push({
 			kind: progressKind[m.type],
 			amount: delta,
+			progressAfter: next.progress,
 			minutes: perUnit ? perUnit * delta : null
 		});
 	}
@@ -650,4 +653,39 @@ export function listEntries(
 		.orderBy(...sortOrder[filters.sort ?? 'updated'], sql`${libraryEntries.id} desc`)
 		.limit(filters.limit ?? 10_000)
 		.offset(filters.offset ?? 0);
+}
+
+type JournalRow = {
+	kind: string;
+	amount: number | null;
+	progressAfter: number | null;
+	episodeId: number | null;
+	source: string;
+	occurredAt: Date;
+};
+
+/**
+ * The media page's journal (#157), newest first: consecutive progress events of one day that
+ * follow each other (episode 3, then 4, then 5) become one range, labelled by the progress they
+ * reached. Events logged before `progress_after` stay as they are.
+ */
+export function groupJournal<T extends JournalRow>(rows: T[]): T[] {
+	const out: T[] = [];
+	for (const r of rows) {
+		const g = out.at(-1);
+		if (
+			g &&
+			['episode', 'chapter', 'pages'].includes(r.kind) &&
+			g.kind === r.kind &&
+			g.source === r.source &&
+			g.progressAfter !== null &&
+			r.progressAfter !== null &&
+			r.progressAfter === g.progressAfter - (g.amount ?? 0) &&
+			dayKey(g.occurredAt) === dayKey(r.occurredAt)
+		) {
+			// A range has no single episode
+			out[out.length - 1] = { ...g, amount: (g.amount ?? 0) + (r.amount ?? 0), episodeId: null };
+		} else out.push(r);
+	}
+	return out;
 }

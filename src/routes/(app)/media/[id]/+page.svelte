@@ -121,8 +121,44 @@
 		min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
 	const singular = (u: string) => u.replace(/s$/, '');
 	const sourceLabel = $derived(m.media.sources);
+	// Numbered episodes by absolute number, with their season: the journal names them (#157)
+	const byAbsolute = $derived(
+		new Map(
+			data.seasons.flatMap((s) =>
+				s.episodes.flatMap((e) => (e.absolute === null ? [] : [[e.absolute, { ...e, s }] as const]))
+			)
+		)
+	);
+	/** The episode a single episode event reached, for its title and still. */
+	const journalEpisode = (e: (typeof data.journal)[number]) =>
+		e.kind === 'episode' && e.amount === 1 && e.progressAfter !== null
+			? byAbsolute.get(e.progressAfter)
+			: undefined;
+	/** "S2E5 · Title", "S1E3 – E6", "Season 2 seen", "Chapters 41 – 43", "Pages 121 – 160" (#157). */
+	function progressLabel(kind: string, n: number, to: number) {
+		const from = to - n + 1;
+		if (kind === 'chapter')
+			return n === 1 ? m.media.journalChapter(to) : m.media.journalChapters(from, to);
+		if (kind === 'pages') return n === 1 ? m.media.journalPage(to) : m.media.journalPages(from, to);
+		const a = byAbsolute.get(from);
+		const b = byAbsolute.get(to);
+		const name = (x: NonNullable<typeof b>) =>
+			x.s.number === null ? m.episode.absolute(x.number) : m.episode.season(x.s.number, x.number);
+		// Seen, so never hidden as a spoiler
+		if (n === 1) return b ? `${name(b)} · ${epTitle({ ...b, seen: true })}` : m.media.episode(to);
+		if (!a || !b) return m.media.journalEpisodes(from, to);
+		if (a.s === b.s && a.s.number !== null) {
+			const numbered = a.s.episodes.filter((x) => x.absolute !== null);
+			if (numbered[0]?.absolute === from && numbered.at(-1)?.absolute === to)
+				return m.media.journalSeason(a.s.number);
+			return `${name(a)} – ${m.episode.short(b.number)}`;
+		}
+		return `${name(a)} – ${name(b)}`;
+	}
 	function journalLabel(e: (typeof data.journal)[number]) {
 		const n = e.amount ?? 0;
+		if (['episode', 'chapter', 'pages'].includes(e.kind) && e.progressAfter !== null && n > 0)
+			return progressLabel(e.kind, n, e.progressAfter);
 		if (['episode', 'chapter', 'pages'].includes(e.kind) && unit)
 			return `+${n} ${n > 1 ? unit : singular(unit)}`;
 		if (e.kind === 'volume') return m.media.volumes(n);
@@ -1661,14 +1697,29 @@
 					<h2 id="journal-title" class="h2">{m.media.journal}</h2>
 					<ol>
 						{#each data.journal as e (e.id)}
+							{@const ep = journalEpisode(e)}
 							<li class="flex gap-3.5">
 								<div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
 									<span class="mt-1.5 size-2.5 rounded-full {journalDot[e.kind] ?? 'bg-accent'}"
 									></span>
 									<span class="mt-1 w-0.5 flex-1 bg-line"></span>
 								</div>
-								<div class="pb-4">
-									<p class="font-semibold">{journalLabel(e)}</p>
+								{#if ep}
+									<a
+										href={episodeHref(ep.id)}
+										tabindex="-1"
+										aria-hidden="true"
+										class="mb-4 w-20 shrink-0 self-start"
+										><EpisodeStill src={ep.stillUrl} class="rounded-md" /></a
+									>
+								{/if}
+								<div class="min-w-0 pb-4">
+									<p class="font-semibold">
+										{#if ep}<a
+												href={episodeHref(ep.id)}
+												class="text-ink no-underline hover:underline">{journalLabel(e)}</a
+											>{:else}{journalLabel(e)}{/if}
+									</p>
 									<p class="text-[13px] text-muted">
 										{[e.when, sourceLabel[e.source]].filter(Boolean).join(' · ')}
 									</p>

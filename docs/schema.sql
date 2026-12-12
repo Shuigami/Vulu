@@ -257,6 +257,7 @@ CREATE TABLE activity_events (
   episode_id   bigint REFERENCES episodes (id) ON DELETE SET NULL,
   kind         event_kind NOT NULL,
   amount       integer,                       -- ex. +3 chapitres, +40 pages
+  progress_after integer,                     -- progression atteinte (#157), pour le journal
   minutes      integer,                       -- temps estimé, pour les stats
   source       event_source NOT NULL DEFAULT 'manual',
   occurred_at  timestamptz NOT NULL DEFAULT now(),

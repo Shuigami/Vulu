@@ -70,7 +70,8 @@ const fr: Messages = {
 	episode: {
 		absolute: (n) => `Ép. ${n}`,
 		special: (n) => `Spécial ${n}`,
-		season: (season, n) => `S${season}E${n}`
+		season: (season, n) => `S${season}E${n}`,
+		short: (n) => `E${n}`
 	},
 	common: {
 		cancel: 'Annuler',
@@ -1105,6 +1106,12 @@ const fr: Messages = {
 		notes: 'Notes privées',
 		notesHelp: 'visibles par toi seul',
 		journal: 'Mon journal',
+		journalEpisodes: (from, to) => `Épisodes ${from} – ${to}`,
+		journalSeason: (n) => `Saison ${n} vue`,
+		journalChapter: (n) => `Chapitre ${n}`,
+		journalChapters: (from, to) => `Chapitres ${from} – ${to}`,
+		journalPage: (n) => `Page ${n}`,
+		journalPages: (from, to) => `Pages ${from} – ${to}`,
 		credits: (type: string) =>
 			type === 'book' || type === 'manga'
 				? 'Auteurs'

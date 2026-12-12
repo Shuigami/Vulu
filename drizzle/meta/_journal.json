@@ -155,6 +155,13 @@
       "when": 1796891689825,
       "tag": "0021_chemical_bishop",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797086832375,
+      "tag": "0022_tearful_invaders",
+      "breakpoints": true
     }
   ]
 }

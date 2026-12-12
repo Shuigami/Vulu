@@ -397,6 +397,8 @@ export const activityEvents = pgTable(
 		episodeId: bigint({ mode: 'number' }).references(() => episodes.id, { onDelete: 'set null' }),
 		kind: eventKind().notNull(),
 		amount: integer(),
+		// Progress events (#157): the counter reached, so the journal says which episode / page
+		progressAfter: integer(),
 		minutes: integer(),
 		source: eventSource().notNull().default('manual'),
 		occurredAt: timestamptz().notNull().defaultNow(),
