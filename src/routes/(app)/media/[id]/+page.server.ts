@@ -32,7 +32,14 @@ import {
 	parseListInput,
 	removeFromList
 } from '#lib/server/lists.ts';
-import { episodeToRate, markEpisode, markSeason, seasonList } from '#lib/server/episodes.ts';
+import {
+	episodeToRate,
+	formatNextSeason,
+	markEpisode,
+	markSeason,
+	nextSeasons,
+	seasonList
+} from '#lib/server/episodes.ts';
 import { likeReview, mediaEntries, ratingSummary } from '#lib/server/social.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { fromScale, isEntryStatus } from '#lib/labels.ts';
@@ -60,7 +67,10 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		})
 		.from(mediaExternalIds)
 		.where(eq(mediaExternalIds.mediaId, id));
-	const next = await nextEpisode(db, id, startOfToday());
+	const [next, seasonNext] = await Promise.all([
+		nextEpisode(db, id, startOfToday()),
+		m.type === 'tv' || m.type === 'anime' ? nextSeasons(db, [id]) : new Map()
+	]);
 	const upcoming = next && {
 		episode: episodeLabel(next, locals.locale),
 		...describeAirDate(next.airDate!, locals.locale)
@@ -129,6 +139,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		entry: entry ?? null,
 		externalIds,
 		upcoming,
+		/** Between seasons, the announced one (#152) */
+		nextSeason: formatNextSeason(seasonNext.get(id), locals.locale),
 		ratings,
 		followed,
 		reviews: reviews.map(({ updatedAt, ...r }) => ({

@@ -24,7 +24,8 @@ export default {
 		releasing: 'Releasing',
 		finished: 'Finished',
 		cancelled: 'Cancelled',
-		hiatus: 'On hiatus'
+		hiatus: 'On hiatus',
+		betweenSeasons: 'Between seasons'
 	} as Record<string, string>,
 	/** Plural progress unit, null when the type has none (movies). */
 	unit: {
@@ -446,6 +447,9 @@ export default {
 		resume: 'Continue',
 		newEpisodes: (n: number) => `${n} new`,
 		newEpisodesLabel: (n: number) => `${n} new episode${n > 1 ? 's' : ''} out`,
+		upToDate: 'Up to date',
+		nextSeason: (n: number, date: string | null) =>
+			date ? `Season ${n} on ${date}` : `Season ${n} announced`,
 		changeStatus: (title: string) => `Change the status of ${title}`,
 		progressSeason: (title: string, season: number) => `Progress of ${title}, season ${season}`,
 		progress: (title: string) => `Progress of ${title}`,

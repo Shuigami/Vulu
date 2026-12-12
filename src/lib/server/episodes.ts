@@ -1,7 +1,7 @@
 // Episodes by season and per-episode tracking (TV shows, and anime as one group without season). Progress stays the single counter
 // of library_entries: marking an episode means "seen up to here" (its absolute number).
 // episode_views only add dates, and track specials, which have no absolute number.
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, max, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, max, min, or, sql } from 'drizzle-orm';
 import type { Db } from './db';
 import {
 	episodeRatings,
@@ -148,16 +148,66 @@ export async function seasonRanges(db: Db, mediaIds: number[]) {
 }
 
 /** Adds each series' season ranges (empty for other types) to library rows. */
-export async function withSeasons<T extends { mediaId: number; type: string }>(db: Db, rows: T[]) {
+export async function withSeasons<T extends { mediaId: number; type: string }>(
+	db: Db,
+	rows: T[],
+	locale: Locale
+) {
 	const series = (r: T) => r.type === 'tv' || r.type === 'anime';
 	const ids = rows.filter(series).map((r) => r.mediaId);
-	const [ranges, aired] = await Promise.all([seasonRanges(db, ids), airedUpTo(db, ids)]);
+	const [ranges, aired, next] = await Promise.all([
+		seasonRanges(db, ids),
+		airedUpTo(db, ids),
+		nextSeasons(db, ids)
+	]);
 	return rows.map((r) => ({
 		...r,
 		seasons: (series(r) && ranges.get(r.mediaId)) || [],
 		/** The last episode out (absolute number), 0 when none or unknown: "3 new" (#124). */
-		aired: aired.get(r.mediaId) ?? 0
+		aired: aired.get(r.mediaId) ?? 0,
+		/** The announced season after those out: caught up, the card reads "Up to date" (#152). */
+		nextSeason: formatNextSeason(next.get(r.mediaId), locale)
 	}));
+}
+
+export type NextSeason = { number: number; date: Date | null };
+
+export const formatNextSeason = (n: NextSeason | undefined, locale: Locale) =>
+	n ? { number: n.number, date: n.date && shortDate(n.date, locale) } : null;
+
+/**
+ * Per media, the first numbered season after the last one with an episode out, not out yet
+ * itself (TMDB announced season, AniList sequel NOT_YET_RELEASED): the work is between seasons.
+ * Its date is its first episode's, else the season's. Works with nothing out are left out.
+ */
+export async function nextSeasons(db: Db, mediaIds: number[], now = new Date()) {
+	const next = new Map<number, NextSeason>();
+	if (!mediaIds.length) return next;
+	const rows = await db
+		.select({
+			mediaId: seasons.mediaId,
+			number: seasons.number,
+			airDate: seasons.airDate,
+			aired: sql<boolean | null>`bool_or(${lte(episodes.airDate, now)})`,
+			first: min(episodes.airDate)
+		})
+		.from(seasons)
+		.leftJoin(episodes, eq(episodes.seasonId, seasons.id))
+		.where(and(inArray(seasons.mediaId, [...new Set(mediaIds)]), gt(seasons.number, 0)))
+		.groupBy(seasons.id)
+		.orderBy(asc(seasons.number));
+	const lastOut = new Map<number, number>();
+	for (const r of rows) if (r.aired) lastOut.set(r.mediaId, r.number);
+	const done = new Set<number>();
+	for (const r of rows) {
+		const last = lastOut.get(r.mediaId);
+		if (last === undefined || r.number <= last || done.has(r.mediaId)) continue;
+		done.add(r.mediaId);
+		const date = r.first ?? (r.airDate ? new Date(`${r.airDate}T00:00:00Z`) : null);
+		// A season dated in the past without episodes is out, its episodes not synced yet
+		if (!date || date > now) next.set(r.mediaId, { number: r.number, date });
+	}
+	return next;
 }
 
 /**

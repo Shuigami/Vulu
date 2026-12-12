@@ -137,7 +137,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const [entries, upcoming, friends, popular, lists, tonight] = await Promise.all([
 		userId
 			? listEntries(db, userId, { status: 'in_progress', notInterested: false }).then((r) =>
-					withSeasons(db, r)
+					withSeasons(db, r, locals.locale)
 				)
 			: [],
 		userId

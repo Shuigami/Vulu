@@ -464,7 +464,11 @@
 					<TypeTag type={work.type} />
 					{#if work.status}<span
 							class="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted"
-							>{m.releaseStatus[work.status]}</span
+							>{m.releaseStatus[
+								data.nextSeason && ['releasing', 'hiatus'].includes(work.status)
+									? 'betweenSeasons'
+									: work.status
+							]}</span
 						>{/if}
 				</div>
 				<h1
@@ -525,6 +529,25 @@
 							>{m.media.nextRelease} <strong>{data.upcoming.episode}</strong>, {data.upcoming
 								.day}{data.upcoming.time ? m.notify.at(data.upcoming.time) : ''}</span
 						>
+					</p>
+				{:else if data.nextSeason}
+					<!-- Announced, no episode dated yet (#152) -->
+					<p class="flex items-center gap-2 text-sm">
+						<svg
+							aria-hidden="true"
+							class="shrink-0 text-accent-ink"
+							width="18"
+							height="18"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							><rect x="3" y="5" width="18" height="16" rx="2"></rect><path
+								d="M3 10h18M8 3v4M16 3v4"
+							></path></svg
+						>
+						<span>{m.home.nextSeason(data.nextSeason.number, data.nextSeason.date)}</span>
 					</p>
 				{/if}
 				{#if data.volumes.length}
@@ -798,6 +821,16 @@
 									>
 								</div>
 							</div>
+						{:else if data.nextSeason && entry.status !== 'completed' && lastAired && progress >= (lastAired.absolute ?? 0)}
+							<!-- Caught up between seasons: up to date, not paused (#152) -->
+							<p class="flex flex-col gap-0.5 pb-1">
+								<span class="text-[11px] font-bold tracking-widest text-accent-ink uppercase"
+									>{m.home.upToDate}</span
+								>
+								<span class="text-sm text-muted"
+									>{m.home.nextSeason(data.nextSeason.number, data.nextSeason.date)}</span
+								>
+							</p>
 						{/if}
 						<div class="flex items-center gap-3">
 							{#if !position}<label for="progress" class="sr-only"

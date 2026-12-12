@@ -365,7 +365,10 @@
 							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 								<span class="flex min-w-0 items-center gap-2">
 									<span class="truncate font-semibold group-hover:underline">{e.title}</span>
-									{#if e.status === 'in_progress'}<NewEpisodes count={e.aired - progress} />{/if}
+									{#if e.status === 'in_progress'}<NewEpisodes
+											count={e.aired - progress}
+											next={e.nextSeason}
+										/>{/if}
 								</span>
 								<span class="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
 									<span class="size-2 shrink-0 rounded-full {typeDot[e.type]}" aria-hidden="true"
@@ -504,7 +507,11 @@
 									>
 								{/if}
 								{#if e.status === 'in_progress'}
-									<NewEpisodes count={e.aired - progress} class="absolute top-9 left-2" />
+									<NewEpisodes
+										count={e.aired - progress}
+										next={e.nextSeason}
+										class="absolute top-9 left-2"
+									/>
 								{/if}
 								{#if unit && bar && e.status !== 'completed'}
 									<span class="absolute inset-x-0 bottom-0 h-1 bg-black/50">

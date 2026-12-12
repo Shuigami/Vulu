@@ -21,6 +21,7 @@ import {
 	seasonList,
 	seasonRanges,
 	withSeasons,
+	nextSeasons,
 	airedUpTo
 } from './episodes';
 import type { ProviderEpisodes, ProviderMedia } from './providers/types';
@@ -573,10 +574,14 @@ describe('episodes in the database', () => {
 		expect(ranges.has(other)).toBe(false);
 		expect(await seasonRanges(db, [])).toEqual(new Map());
 
-		const rows = await withSeasons(db, [
-			{ mediaId: id, type: 'tv' },
-			{ mediaId: id, type: 'book' }
-		]);
+		const rows = await withSeasons(
+			db,
+			[
+				{ mediaId: id, type: 'tv' },
+				{ mediaId: id, type: 'book' }
+			],
+			'en'
+		);
 		expect(rows.map((r) => r.seasons.length)).toEqual([2, 0]);
 		// No air dates: nothing counts as out
 		expect(rows.map((r) => r.aired)).toEqual([0, 0]);
@@ -600,8 +605,58 @@ describe('episodes in the database', () => {
 		});
 		expect((await airedUpTo(db, [id])).get(id)).toBe(6);
 		expect(await airedUpTo(db, [])).toEqual(new Map());
-		const [row] = await withSeasons(db, [{ mediaId: id, type: 'anime' }]);
+		const [row] = await withSeasons(db, [{ mediaId: id, type: 'anime' }], 'en');
 		expect(row.aired).toBe(6);
+		// Season 1 still airing: not between seasons
+		expect(row.nextSeason).toBeNull();
+	});
+
+	it('gives the announced season of a work between seasons (#152)', async () => {
+		const day = 24 * 3600 * 1000;
+		const ago = (n: number) => new Date(Date.now() - n * day);
+		const season = (number: number, airDate: string | null = null) => ({
+			number,
+			title: null,
+			airDate,
+			episodeCount: null,
+			posterUrl: null
+		});
+		const episode = (seasonNumber: number, number: number, airDate: Date | null) => ({
+			seasonNumber,
+			number,
+			absoluteNumber: (seasonNumber - 1) * 2 + number,
+			title: null,
+			airDate,
+			runtimeMinutes: null
+		});
+		// Season 2 announced without a date, season 3 too
+		const undated = await newMedia(23);
+		await storeEpisodes(db, undated, {
+			upcomingOnly: false,
+			seasons: [season(1), season(2), season(3)],
+			episodes: [episode(1, 1, ago(20)), episode(1, 2, ago(10))]
+		});
+		// Season 2's first episode is dated in the future
+		const dated = await newMedia(24);
+		const later = new Date(Date.now() + 30 * day);
+		await storeEpisodes(db, dated, {
+			upcomingOnly: false,
+			seasons: [season(1), season(2)],
+			episodes: [episode(1, 1, ago(20)), episode(1, 2, ago(10)), episode(2, 1, later)]
+		});
+		// Season 2 dated in the past without episodes: out already, not announced
+		const stale = await newMedia(25);
+		await storeEpisodes(db, stale, {
+			upcomingOnly: false,
+			seasons: [season(1), season(2, '2020-01-01')],
+			episodes: [episode(1, 1, ago(20))]
+		});
+		const next = await nextSeasons(db, [undated, dated, stale]);
+		expect(next.get(undated)).toEqual({ number: 2, date: null });
+		expect(next.get(dated)).toEqual({ number: 2, date: later });
+		expect(next.has(stale)).toBe(false);
+		const [row] = await withSeasons(db, [{ mediaId: undated, type: 'tv' }], 'en');
+		expect(row.nextSeason).toEqual({ number: 2, date: null });
 	});
 
 	it('builds the episode page and rates episodes with the entry visibility', async () => {

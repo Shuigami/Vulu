@@ -84,7 +84,7 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 		page,
 		pages: Math.ceil(total / PAGE_SIZE),
 		total,
-		entries: (await withSeasons(db, entries)).map(({ updatedAt, ...e }) => ({
+		entries: (await withSeasons(db, entries, locals.locale)).map(({ updatedAt, ...e }) => ({
 			...e,
 			activity: day.format(updatedAt)
 		}))
