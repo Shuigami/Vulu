@@ -12,16 +12,17 @@ import { visibleTo } from './social';
 /** A provider result, linked to the catalogue when Vulu already has it. */
 export type DiscoverItem = SearchResult & { mediaId: number | null; because?: string };
 
-const keyOf = (r: { provider: string; externalId: string }) => `${r.provider}:${r.externalId}`;
+export const keyOf = (r: { provider: string; externalId: string }) =>
+	`${r.provider}:${r.externalId}`;
 
 /** Seasons of one anime franchise are one work here: keep the first of them. */
-const oncePerWork = (items: DiscoverItem[]) =>
+export const oncePerWork = <T extends DiscoverItem>(items: T[]) =>
 	items.filter(
 		(r, i) => r.mediaId === null || items.findIndex((o) => o.mediaId === r.mediaId) === i
 	);
 
 /** Catalogue ids of provider results already imported, by `provider:externalId`. */
-async function knownIds(db: Db, results: SearchResult[]) {
+export async function knownIds(db: Db, results: SearchResult[]) {
 	if (!results.length) return new Map<string, number>();
 	const rows = await db
 		.select({

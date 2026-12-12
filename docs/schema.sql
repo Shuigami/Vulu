@@ -194,6 +194,7 @@ CREATE TABLE episodes (
   runtime_minutes  integer,
   overview         text,
   still_url        text,                     -- image hot-linkée depuis le CDN du fournisseur
+  credits          jsonb,                    -- TMDB : réalisation, scénario, invités, puis réguliers (#160)
   UNIQUE (season_id, number)
 );
 CREATE INDEX episodes_media_idx    ON episodes (media_id, absolute_number);

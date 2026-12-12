@@ -335,6 +335,26 @@ export default {
 		addFailed: 'Adding failed, try again.',
 		failed: 'Failed, try again.'
 	},
+	people: {
+		/** What someone did, as the heading of their works (#159). */
+		role: {
+			director: 'Director',
+			creator: 'Creator',
+			author: 'Author',
+			story: 'Story',
+			art: 'Art',
+			writer: 'Writer',
+			music: 'Music',
+			cast: 'Actor',
+			voice: 'Voice actor'
+		} as Record<string, string>,
+		born: (date: string) => `Born ${date}`,
+		works: (n: number) => (n === 1 ? '1 work' : `${n} works`),
+		empty: 'No works found for this person.',
+		openPerson: (name: string) => `See ${name}’s works`,
+		/** An episode's guest star (#160) */
+		guest: 'Guest'
+	},
 	nav: {
 		home: 'Home',
 		library: 'Library',
@@ -403,7 +423,9 @@ export default {
 		invalidStatus: 'Invalid status.',
 		invalidProgress: 'Invalid progress.',
 		invalidSubscription: 'Invalid subscription.',
-		traktLink: 'Invalid Trakt sign-in link.'
+		traktLink: 'Invalid Trakt sign-in link.',
+		personNotFound: 'Person not found',
+		personUnavailable: 'This page could not be loaded. Try again in a moment.'
 	},
 	home: {
 		today: 'Today',

@@ -8,8 +8,10 @@ import {
 	hasEpisodes,
 	importMedia,
 	mediaWithoutCredits,
+	personProvider,
 	searchProvider,
 	staleAiringMedia,
+	syncEpisodeCredits,
 	syncEpisodes
 } from '../lib/server/catalogue';
 import { createDb } from '../lib/server/db';
@@ -19,12 +21,15 @@ import {
 	type DiscoverJob,
 	type ColorJob,
 	type CreditsJob,
+	type EpisodeCreditsJob,
 	type EpisodesJob,
 	type FranchiseJob,
 	type JellyfinJob,
 	type LibraryImportJob,
 	type ImportJob,
 	type ImportOutput,
+	type PersonJob,
+	type PersonOutput,
 	type PushTestJob,
 	type SearchJob,
 	type SearchOutput
@@ -80,7 +85,7 @@ boss.on('error', (err) => console.error('[worker] pg-boss error', err));
 await boss.start();
 for (const name of Object.values(QUEUES)) await boss.createQueue(name);
 // Without notify a job waits up to the 2 s polling interval before a worker picks it up
-for (const name of [QUEUES.search, QUEUES.discover, QUEUES.importMedia])
+for (const name of [QUEUES.search, QUEUES.discover, QUEUES.importMedia, QUEUES.person])
 	await boss.updateQueue(name, { notify: true });
 
 // A search on "all types" sends one job per type: run them side by side, the per-provider
@@ -96,6 +101,17 @@ await boss.work<DiscoverJob, SearchOutput>(
 		results: await discoverProvider(db, providers, job.data.type, job.data.externalId)
 	})
 );
+
+// Someone's page (#159): the visitor waits for it
+await boss.work<PersonJob, PersonOutput>(QUEUES.person, { localConcurrency: 3 }, async ([job]) => ({
+	person: await personProvider(db, providers, job.data.provider, job.data.id)
+}));
+
+// An episode's full credits (#160), queued by its page's first visit
+await boss.work<EpisodeCreditsJob>(QUEUES.episodeCredits, async ([job]) => {
+	const stored = await syncEpisodeCredits(db, providers, job.data.episodeId);
+	console.log(`[worker] credits of episode ${job.data.episodeId} -> ${stored ? 'stored' : 'none'}`);
+});
 
 await boss.work<ImportJob, ImportOutput>(
 	QUEUES.importMedia,

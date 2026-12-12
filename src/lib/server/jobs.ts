@@ -4,7 +4,7 @@ import type { PgBoss } from 'pg-boss';
 import type { MalItem } from './imports/mal';
 import type { JellyfinEvent } from './jellyfin';
 import type { ImportItem } from './imports/types';
-import type { MediaType, Provider, SearchResult } from './providers/types';
+import type { MediaType, Person, PersonProvider, Provider, SearchResult } from './providers/types';
 
 export const QUEUES = {
 	search: 'provider-search',
@@ -19,7 +19,9 @@ export const QUEUES = {
 	releaseNotifications: 'release-notifications',
 	pushTest: 'push-test',
 	mediaColor: 'media-color',
-	mediaCredits: 'media-credits'
+	mediaCredits: 'media-credits',
+	person: 'provider-person',
+	episodeCredits: 'episode-credits'
 } as const;
 
 export type SearchJob = { type: MediaType; query: string };
@@ -34,6 +36,11 @@ export type ImportJob = {
 	refresh?: boolean;
 };
 export type EpisodesJob = { mediaId: number };
+/** Someone's page (#159). */
+export type PersonJob = { provider: PersonProvider; id: string };
+export type PersonOutput = { person: Person | null };
+/** An episode's full credits, on its page's first visit (#160). */
+export type EpisodeCreditsJob = { episodeId: number };
 /** A work's poster colour (#132); without `mediaId`, a batch of works that have none yet. */
 export type ColorJob = { mediaId?: number };
 /** Re-imports a batch of works stored without credits (#156), past the id `after`. */

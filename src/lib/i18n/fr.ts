@@ -312,6 +312,24 @@ const fr: Messages = {
 		addFailed: 'L’ajout a échoué, réessaie.',
 		failed: 'Échec, réessaie.'
 	},
+	people: {
+		role: {
+			director: 'Réalisation',
+			creator: 'Création',
+			author: 'Auteur',
+			story: 'Scénario',
+			art: 'Dessin',
+			writer: 'Écriture',
+			music: 'Musique',
+			cast: 'Interprétation',
+			voice: 'Doublage'
+		},
+		born: (date) => `Naissance : ${date}`,
+		works: (n) => (n === 1 ? '1 œuvre' : `${n} œuvres`),
+		empty: 'Aucune œuvre trouvée pour cette personne.',
+		openPerson: (name) => `Voir les œuvres de ${name}`,
+		guest: 'Invité'
+	},
 	nav: {
 		home: 'Accueil',
 		library: 'Bibliothèque',
@@ -382,7 +400,9 @@ const fr: Messages = {
 		invalidStatus: 'Statut invalide.',
 		invalidProgress: 'Progression invalide.',
 		invalidSubscription: 'Abonnement invalide.',
-		traktLink: 'Lien de connexion Trakt invalide.'
+		traktLink: 'Lien de connexion Trakt invalide.',
+		personNotFound: 'Personne introuvable',
+		personUnavailable: 'Cette page n’a pas pu être chargée. Réessayez dans un instant.'
 	},
 	home: {
 		today: 'Aujourd’hui',

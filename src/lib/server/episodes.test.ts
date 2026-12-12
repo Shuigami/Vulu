@@ -24,7 +24,7 @@ import {
 	nextSeasons,
 	airedUpTo
 } from './episodes';
-import type { ProviderEpisodes, ProviderMedia } from './providers/types';
+import type { Credits, ProviderEpisodes, ProviderMedia } from './providers/types';
 
 describe('calendar helpers', () => {
 	it('computes midnight in Paris, winter and summer', () => {
@@ -609,6 +609,46 @@ describe('episodes in the database', () => {
 		expect(row.aired).toBe(6);
 		// Season 1 still airing: not between seasons
 		expect(row.nextSeason).toBeNull();
+	});
+
+	it('keeps the full credits of an episode over a later sync (#160)', async () => {
+		const id = await newMedia(26);
+		const season = { number: 1, title: null, airDate: null, episodeCount: 1, posterUrl: null };
+		const guest = { name: 'Guest', image: null, role: 'Rival', guest: true };
+		const store = (credits: Credits | null) =>
+			storeEpisodes(db, id, {
+				upcomingOnly: false,
+				seasons: [season],
+				episodes: [
+					{
+						seasonNumber: 1,
+						number: 1,
+						absoluteNumber: 1,
+						title: null,
+						airDate: null,
+						runtimeMinutes: null,
+						credits
+					}
+				]
+			});
+		const read = async () =>
+			(await db.select({ c: episodes.credits }).from(episodes).where(eq(episodes.mediaId, id)))[0]
+				.c;
+		await store({ v: 2, crew: [], cast: [guest] });
+		expect(await read()).toEqual({ v: 2, crew: [], cast: [guest] });
+		// A sync without credits keeps them
+		await store(null);
+		expect((await read())?.cast).toEqual([guest]);
+		// Completed on the episode's page, then synced again: the full credits stay
+		const full = {
+			v: 2,
+			crew: [],
+			cast: [{ name: 'Lead', image: null, role: 'Hero' }, guest],
+			full: true
+		};
+		await db.update(episodes).set({ credits: full }).where(eq(episodes.mediaId, id));
+		await store({ v: 2, crew: [], cast: [] });
+		expect(await read()).toEqual(full);
 	});
 
 	it('gives the announced season of a work between seasons (#152)', async () => {
