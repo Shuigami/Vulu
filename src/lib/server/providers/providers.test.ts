@@ -3,6 +3,7 @@ import { createAniListClient } from './anilist';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch } from './http';
 import { createOpenLibraryClient } from './openlibrary';
 import { createTmdbClient } from './tmdb';
+import { providerRating, RATING_MIN_VOTES } from './types';
 
 const noWait = async () => {};
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -970,6 +971,96 @@ describe('person pages (#159) and episode credits (#160)', () => {
 		});
 		expect(person!.works).toEqual([
 			expect.objectContaining({ externalId: 'OL893414W', role: 'author', year: 1965 })
+		]);
+	});
+});
+
+describe('provider ratings (#165)', () => {
+	it('normalises every scale to 100 and leaves thin ones out', () => {
+		expect(providerRating('tmdb', 7.84, 10, 12_400, 'u')).toEqual([
+			{ source: 'tmdb', score: 78.4, votes: 12_400, url: 'u' }
+		]);
+		expect(providerRating('anilist', 88, 100, null, 'u')[0].score).toBe(88);
+		expect(providerRating('openlibrary', 4.2, 5, 30, 'u')[0].score).toBe(84);
+		// No score, nobody voted, too few votes
+		expect(providerRating('tmdb', 0, 10, 0, 'u')).toEqual([]);
+		expect(providerRating('anilist', null, 100, 5000, 'u')).toEqual([]);
+		expect(providerRating('openlibrary', 5, 5, RATING_MIN_VOTES - 1, 'u')).toEqual([]);
+	});
+
+	it('TMDB: vote average and count from the details request', async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/movie/438631',
+				() =>
+					json({
+						id: 438631,
+						title: 'Dune',
+						poster_path: null,
+						backdrop_path: null,
+						vote_average: 7.8,
+						vote_count: 12_400
+					})
+			]
+		]);
+		const result = await createTmdbClient({ apiKey: 'k', fetch, limiter: noWait }).get(
+			'438631',
+			'movie'
+		);
+		expect(calls).toHaveLength(1);
+		expect(result?.media.extra?.ratings).toEqual([
+			{
+				source: 'tmdb',
+				score: 78,
+				votes: 12_400,
+				url: 'https://www.themoviedb.org/movie/438631'
+			}
+		]);
+	});
+
+	it('AniList: the weighted score, else the mean, with its members', async () => {
+		const media = {
+			id: 1,
+			type: 'MANGA',
+			format: 'MANGA',
+			status: 'FINISHED',
+			title: { romaji: 'X', english: null, native: null },
+			synonyms: [],
+			startDate: {},
+			endDate: {},
+			isAdult: false,
+			meanScore: 71,
+			averageScore: null,
+			popularity: 2048,
+			siteUrl: 'https://anilist.co/manga/1'
+		};
+		const { fetch, calls } = fakeFetch([['anilist', () => json({ data: { Media: media } })]]);
+		const result = await createAniListClient({ fetch, limiter: noWait }).get('1', 'manga');
+		expect(String(calls[0].init?.body)).toContain('averageScore meanScore popularity');
+		expect(result?.media.extra?.ratings).toEqual([
+			{ source: 'anilist', score: 71, votes: 2048, url: 'https://anilist.co/manga/1' }
+		]);
+	});
+
+	it("Open Library: readers' stars from the search index, no extra request", async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/works/OL1W.json',
+				() => json({ key: '/works/OL1W', type: { key: '/type/work' }, title: 'Dune' })
+			],
+			[
+				'/search.json',
+				() =>
+					json({
+						docs: [{ key: '/works/OL1W', title: 'Dune', ratings_average: 4.25, ratings_count: 312 }]
+					})
+			]
+		]);
+		const result = await createOpenLibraryClient({ fetch, limiter: noWait }).get('OL1W', 'book');
+		expect(calls).toHaveLength(2);
+		expect(calls[1].url).toContain('ratings_average');
+		expect(result?.media.extra?.ratings).toEqual([
+			{ source: 'openlibrary', score: 85, votes: 312, url: 'https://openlibrary.org/works/OL1W' }
 		]);
 	});
 });

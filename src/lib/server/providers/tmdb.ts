@@ -5,6 +5,7 @@ import {
 	CAST_MAX,
 	CREDITS_VERSION,
 	mergeCrew,
+	providerRating,
 	newestFirst,
 	plainText,
 	uniqueTitles,
@@ -67,6 +68,7 @@ type CastMember = TmdbPerson & {
 	roles?: { character: string; episode_count: number }[]; // tv, aggregate_credits
 };
 type Details = SearchItem & {
+	vote_average?: number;
 	credits?: { cast?: CastMember[]; crew?: (TmdbPerson & { job: string })[] }; // movie
 	aggregate_credits?: { cast?: CastMember[] }; // tv
 	created_by?: TmdbPerson[]; // tv
@@ -310,7 +312,14 @@ export function createTmdbClient(opts: {
 					extra: {
 						genres: d.genres?.map((g) => g.name) ?? [],
 						originalLanguage: d.original_language ?? null,
-						credits: credits(d)
+						credits: credits(d),
+						ratings: providerRating(
+							'tmdb',
+							d.vote_average,
+							10,
+							d.vote_count ?? 0,
+							`https://www.themoviedb.org/${k}/${d.id}`
+						)
 					}
 				},
 				externalIds: [

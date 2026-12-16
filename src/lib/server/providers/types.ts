@@ -65,6 +65,33 @@ export function mergeCrew(
 	return out;
 }
 
+/**
+ * What the provider's users think of a work (#165), kept in `media.extra.ratings` (an empty list
+ * when none: not asked again). `score` out of 100 like every score in Vulu; `votes`: TMDB votes,
+ * AniList members with it in a list, Open Library ratings.
+ */
+export type ProviderRating = {
+	source: 'tmdb' | 'anilist' | 'openlibrary';
+	score: number;
+	votes: number | null;
+	url: string;
+};
+/** Fewer votes than this say nothing: left out. */
+export const RATING_MIN_VOTES = 10;
+
+/** A provider score on its own scale (0-10, 0-100, 0-5) as a rating out of 100; null when too thin. */
+export function providerRating(
+	source: ProviderRating['source'],
+	raw: number | null | undefined,
+	max: number,
+	votes: number | null | undefined,
+	url: string
+): ProviderRating[] {
+	if (raw === null || raw === undefined || !(raw > 0) || raw > max) return [];
+	if (votes !== null && votes !== undefined && votes < RATING_MIN_VOTES) return [];
+	return [{ source, score: Math.round((raw / max) * 1000) / 10, votes: votes ?? null, url }];
+}
+
 /** What someone did on a work, the person page's groups (#159). */
 export type PersonRole = CrewRole | 'cast' | 'voice';
 export const PERSON_ROLES: PersonRole[] = [

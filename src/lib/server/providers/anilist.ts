@@ -7,6 +7,7 @@ import {
 	CAST_MAX,
 	CREDITS_VERSION,
 	mergeCrew,
+	providerRating,
 	newestFirst,
 	plainText,
 	uniqueTitles,
@@ -44,6 +45,11 @@ type AniMedia = {
 	genres: string[] | null;
 	isAdult: boolean;
 	studios: { nodes: { name: string }[] } | null;
+	// `get` only (#165): weighted score (meanScore when too few), members with it in a list
+	averageScore?: number | null;
+	meanScore?: number | null;
+	popularity?: number | null;
+	siteUrl?: string | null;
 	// `get` only (#156)
 	staff?: { edges: { role: string; node: AniPerson }[] };
 	characters?: { edges: { node: AniPerson; voiceActors: AniPerson[] }[] };
@@ -113,7 +119,8 @@ function credits(m: AniMedia): Credits {
 const FIELDS = `id idMal type format status title { romaji english native } synonyms
   startDate { year month day } coverImage { extraLarge large } isAdult`;
 const DETAIL_FIELDS = `${FIELDS} description(asHtml: false) endDate { year month day }
-  episodes duration chapters volumes bannerImage genres studios(isMain: true) { nodes { name } }`;
+  episodes duration chapters volumes bannerImage genres studios(isMain: true) { nodes { name } }
+  averageScore meanScore popularity siteUrl`;
 
 type ListCollection = {
 	hasNextChunk: boolean;
@@ -238,7 +245,14 @@ function toProviderMedia(m: AniMedia): ProviderMedia {
 				format: m.format,
 				genres: m.genres ?? [],
 				...(isAnime && { studios: m.studios?.nodes.map((s) => s.name) ?? [] }),
-				...((m.staff || m.characters) && { credits: credits(m) })
+				...((m.staff || m.characters) && { credits: credits(m) }),
+				ratings: providerRating(
+					'anilist',
+					m.averageScore ?? m.meanScore,
+					100,
+					m.popularity ?? null,
+					m.siteUrl ?? `https://anilist.co/${isAnime ? 'anime' : 'manga'}/${m.id}`
+				)
 			}
 		},
 		externalIds: [
