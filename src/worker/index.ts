@@ -9,6 +9,7 @@ import {
 	importMedia,
 	mediaWithoutCredits,
 	personProvider,
+	editionsProvider,
 	searchProvider,
 	staleAiringMedia,
 	syncEpisodeCredits,
@@ -29,6 +30,8 @@ import {
 	type ImportJob,
 	type ImportOutput,
 	type PersonJob,
+	type EditionsJob,
+	type EditionsOutput,
 	type PersonOutput,
 	type PushTestJob,
 	type SearchJob,
@@ -85,7 +88,13 @@ boss.on('error', (err) => console.error('[worker] pg-boss error', err));
 await boss.start();
 for (const name of Object.values(QUEUES)) await boss.createQueue(name);
 // Without notify a job waits up to the 2 s polling interval before a worker picks it up
-for (const name of [QUEUES.search, QUEUES.discover, QUEUES.importMedia, QUEUES.person])
+for (const name of [
+	QUEUES.search,
+	QUEUES.discover,
+	QUEUES.importMedia,
+	QUEUES.person,
+	QUEUES.editions
+])
 	await boss.updateQueue(name, { notify: true });
 
 // A search on "all types" sends one job per type: run them side by side, the per-provider
@@ -105,6 +114,11 @@ await boss.work<DiscoverJob, SearchOutput>(
 // Someone's page (#159): the visitor waits for it
 await boss.work<PersonJob, PersonOutput>(QUEUES.person, { localConcurrency: 3 }, async ([job]) => ({
 	person: await personProvider(db, providers, job.data.provider, job.data.id)
+}));
+
+// A book's editions (#168): the reader waits for the picker
+await boss.work<EditionsJob, EditionsOutput>(QUEUES.editions, async ([job]) => ({
+	editions: await editionsProvider(db, providers, job.data.workId)
 }));
 
 // An episode's full credits (#160), queued by its page's first visit

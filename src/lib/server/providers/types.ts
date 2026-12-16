@@ -92,6 +92,28 @@ export function providerRating(
 	return [{ source, score: Math.round((raw / max) * 1000) / 10, votes: votes ?? null, url }];
 }
 
+/**
+ * One edition of a book (#168), from Open Library: a translation, a paperback, a publisher. Kept
+ * on the reader's entry (`library_entries.edition`): its cover, title and page count are theirs.
+ */
+export type BookEdition = {
+	/** Open Library edition id, e.g. OL26979318M. */
+	key: string;
+	title: string;
+	publisher: string | null;
+	/** As Open Library gives it: "2017", "May 2022". */
+	date: string | null;
+	year: number | null;
+	/** ISO 639-2 codes ("eng", "fre"). */
+	languages: string[];
+	pages: number | null;
+	cover: string | null;
+	isbn: string | null;
+	format: string | null;
+	/** Top-level entries of its table of contents, when it has one: a chapter count (#167). */
+	chapters: number | null;
+};
+
 /** What someone did on a work, the person page's groups (#159). */
 export type PersonRole = CrewRole | 'cast' | 'voice';
 export const PERSON_ROLES: PersonRole[] = [
@@ -136,6 +158,8 @@ export type ProviderMedia = {
 	titles: Omit<typeof mediaTitles.$inferInsert, 'id' | 'mediaId'>[];
 	/** Anime franchises: the AniList entries chained as seasons 1…N (docs/franchises-anime.md). */
 	seasons?: FranchiseSeason[];
+	/** Books found by ISBN (#168): the edition it names, for the imported entry. */
+	edition?: BookEdition | null;
 };
 
 export type FranchiseSeason = {
@@ -193,6 +217,10 @@ export interface ProviderClient {
 	person?(id: string): Promise<Person | null>;
 	/** TMDB: an episode's full credits, regulars included (#160). Null when unknown. */
 	episodeCredits?(showId: string, season: number, episode: number): Promise<Credits | null>;
+	/** Books (#168): the editions of a work, those with a cover and a page count first. */
+	editions?(workId: string): Promise<BookEdition[] | null>;
+	/** Books (#168): the edition with this ISBN, if it is one of the work's. */
+	editionByIsbn?(isbn: string): Promise<(BookEdition & { work: string | null }) | null>;
 	/** Books only: finds a book from an import row (ISBN first, then title and author). */
 	lookup?(book: BookLookup): Promise<ProviderMedia | null>;
 }

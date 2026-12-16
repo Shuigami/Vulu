@@ -7,7 +7,13 @@
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import LocalePicker from '#lib/components/LocalePicker.svelte';
-	import { MEDIA_TYPES, RATING_SCALES, SPOILER_MODES, type MediaType } from '#lib/labels.ts';
+	import {
+		MEDIA_TYPES,
+		RATING_SCALES,
+		BOOK_UNITS,
+		SPOILER_MODES,
+		type MediaType
+	} from '#lib/labels.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
@@ -292,6 +298,26 @@
 				</label>
 			{/each}
 			<p class="text-[13px] text-muted">{m.settings.spoilersHelp}</p>
+		</fieldset>
+		<fieldset class="flex flex-col gap-2">
+			<legend class="mb-2 h2">{m.settings.bookUnit}</legend>
+			{#each BOOK_UNITS as u (u)}
+				<label class="flex min-h-11 items-start gap-2.5 text-sm">
+					<input
+						type="radio"
+						name="bookUnit"
+						value={u}
+						checked={data.bookUnit === u}
+						class="mt-0.5 size-4 accent-accent"
+					/>
+					<span
+						><strong>{m.settings.bookUnits[u].label}</strong><br /><span class="text-muted"
+							>{m.settings.bookUnits[u].help}</span
+						></span
+					>
+				</label>
+			{/each}
+			<p class="text-[13px] text-muted">{m.settings.bookUnitHelp}</p>
 		</fieldset>
 		<div class="flex items-center gap-3">
 			<button class="btn-ink">{m.common.save}</button>

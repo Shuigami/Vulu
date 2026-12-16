@@ -20,7 +20,7 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import Tonight from '#lib/components/Tonight.svelte';
 	import type { TonightPick } from '#lib/server/tonight.ts';
-	import { MEDIA_TYPES, toScale, type EntryStatus } from '#lib/labels.ts';
+	import { MEDIA_TYPES, toScale, unitType, type EntryStatus } from '#lib/labels.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
@@ -310,7 +310,7 @@
 					use:edgefade
 				>
 					{#each resume as e (e.id)}
-						{@const unit = m.unit[e.type]}
+						{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
 						{@const progress = shown(e)}
 						{@const position = seasonPosition(e.seasons, progress)}
 						{@const href = resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
@@ -455,7 +455,10 @@
 											<button
 												disabled={pending === e.id}
 												aria-busy={pending === e.id}
-												aria-label={m.home.plusOne(m.unitOne[e.type] ?? '', e.title)}
+												aria-label={m.home.plusOne(
+													m.unitOne[unitType(e.type, e.bookUnit)] ?? '',
+													e.title
+												)}
 												class="btn-accent min-w-14">+1</button
 											>
 										</form>
@@ -481,7 +484,7 @@
 			{@const e = sheet}
 			<ProgressSheet
 				title={e.title}
-				type={e.type}
+				type={unitType(e.type, e.bookUnit)}
 				progress={shown(e)}
 				total={e.totalUnits}
 				confirmComplete={completeJump(e)}

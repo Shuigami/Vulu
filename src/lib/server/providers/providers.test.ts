@@ -1064,3 +1064,107 @@ describe('provider ratings (#165)', () => {
 		]);
 	});
 });
+
+describe('book editions (#168)', () => {
+	it('lists the editions, cover and page count first, chapters from a table of contents', async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/works/OL2577482W/editions.json',
+				() =>
+					json({
+						entries: [
+							{
+								key: '/books/OL62330730M',
+								title: 'Der Letzte Wunsch',
+								publishers: ['dtv'],
+								publish_date: '20.01.2020',
+								languages: [{ key: '/languages/ger' }],
+								covers: [15239396]
+							},
+							{
+								key: '/books/OL26803794M',
+								title: 'The Last Wish',
+								subtitle: 'Introducing the Witcher',
+								publishers: ['Orbit'],
+								publish_date: 'Jul 18, 2017',
+								number_of_pages: 352,
+								languages: [{ key: '/languages/eng' }],
+								covers: [-1, 8458308],
+								isbn_13: ['9780316438964'],
+								physical_format: 'Paperback',
+								table_of_contents: [
+									{ level: 0, title: 'The Voice of Reason 1' },
+									{ level: 0, title: 'The Witcher' },
+									{ level: 1, title: 'I' },
+									{ level: 0, title: 'A Grain of Truth' }
+								]
+							}
+						]
+					})
+			]
+		]);
+		const editions = await createOpenLibraryClient({ fetch, limiter: noWait }).editions!(
+			'OL2577482W'
+		);
+		expect(calls[0].url).toContain('limit=500');
+		expect(editions).toEqual([
+			{
+				key: 'OL26803794M',
+				title: 'The Last Wish: Introducing the Witcher',
+				publisher: 'Orbit',
+				date: 'Jul 18, 2017',
+				year: 2017,
+				languages: ['eng'],
+				pages: 352,
+				cover: 'https://covers.openlibrary.org/b/id/8458308-L.jpg',
+				isbn: '9780316438964',
+				format: 'Paperback',
+				chapters: 3
+			},
+			expect.objectContaining({ key: 'OL62330730M', year: 2020, pages: null, chapters: null })
+		]);
+	});
+
+	it('an ISBN lookup brings the edition it names, in the same request', async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/search.json',
+				() =>
+					json({
+						docs: [
+							{
+								key: '/works/OL2577482W',
+								title: 'Ostatnie Życzenie',
+								editions: {
+									docs: [
+										{
+											key: '/books/OL26803794M',
+											title: 'The Last Wish',
+											publisher: ['Orbit'],
+											publish_date: ['Jul 18, 2017'],
+											cover_i: 8458308,
+											isbn: ['0316438960', '9780316438964']
+										}
+									]
+								}
+							}
+						]
+					})
+			]
+		]);
+		const found = await createOpenLibraryClient({ fetch, limiter: noWait }).lookup!({
+			isbn13: '9780316438964',
+			title: 'The Last Wish'
+		});
+		expect(calls).toHaveLength(1);
+		expect(calls[0].url).toContain('editions.key');
+		expect(found?.edition).toMatchObject({
+			key: 'OL26803794M',
+			title: 'The Last Wish',
+			publisher: 'Orbit',
+			year: 2017,
+			isbn: '9780316438964',
+			cover: 'https://covers.openlibrary.org/b/id/8458308-L.jpg'
+		});
+	});
+});

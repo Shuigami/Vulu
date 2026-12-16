@@ -1,7 +1,7 @@
 // The long press menu on any work (#151): the viewer's entry for a work, and the status change or
 // addition made from it, through the usual library rules.
 import { and, eq } from 'drizzle-orm';
-import type { EntryStatus, MediaType } from '../labels';
+import { entryTotal, type EntryStatus, type MediaType } from '../labels';
 import type { Db } from './db';
 import { libraryEntries, media } from './db/schema';
 import { addToLibrary, changeEntry, setNotInterested, type EntryChange } from './library';
@@ -27,6 +27,7 @@ export async function menuEntry(db: Db, userId: string, mediaId: number) {
 			type: media.type,
 			progress: libraryEntries.progress,
 			override: libraryEntries.totalUnitsOverride,
+			bookUnit: libraryEntries.bookUnit,
 			total: media.totalUnits,
 			score: libraryEntries.score,
 			notInterested: libraryEntries.notInterested
@@ -35,8 +36,11 @@ export async function menuEntry(db: Db, userId: string, mediaId: number) {
 		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, mediaId)));
 	if (!row) return null;
-	const { override, total, ...entry } = row;
-	return { ...entry, totalUnits: override ?? total } satisfies MenuEntry;
+	const { override, total, bookUnit, ...entry } = row;
+	return {
+		...entry,
+		totalUnits: entryTotal({ bookUnit, totalUnitsOverride: override }, total)
+	} satisfies MenuEntry;
 }
 
 /**

@@ -89,6 +89,35 @@ const fr: Messages = {
 		search: 'Rechercher',
 		language: 'Langue'
 	},
+	books: {
+		noChapters: 'Combien de chapitres ?',
+		setChapters: 'Indiquer le nombre de chapitres',
+		suggested: (n, from) =>
+			from === 'members' ? `${n}, comme la plupart des lecteurs` : `${n}, d’après ton édition`,
+		byChapter: 'Suivre par chapitre',
+		byPage: 'Suivre par page',
+		chaptersField: 'Chapitres dans ce livre',
+		chaptersHelp: 'Laisse vide si tu ne sais pas encore.',
+		switch: 'Changer',
+		becomes: (unit, n) =>
+			`Ta progression devient ${unit === 'chapters' ? 'le chapitre' : 'la page'} ${n}.`,
+		restarts: 'Ta progression repart de 0.',
+		edition: (title) => `Édition : ${title}`,
+		chooseEdition: 'Choisir mon édition',
+		editionsTitle: 'Quelle édition lis-tu ?',
+		editionsFilter: 'Chercher un éditeur, une année, un ISBN',
+		language: 'Langue',
+		allLanguages: 'Toutes',
+		anyEdition: 'N’importe quelle édition',
+		anyEditionHelp: 'La couverture et le nombre de pages de l’œuvre',
+		pages: (n) => `${n} p.`,
+		loading: 'Chargement des éditions…',
+		noEditions: 'Open Library ne liste aucune édition de ce livre.',
+		editionsFailed: 'Les éditions n’ont pas pu être chargées, réessaie plus tard.',
+		progressMoves: (from, to) => `Ta progression passe de la page ${from} à la page ${to}.`,
+		confirm: 'La choisir',
+		failed: 'Ça n’a pas marché, réessaie'
+	},
 	progressSheet: {
 		title: (type: string) =>
 			({ book: 'Page atteinte', manga: 'Chapitre atteint' })[type] ?? 'Épisode atteint',
@@ -883,6 +912,17 @@ const fr: Messages = {
 		},
 		spoilersHelp: 'Seulement pour les œuvres de ta bibliothèque.',
 		badSpoilers: 'Réglage de spoilers inconnu.',
+		bookUnit: 'Livres',
+		bookUnits: {
+			pages: { label: 'Suivre par page', help: 'Page 120 / 352.' },
+			chapters: {
+				label: 'Suivre par chapitre',
+				help: 'Chapitre 4 / 13 : pratique sur liseuse, où les numéros de page ne veulent pas dire grand-chose.'
+			}
+		},
+		bookUnitHelp:
+			'Pour les livres que tu ajoutes désormais. Chaque livre peut changer depuis sa page, et garde sa progression.',
+		badBookUnit: 'Unité de lecture inconnue.',
 		notifications: 'Notifications de sorties',
 		notificationsHelp:
 			'Chaque matin, les épisodes du jour des séries et anime que tu suis (à voir, en cours ou en pause).',

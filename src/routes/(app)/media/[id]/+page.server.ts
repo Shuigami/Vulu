@@ -48,7 +48,9 @@ import {
 } from '#lib/server/episodes.ts';
 import { likeReview, mediaEntries, ratingSummary } from '#lib/server/social.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { fromScale, isEntryStatus } from '#lib/labels.ts';
+import { fromScale, isBookUnit, isEntryStatus } from '#lib/labels.ts';
+import { bookEditions, chapterSuggestion, setBookUnit, setEdition } from '#lib/server/books.ts';
+import type { BookEdition } from '#lib/server/providers/types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const parseId = (raw: string, locale: Locale) => {
@@ -150,6 +152,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	return {
 		media: m,
 		entry: entry ?? null,
+		// A book by chapter without its count (#167): what to suggest
+		chapterHint:
+			m.type === 'book' && entry?.bookUnit === 'chapters' && !entry.totalUnitsOverride
+				? await chapterSuggestion(db, id, entry.edition)
+				: null,
 		externalIds,
 		upcoming,
 		/** Between seasons, the announced one (#152) */
@@ -178,6 +185,15 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		by: url.searchParams.get('par')?.slice(0, 30) ?? null
 	};
 };
+
+/** The user's entry id for a work, null when it is not in their library. */
+async function entryOf(userId: string, mediaId: number) {
+	const [row] = await db
+		.select({ id: libraryEntries.id })
+		.from(libraryEntries)
+		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, mediaId)));
+	return row?.id ?? null;
+}
 
 /** Validates the library form; returns the fields or an error message (in `locale`, shown in the UI). */
 function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): EntryPatch | string {
@@ -404,6 +420,37 @@ export const actions: Actions = {
 			!row ||
 			!(await removeView(db, userId, { entryId: row.id, mediaId, status: row.status }, eventId))
 		)
+			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// A book tracked by page or by chapter (#167), its progress carried over
+	bookUnit: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const unit = form.get('unit');
+		const chapters = Number(form.get('chapters') || 0);
+		if (!isBookUnit(unit) || !Number.isInteger(chapters) || chapters < 0 || chapters > 10_000)
+			return fail(400);
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		if (!entryId || !(await setBookUnit(db, userId, entryId, unit, chapters || null)))
+			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// The edition read (#168), picked among the work's (from the cached list, never the client's
+	// copy); an empty key goes back to the work
+	edition: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const key = String((await request.formData()).get('key') ?? '');
+		const mediaId = parseId(params.id, locals.locale);
+		const entryId = await entryOf(userId, mediaId);
+		if (!entryId) error(404, messages(locals.locale).errors.entryNotFound);
+		let edition: BookEdition | null = null;
+		if (key) {
+			const editions = await bookEditions(db, await getBoss(), mediaId).catch(() => null);
+			edition = editions?.find((e) => e.key === key) ?? null;
+			if (!edition) return fail(400);
+		}
+		if (!(await setEdition(db, userId, entryId, edition)))
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 

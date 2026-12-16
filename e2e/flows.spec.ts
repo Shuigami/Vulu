@@ -767,3 +767,27 @@ test('the latest progress row can be deleted with the progress it made (#164)', 
 	await expect(journal.getByText(/^Pages/)).toBeHidden();
 	await expect(journal.getByText('Started')).toBeVisible();
 });
+
+test('a book switched to chapters mid-read keeps its place, and +1 reads a chapter (#167)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Chapters ${unique()}`;
+	const mediaId = await seedMedia('book', title, 320);
+	const entryId = await seedInProgress(user.id, mediaId);
+	await seedProgress(user.id, entryId, 160);
+
+	await page.goto(`/media/${mediaId}`);
+	await page.getByRole('button', { name: 'Track by chapter' }).click();
+	await page.getByRole('spinbutton', { name: 'Chapters in this book' }).fill('12');
+	await expect(page.getByText('Your progress becomes chapter 6.')).toBeVisible();
+	await page.getByRole('button', { name: 'Track by chapter' }).last().click();
+	await expect(page.locator('#progress')).toHaveValue('6');
+	await expect(page.getByRole('button', { name: 'Track by page' })).toBeVisible();
+
+	await page.goto('/');
+	await page.getByRole('button', { name: `+1 chapter for ${title}` }).click();
+	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
+		'7 / 12'
+	);
+});

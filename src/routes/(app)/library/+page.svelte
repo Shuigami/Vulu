@@ -11,7 +11,14 @@
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import StartHere from '#lib/components/StartHere.svelte';
 	import NewEpisodes from '#lib/components/NewEpisodes.svelte';
-	import { BELL_OFF, ENTRY_STATUSES, MEDIA_TYPES, toScale, type EntryStatus } from '#lib/labels.ts';
+	import {
+		BELL_OFF,
+		ENTRY_STATUSES,
+		MEDIA_TYPES,
+		toScale,
+		unitType,
+		type EntryStatus
+	} from '#lib/labels.ts';
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -335,7 +342,7 @@
 		{#if data.view === 'list'}
 			<ul class="-mt-3 flex flex-col divide-y divide-line">
 				{#each data.entries as e, index (e.id)}
-					{@const unit = m.unit[e.type]}
+					{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
 					{@const progress = bumped[e.id] ?? e.progress}
 					{@const position = seasonPosition(e.seasons, progress)}
 					{@const canBump =
@@ -417,7 +424,7 @@
 				class="grid [grid-template-columns:repeat(auto-fill,minmax(100px,1fr))] gap-x-3 gap-y-5 sm:[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))] sm:gap-x-5 sm:gap-y-7"
 			>
 				{#each data.entries as e, index (e.id)}
-					{@const unit = m.unit[e.type]}
+					{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
 					{@const progress = bumped[e.id] ?? e.progress}
 					{@const position = seasonPosition(e.seasons, progress)}
 					{@const bar = position

@@ -40,6 +40,8 @@ CREATE TABLE users (
   rating_scale  smallint NOT NULL DEFAULT 5 CHECK (rating_scale IN (5, 10, 100)),
   spoilers      text NOT NULL DEFAULT 'blur'      -- épisodes non vus floutés (#125)
                 CHECK (spoilers IN ('off', 'blur', 'titles')),
+  book_unit     text NOT NULL DEFAULT 'pages'     -- livres suivis par page ou par chapitre (#167)
+                CHECK (book_unit IN ('pages', 'chapters')),
   profile_visibility visibility NOT NULL DEFAULT 'public',
   favorite_order bigint[] NOT NULL DEFAULT '{}',       -- ordre des favoris sur le profil (ids de media)
   plan          text NOT NULL DEFAULT 'free',          -- prêt pour le freemium
@@ -214,7 +216,9 @@ CREATE TABLE library_entries (
   progress            integer NOT NULL DEFAULT 0 CHECK (progress >= 0),            -- épisodes / chapitres / pages
   progress_secondary  integer NOT NULL DEFAULT 0 CHECK (progress_secondary >= 0),  -- volumes / saisons
   repeat_count        integer NOT NULL DEFAULT 0,  -- revisionnages / relectures
-  total_units_override integer CHECK (total_units_override >= 0),  -- pages de l'édition lue, si elle diffère du catalogue
+  total_units_override integer CHECK (total_units_override >= 0),  -- total dans l'unité de l'entrée : pages de l'édition lue (#85), chapitres (#167)
+  book_unit           text CHECK (book_unit IN ('pages', 'chapters')),  -- livres (#167) : NULL = pages, figé à l'ajout
+  edition             jsonb,                  -- livres (#168) : édition Open Library lue (couverture, titre, pages)
   started_on          date,
   completed_on        date,                   -- 1er du mois / de l'année selon la précision, NULL si inconnue
   completed_precision date_precision NOT NULL DEFAULT 'day',
