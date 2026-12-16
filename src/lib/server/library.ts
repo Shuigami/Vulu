@@ -1,10 +1,17 @@
 // Library entries: current state in library_entries, history in activity_events (docs/v1-spec.md).
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, like, notLike, or, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, like, notLike, or, isNull, sql } from 'drizzle-orm';
 import type { MediaType } from '../labels';
 import { dayKey } from './calendar';
 import type { Db } from './db';
-import { activityEvents, libraryEntries, media, mediaTitles } from './db/schema';
+import {
+	activityEvents,
+	episodeViews,
+	episodes,
+	libraryEntries,
+	media,
+	mediaTitles
+} from './db/schema';
 
 type Entry = typeof libraryEntries.$inferSelect;
 type EventInsert = typeof activityEvents.$inferInsert;
@@ -656,6 +663,7 @@ export function listEntries(
 }
 
 type JournalRow = {
+	id: number;
 	kind: string;
 	amount: number | null;
 	progressAfter: number | null;
@@ -669,8 +677,8 @@ type JournalRow = {
  * follow each other (episode 3, then 4, then 5) become one range, labelled by the progress they
  * reached. Events logged before `progress_after` stay as they are.
  */
-export function groupJournal<T extends JournalRow>(rows: T[]): T[] {
-	const out: T[] = [];
+export function groupJournal<T extends JournalRow>(rows: T[]): (T & { ids: number[] })[] {
+	const out: (T & { ids: number[] })[] = [];
 	for (const r of rows) {
 		const g = out.at(-1);
 		if (
@@ -684,8 +692,155 @@ export function groupJournal<T extends JournalRow>(rows: T[]): T[] {
 			dayKey(g.occurredAt) === dayKey(r.occurredAt)
 		) {
 			// A range has no single episode
-			out[out.length - 1] = { ...g, amount: (g.amount ?? 0) + (r.amount ?? 0), episodeId: null };
-		} else out.push(r);
+			out[out.length - 1] = {
+				...g,
+				amount: (g.amount ?? 0) + (r.amount ?? 0),
+				episodeId: null,
+				ids: [...g.ids, r.id]
+			};
+		} else out.push({ ...r, ids: [r.id] });
 	}
 	return out;
+}
+
+// Journal deletions (#164): the events only, never the entry (progress, status, score and dates
+// are edited from the tracking card). Stats, the recap and feeds read the journal, so the events
+// leave them; reactions and comments go with them (cascade). Completions stay: the viewings list
+// removes them (`removeView`, one repeat less, the current run's kept).
+const forgettable = (userId: string, mediaId: number) =>
+	and(
+		eq(activityEvents.userId, userId),
+		eq(activityEvents.mediaId, mediaId),
+		sql`${activityEvents.kind} <> 'completed'`
+	);
+
+/** Deletes some of the user's journal events of a work (a row, grouped rows: all of theirs). */
+export async function deleteEvents(db: Db, userId: string, mediaId: number, ids: number[]) {
+	if (!ids.length) return 0;
+	const deleted = await db
+		.delete(activityEvents)
+		.where(and(forgettable(userId, mediaId), inArray(activityEvents.id, ids)))
+		.returning({ id: activityEvents.id });
+	return deleted.length;
+}
+
+/** Deletes the user's whole journal of a work, completions aside. */
+export async function clearJournal(db: Db, userId: string, mediaId: number) {
+	const deleted = await db
+		.delete(activityEvents)
+		.where(forgettable(userId, mediaId))
+		.returning({ id: activityEvents.id });
+	return deleted.length;
+}
+
+const PROGRESS_KINDS = ['episode', 'chapter', 'pages'];
+
+/** The journal row a deletion can also take back (#164), and where the progress goes back to. */
+export type Rewind = {
+	/** The journal row (its newest event, as `groupJournal` ids it). */
+	rowId: number;
+	/** Its events and those the same changes logged with them (completion, start). */
+	ids: number[];
+	/** The progress before the row. */
+	to: number;
+	/** The row started the work: it goes back to planned. */
+	restart: boolean;
+};
+
+/**
+ * The latest progress row, when taking it back is unambiguous: nothing was logged after its
+ * changes, and the progress is still the one it reached (a Jellyfin scrobble of the wrong show,
+ * a +1 too many). Older rows, statuses and ratings are only deleted, never taken back.
+ */
+export async function rewindable(db: Db, userId: string, mediaId: number): Promise<Rewind | null> {
+	const [entry] = await db
+		.select({ progress: libraryEntries.progress })
+		.from(libraryEntries)
+		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, mediaId)));
+	if (!entry) return null;
+	// In the order they were logged: one change's events share its transaction's moment
+	const events = await db
+		.select({
+			id: activityEvents.id,
+			kind: activityEvents.kind,
+			amount: activityEvents.amount,
+			progressAfter: activityEvents.progressAfter,
+			episodeId: activityEvents.episodeId,
+			source: activityEvents.source,
+			occurredAt: activityEvents.occurredAt
+		})
+		.from(activityEvents)
+		.where(and(eq(activityEvents.userId, userId), eq(activityEvents.mediaId, mediaId)))
+		.orderBy(desc(activityEvents.id))
+		.limit(60);
+	return rewindOf(events, entry.progress);
+}
+
+type LoggedEvent = Parameters<typeof groupJournal>[0][number];
+
+/** `rewindable` on the work's latest events (newest logged first); pure, for the tests. */
+export function rewindOf(events: LoggedEvent[], progress: number): Rewind | null {
+	const at = events.findIndex((e) => PROGRESS_KINDS.includes(e.kind));
+	const last = events[at];
+	if (!last || last.progressAfter === null || last.progressAfter !== progress) return null;
+	const sameChange = (e: LoggedEvent, of: LoggedEvent) =>
+		['completed', 'started'].includes(e.kind) && e.occurredAt.getTime() === of.occurredAt.getTime();
+	// Logged after it: only what its own change logged with it (a completion, a start)
+	if (!events.slice(0, at).every((e) => sameChange(e, last))) return null;
+	const row = groupJournal(events.slice(at))[0];
+	const oldest = events.find((e) => e.id === row.ids.at(-1))!;
+	// The event logged just after the row's oldest one, if its change started the work
+	const after = events[events.indexOf(oldest) - 1];
+	const to = row.progressAfter! - (row.amount ?? 0);
+	const restart = to === 0 && !!after && after.kind === 'started' && sameChange(after, oldest);
+	return {
+		rowId: row.id,
+		ids: [
+			...events.slice(0, at).map((e) => e.id),
+			...row.ids,
+			...(restart && !row.ids.includes(after.id) ? [after.id] : [])
+		].filter((id, i, all) => all.indexOf(id) === i),
+		to,
+		restart
+	};
+}
+
+/**
+ * Deletes the latest progress row and takes the progress back to where it was before it; the
+ * status follows (a completion it made is undone, a start it made goes back to planned). The
+ * episodes past it are not seen any more in the current run. False when the row cannot be taken
+ * back (any more).
+ */
+export async function rewindJournal(db: Db, userId: string, mediaId: number, rowId: number) {
+	const rewind = await rewindable(db, userId, mediaId);
+	if (!rewind || rewind.rowId !== rowId) return false;
+	const [entry] = await db
+		.select({
+			id: libraryEntries.id,
+			status: libraryEntries.status,
+			startedOn: libraryEntries.startedOn
+		})
+		.from(libraryEntries)
+		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, mediaId)));
+	const patch: EntryPatch = { progress: rewind.to };
+	if (rewind.restart) Object.assign(patch, { status: 'planned', startedOn: null });
+	else if (entry.status === 'completed') patch.status = 'in_progress';
+	const ok = await updateEntry(db, userId, entry.id, patch, { revert: rewind.ids });
+	if (ok !== true) return false;
+	await db.delete(episodeViews).where(
+		and(
+			eq(episodeViews.userId, userId),
+			entry.startedOn
+				? gte(episodeViews.viewedAt, new Date(`${entry.startedOn}T00:00:00Z`))
+				: undefined,
+			inArray(
+				episodeViews.episodeId,
+				db
+					.select({ id: episodes.id })
+					.from(episodes)
+					.where(and(eq(episodes.mediaId, mediaId), gt(episodes.absoluteNumber, rewind.to)))
+			)
+		)
+	);
+	return true;
 }

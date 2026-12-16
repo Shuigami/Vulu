@@ -1153,6 +1153,32 @@ export default {
 		journalChapters: (from: number, to: number) => `Chapters ${from} – ${to}`,
 		journalPage: (n: number) => `Page ${n}`,
 		journalPages: (from: number, to: number) => `Pages ${from} – ${to}`,
+		journalNote:
+			'Deleting a row only changes the journal and your stats: progress, status and score stay as they are.',
+		journalMenu: 'Options for this journal row',
+		journalDelete: 'Delete',
+		journalViewing: 'Remove viewings from the list above',
+		journalDeleted: 'Deleted from your journal',
+		journalUndo: 'Undo',
+		journalClear: 'Clear my journal',
+		journalClearAsk:
+			'Delete every row of this journal? Your stats change and it cannot be undone. Progress, status, score and viewings stay.',
+		journalClearYes: 'Clear it',
+		journalCancel: 'Cancel',
+		/** Where a deletion takes the progress back: "S1E4", "chapter 40", "page 120" */
+		journalTo: (kind: string, n: number, name?: string): string =>
+			kind === 'chapter'
+				? `chapter ${n}`
+				: kind === 'pages'
+					? `page ${n}`
+					: (name ?? `episode ${n}`),
+		journalRewind: (to: string) => `Delete and go back to ${to}`,
+		journalRewindStart: 'Delete and go back to the start',
+		journalRewindPlanned: 'Delete and go back to Planned',
+		journalRewound: (to: string) => `Deleted, back to ${to}`,
+		journalRewoundStart: 'Deleted, back to the start',
+		journalRewoundPlanned: 'Deleted, back to Planned',
+		journalFailed: 'The journal could not be changed, try again',
 		credits: (type: string): string =>
 			type === 'book' || type === 'manga'
 				? 'Authors'
