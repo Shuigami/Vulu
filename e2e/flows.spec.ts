@@ -338,7 +338,8 @@ test('a book series opened from the search moves from one volume to the next (#1
 	for (const n of [1, 2, 3]) ids.push(await seedMedia('book', `${series} Tome ${n}`, 200));
 
 	await page.goto(`/search?q=${encodeURIComponent(series)}`);
-	await expect(page.getByText('3 volumes')).toBeVisible();
+	// Its own row: the fuzzy search also finds the sagas of earlier runs (retries, a reused database)
+	await expect(page.locator('li', { hasText: series }).getByText('3 volumes')).toBeVisible();
 	await page
 		.getByRole('link', { name: new RegExp(`${series} Tome 1`) })
 		.first()
