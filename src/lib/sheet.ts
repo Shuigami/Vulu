@@ -83,9 +83,15 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 	}
 
 	// The browser must not take the drag for a scroll, unless the sheet is taller than the screen
-	// (then it scrolls, and is closed with its button or a tap outside)
+	// (then it scrolls, and is closed with its button or a tap outside). A sheet with a list that
+	// scrolls inside it ([data-sheet-scroll]) keeps the default: iOS applies a `none` to everything
+	// inside, list included; such a sheet gives its fixed parts `touch-action: pan-x` instead, so
+	// vertical drags there still reach the sheet.
 	const fit = () =>
-		(dialog.style.touchAction = dialog.scrollHeight > dialog.clientHeight + 1 ? '' : 'none');
+		(dialog.style.touchAction =
+			dialog.querySelector('[data-sheet-scroll]') || dialog.scrollHeight > dialog.clientHeight + 1
+				? ''
+				: 'none');
 	const observer = new ResizeObserver(fit);
 	observer.observe(dialog);
 

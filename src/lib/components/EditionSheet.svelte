@@ -144,43 +144,53 @@
 	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:h-[85dvh] max-md:max-h-none max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:max-h-[80vh] md:w-[34rem] md:rounded-2xl md:border"
 >
 	<div class="flex h-full max-h-[inherit] flex-col gap-3 p-4 pb-0 sm:p-5 sm:pb-0">
-		<span aria-hidden="true" class="h-1.5 w-10 shrink-0 self-center rounded-full bg-line md:hidden"
-		></span>
-		<h2 id="edition-sheet-title" class="shrink-0 h2">{m.books.editionsTitle}</h2>
-		{#if editions?.length}
-			<input
-				type="search"
-				bind:value={query}
-				placeholder={m.books.editionsFilter}
-				aria-label={m.books.editionsFilter}
-				class="field shrink-0"
-			/>
-			{#if languages.length > 1}
-				<div role="radiogroup" aria-label={m.books.language} class="scroll-row shrink-0">
-					<button
-						type="button"
-						role="radio"
-						aria-checked={language === ''}
-						class={language === '' ? 'chip-on' : 'chip'}
-						onclick={() => (language = '')}>{m.books.allLanguages}</button
+		<!-- The fixed top drags the sheet down (the list scrolls, see data-sheet-scroll) -->
+		<div class="flex shrink-0 touch-pan-x flex-col gap-3">
+			<span
+				aria-hidden="true"
+				class="h-1.5 w-10 shrink-0 self-center rounded-full bg-line md:hidden"
+			></span>
+			<h2 id="edition-sheet-title" class="shrink-0 h2">{m.books.editionsTitle}</h2>
+			{#if editions?.length}
+				<input
+					type="search"
+					bind:value={query}
+					placeholder={m.books.editionsFilter}
+					aria-label={m.books.editionsFilter}
+					class="field shrink-0"
+				/>
+				{#if languages.length > 1}
+					<div
+						role="radiogroup"
+						aria-label={m.books.language}
+						class="scroll-row shrink-0 touch-pan-x"
 					>
-					{#each languages as [code, n] (code)}
 						<button
 							type="button"
 							role="radio"
-							aria-checked={language === code}
-							class={language === code ? 'chip-on' : 'chip'}
-							onclick={() => (language = code)}>{languageName(code)} · {n}</button
+							aria-checked={language === ''}
+							class={language === '' ? 'chip-on' : 'chip'}
+							onclick={() => (language = '')}>{m.books.allLanguages}</button
 						>
-					{/each}
-				</div>
+						{#each languages as [code, n] (code)}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={language === code}
+								class={language === code ? 'chip-on' : 'chip'}
+								onclick={() => (language = code)}>{languageName(code)} · {n}</button
+							>
+						{/each}
+					</div>
+				{/if}
 			{/if}
-		{/if}
+		</div>
 
 		<!-- The list runs to the bottom edge: the home bar's (or the keyboard's) room is inside it -->
 		<ul
 			class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))]"
 			data-no-swipe
+			data-sheet-scroll
 		>
 			<li>
 				<button
