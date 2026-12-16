@@ -2,11 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray, like } from 'drizzle-orm';
 import { PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { importMedia, searchProvider, upsertMedia, type Providers } from './catalogue';
+import {
+	importMedia,
+	mediaWithoutCredits,
+	searchProvider,
+	staleCredits,
+	upsertMedia,
+	type Providers
+} from './catalogue';
 import { createDb } from './db';
 import { media, mediaExternalIds, mediaTitles, providerCache } from './db/schema';
 import { requestJob } from './jobs';
-import type { ProviderClient, ProviderMedia } from './providers/types';
+import { CREDITS_VERSION, type ProviderClient, type ProviderMedia } from './providers/types';
 
 // Integration test: needs a migrated database (pnpm db:up && pnpm db:migrate).
 const url = process.env.DATABASE_URL;
@@ -102,6 +109,25 @@ describe('upsertMedia', () => {
 	it('does not create duplicates under concurrent imports', async () => {
 		const ids = await Promise.all([1, 2, 3].map(() => upsertMedia(db, book(id(4), 'Race'))));
 		expect(new Set(ids).size).toBe(1);
+	});
+});
+
+describe('stale details (#156, #165)', () => {
+	const credits = { v: CREDITS_VERSION, crew: [], cast: [] };
+	it('fetches works again until their provider ratings were asked once', async () => {
+		expect(staleCredits({ credits })).toBe(true);
+		expect(staleCredits({ credits, ratings: [] })).toBe(false);
+		expect(staleCredits({ ratings: [] })).toBe(true);
+
+		const withExtra = (n: number, extra: Record<string, unknown>) => {
+			const b = book(id(n), `Stale ${n}`);
+			return upsertMedia(db, { ...b, media: { ...b.media, extra } });
+		};
+		const before = await withExtra(20, { credits });
+		const done = await withExtra(21, { credits, ratings: [] });
+		const rows = await mediaWithoutCredits(db, before - 1, 1000);
+		expect(rows.map((r) => r.id)).toContain(before);
+		expect(rows.map((r) => r.id)).not.toContain(done);
 	});
 });
 

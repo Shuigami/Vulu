@@ -34,7 +34,7 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
-	import type { Credits } from '#lib/server/providers/types.ts';
+	import type { Credits, ProviderRating } from '#lib/server/providers/types.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { longpress } from '#lib/longpress.ts';
@@ -65,8 +65,19 @@
 			authors?: string[];
 			format?: string;
 			credits?: Credits;
+			ratings?: ProviderRating[];
 		}
 	);
+	// What TMDB, AniList and Open Library users think (#165), in the viewer's scale
+	const providerRatings = $derived(Array.isArray(extra.ratings) ? extra.ratings : []);
+	const compact = $derived(
+		new Intl.NumberFormat(intlLocale[i18n.locale], {
+			notation: 'compact',
+			maximumFractionDigits: 1
+		})
+	);
+	const providerScore = (score: number) =>
+		scale === 100 ? Math.round(score) : toScale(score, scale);
 	const makers = $derived((work.type === 'book' ? extra.authors : extra.studios) ?? []);
 	const sourceUrl = $derived.by(() => {
 		const id = data.externalIds[0];
@@ -623,6 +634,30 @@
 						>
 						{m.cards.ratings(data.ratings.count)}
 					</a>
+				{/if}
+				{#if providerRatings.length}
+					<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label={m.media.providerRatings}>
+						{#each providerRatings as r (r.source)}
+							<li>
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link -->
+								<a
+									href={r.url}
+									rel="external"
+									class="flex items-baseline gap-1.5 text-muted no-underline hover:text-ink"
+									title={m.media.providerRatingTitle(m.media.providerName[r.source])}
+								>
+									<span class="font-semibold text-ink">{m.media.providerName[r.source]}</span>
+									<span class="font-bold text-ink"
+										>{providerScore(r.score)}<span class="font-semibold text-muted">/{scale}</span
+										></span
+									>
+									{#if r.votes !== null}<span class="text-[13px]"
+											>{m.media.providerVotes(r.source, r.votes, compact.format(r.votes))}</span
+										>{/if}
+								</a>
+							</li>
+						{/each}
+					</ul>
 				{/if}
 				{#if extra.genres?.length}
 					<ul class="flex flex-wrap gap-1.5" aria-label={m.media.genres}>

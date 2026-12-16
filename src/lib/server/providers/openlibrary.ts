@@ -5,6 +5,7 @@ import {
 	CREDITS_VERSION,
 	mergeCrew,
 	plainText,
+	providerRating,
 	uniqueTitles,
 	type Credits,
 	type Person,
@@ -25,6 +26,8 @@ type SearchDoc = {
 	cover_i?: number;
 	number_of_pages_median?: number;
 	language?: string[];
+	ratings_average?: number;
+	ratings_count?: number;
 };
 type Work = {
 	key: string;
@@ -37,7 +40,7 @@ type Work = {
 };
 
 const SEARCH_FIELDS =
-	'key,title,author_name,author_key,first_publish_year,cover_i,number_of_pages_median';
+	'key,title,author_name,author_key,first_publish_year,cover_i,number_of_pages_median,ratings_average,ratings_count';
 // `default=false`: a 404 instead of a blank image when the author has no photo (the page shows initials)
 const authorPhoto = (key: string | undefined, size: 'M' | 'L' = 'M') =>
 	key ? `https://covers.openlibrary.org/a/olid/${key}-${size}.jpg?default=false` : null;
@@ -54,6 +57,11 @@ const credits = (d: SearchDoc | undefined): Credits => ({
 	cast: []
 });
 const workId = (key: string) => key.replace('/works/', '');
+// Readers' stars (1-5), from the search index (#165)
+const ratings = (d: SearchDoc | undefined) =>
+	d
+		? providerRating('openlibrary', d.ratings_average, 5, d.ratings_count ?? 0, `${BASE}${d.key}`)
+		: [];
 const toResult = (d: SearchDoc): SearchResult => ({
 	provider: 'openlibrary',
 	externalId: workId(d.key),
@@ -103,7 +111,11 @@ export function createOpenLibraryClient(
 							startDate: doc.first_publish_year ? `${doc.first_publish_year}-01-01` : null,
 							posterUrl: cover(doc.cover_i, 'L'),
 							totalUnits: doc.number_of_pages_median ?? null,
-							extra: { authors: doc.author_name ?? [], credits: credits(doc) }
+							extra: {
+								authors: doc.author_name ?? [],
+								credits: credits(doc),
+								ratings: ratings(doc)
+							}
 						},
 						externalIds: [{ provider: 'openlibrary', externalId: workId(doc.key) }],
 						titles: uniqueTitles([{ title: doc.title, locale: null }])
@@ -171,6 +183,7 @@ export function createOpenLibraryClient(
 					extra: {
 						authors: doc?.author_name ?? [],
 						credits: credits(doc),
+						ratings: ratings(doc),
 						subjects: (work.subjects ?? []).slice(0, 20)
 					}
 				},

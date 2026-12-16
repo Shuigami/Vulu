@@ -1157,6 +1157,13 @@ const fr: Messages = {
 		journalRewoundStart: 'Supprimé, retour au début',
 		journalRewoundPlanned: 'Supprimé, retour à Prévu',
 		journalFailed: 'Le journal n’a pas pu être modifié, réessaie',
+		providerRatings: 'Notes sur d’autres sites',
+		providerName: { tmdb: 'TMDB', anilist: 'AniList', openlibrary: 'Open Library' },
+		providerRatingTitle: (site) => `L’avis des membres de ${site}, sur ${site}`,
+		providerVotes: (source, n, count) =>
+			source === 'anilist'
+				? `${count} ${n > 1 ? 'membres' : 'membre'}`
+				: `${count} ${n > 1 ? 'votes' : 'vote'}`,
 		credits: (type: string) =>
 			type === 'book' || type === 'manga'
 				? 'Auteurs'

@@ -593,12 +593,16 @@ export function staleAiringMedia(db: Db, limit = 1000) {
 		.limit(limit);
 }
 
-/** Credits to fetch again: none yet (#156), or stored before people carried their id (#159). */
+/**
+ * Details to fetch again: credits none yet (#156) or stored before people carried their id (#159),
+ * provider ratings never fetched (#165, an empty list once asked).
+ */
 export const staleCredits = (extra: Record<string, unknown>) =>
-	((extra.credits as Credits | undefined)?.v ?? 0) < CREDITS_VERSION;
+	((extra.credits as Credits | undefined)?.v ?? 0) < CREDITS_VERSION ||
+	!Array.isArray(extra.ratings);
 
 /**
- * Works stored before credits (#156) or their people's ids (#159), by id after `after`: the backfill walks them once per
+ * Works stored before credits (#156), their people's ids (#159) or provider ratings (#165), by id after `after`: the backfill walks them once per
  * worker start, so works a provider no longer knows are not fetched again in a loop.
  */
 export function mediaWithoutCredits(db: Db, after: number, limit: number) {
@@ -619,7 +623,8 @@ export function mediaWithoutCredits(db: Db, after: number, limit: number) {
 			.where(
 				and(
 					gt(media.id, after),
-					sql`coalesce((${media.extra} -> 'credits' ->> 'v')::int, 0) < ${CREDITS_VERSION}`
+					sql`(coalesce((${media.extra} -> 'credits' ->> 'v')::int, 0) < ${CREDITS_VERSION}
+						or jsonb_typeof(${media.extra} -> 'ratings') is distinct from 'array')`
 				)
 			)
 			.orderBy(asc(media.id))

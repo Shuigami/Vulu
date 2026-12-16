@@ -1179,6 +1179,13 @@ export default {
 		journalRewoundStart: 'Deleted, back to the start',
 		journalRewoundPlanned: 'Deleted, back to Planned',
 		journalFailed: 'The journal could not be changed, try again',
+		providerRatings: 'Ratings on other sites',
+		providerName: { tmdb: 'TMDB', anilist: 'AniList', openlibrary: 'Open Library' },
+		providerRatingTitle: (site: string) => `What ${site} users think, on ${site}`,
+		providerVotes: (source: string, n: number, count: string): string =>
+			source === 'anilist'
+				? `${count} ${n === 1 ? 'member' : 'members'}`
+				: `${count} ${n === 1 ? (source === 'tmdb' ? 'vote' : 'rating') : source === 'tmdb' ? 'votes' : 'ratings'}`,
 		credits: (type: string): string =>
 			type === 'book' || type === 'manga'
 				? 'Authors'
