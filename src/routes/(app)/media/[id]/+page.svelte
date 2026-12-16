@@ -13,6 +13,7 @@
 	import Marquee from '#lib/components/Marquee.svelte';
 	import MediaSkeleton from '#lib/components/MediaSkeleton.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import ProviderLogo from '#lib/components/ProviderLogo.svelte';
 	import { workmenu } from '#lib/work-menu.svelte.ts';
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
@@ -646,7 +647,8 @@
 									class="flex items-baseline gap-1.5 text-muted no-underline hover:text-ink"
 									title={m.media.providerRatingTitle(m.media.providerName[r.source])}
 								>
-									<span class="font-semibold text-ink">{m.media.providerName[r.source]}</span>
+									<ProviderLogo source={r.source} class="h-6 w-auto shrink-0 self-center" />
+									<span class="sr-only">{m.media.providerName[r.source]}</span>
 									<span class="font-bold text-ink"
 										>{providerScore(r.score)}<span class="font-semibold text-muted">/{scale}</span
 										></span
