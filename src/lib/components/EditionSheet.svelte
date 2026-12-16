@@ -164,6 +164,7 @@
 						role="radiogroup"
 						aria-label={m.books.language}
 						class="scroll-row shrink-0 touch-pan-x"
+						data-no-haptic
 					>
 						<button
 							type="button"
