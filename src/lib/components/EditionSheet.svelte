@@ -191,6 +191,7 @@
 			class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))]"
 			data-no-swipe
 			data-sheet-scroll
+			data-no-haptic
 		>
 			<li>
 				<button

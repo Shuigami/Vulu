@@ -95,8 +95,15 @@ export function haptic(kind: Haptic = 'tap', doc: Document = document) {
  * stops that click and clicks the button instead, so forms and handlers run once as usual.
  */
 function attachSwitch(button: HTMLButtonElement) {
-	// data-stretched: its ::after covers a whole card, which a relative position would shrink
-	if (button.querySelector(`:scope > [${OVERLAY}]`) || button.matches('[data-stretched]')) return;
+	// data-stretched: its ::after covers a whole card, which a relative position would shrink.
+	// data-no-haptic: rows of a scrolling list. iOS takes a finger moving on a switch for a drag
+	// of the switch, never for a scroll: the list would not move, and the row under the finger
+	// would be chosen when it lifts.
+	if (
+		button.querySelector(`:scope > [${OVERLAY}]`) ||
+		button.matches('[data-stretched], [data-no-haptic] button')
+	)
+		return;
 	const doc = button.ownerDocument;
 	const sw = doc.createElement('input');
 	sw.type = 'checkbox';
