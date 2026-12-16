@@ -23,6 +23,9 @@ import {
 	listViews,
 	redateView,
 	removeView,
+	rewindJournal,
+	rewindOf,
+	rewindable,
 	updateEntry
 } from './library';
 
@@ -93,6 +96,49 @@ describe('groupJournal', () => {
 		]);
 		// A grouped row carries every event it groups: deleting it deletes them all (#164)
 		expect(rows.map((r) => r.ids)).toEqual([[6, 5, 4], [3], [2], [1], [0]]);
+	});
+});
+
+describe('rewindOf (#164)', () => {
+	const ev = (
+		id: number,
+		kind: string,
+		amount: number | null,
+		after: number | null,
+		when: string
+	) => ({
+		id,
+		kind,
+		amount,
+		progressAfter: after,
+		episodeId: null,
+		source: 'manual',
+		occurredAt: new Date(when)
+	});
+	// Newest logged first: E1 (started it) yesterday, then E2-E3 tonight, E4 finishing it
+	const day1 = '2026-11-07T20:00:00Z';
+	const log = [
+		ev(6, 'completed', null, null, '2026-11-08T22:00:00Z'),
+		ev(5, 'episode', 1, 4, '2026-11-08T22:00:00Z'),
+		ev(4, 'episode', 1, 3, '2026-11-08T21:00:00Z'),
+		ev(3, 'episode', 1, 2, '2026-11-08T20:00:00Z'),
+		ev(2, 'started', null, null, day1),
+		ev(1, 'episode', 1, 1, day1)
+	];
+
+	it("takes the latest row back with its change's completion", () => {
+		expect(rewindOf(log, 4)).toEqual({ rowId: 5, ids: [6, 5, 4, 3], to: 1, restart: false });
+	});
+
+	it('goes back to planned when the row started the work', () => {
+		expect(rewindOf(log.slice(4), 1)).toEqual({ rowId: 1, ids: [2, 1], to: 0, restart: true });
+	});
+
+	it('refuses when the progress moved since, or something was logged after', () => {
+		expect(rewindOf(log, 3)).toBeNull();
+		const rated = ev(7, 'rated', 80, null, '2026-11-08T23:00:00Z');
+		expect(rewindOf([rated, ...log], 4)).toBeNull();
+		expect(rewindOf([ev(1, 'started', null, null, day1)], 0)).toBeNull();
 	});
 });
 
@@ -623,6 +669,28 @@ describe('library entries in the database', () => {
 		expect(await clearJournal(db, userId, mediaId)).toBe(2);
 		expect((await journal()).map((e) => e.kind)).toEqual(['completed']);
 		expect(await listEntries(db, userId)).toMatchObject([{ status: 'completed', progress: 3 }]);
+	});
+
+	it('takes the latest progress back with its row, only for the owner (#164)', async () => {
+		const { userId, mediaId } = await fixture();
+		const other = await fixture();
+		const entryId = await addToLibrary(db, userId, mediaId);
+		await updateEntry(db, userId, entryId, { status: 'in_progress' });
+		await updateEntry(db, userId, entryId, { progress: 3 });
+		const rewind = await rewindable(db, userId, mediaId);
+		// The last episodes finished it: their completion goes too, the start stays
+		expect(rewind).toMatchObject({ to: 0, restart: false });
+		expect(await rewindJournal(db, other.userId, mediaId, rewind!.rowId)).toBe(false);
+		expect(await rewindJournal(db, userId, mediaId, rewind!.rowId + 1)).toBe(false);
+		expect(await rewindJournal(db, userId, mediaId, rewind!.rowId)).toBe(true);
+		expect(await listEntries(db, userId)).toMatchObject([{ status: 'in_progress', progress: 0 }]);
+		const kinds = await db
+			.select({ kind: activityEvents.kind })
+			.from(activityEvents)
+			.where(eq(activityEvents.userId, userId));
+		expect(kinds.map((k) => k.kind)).toEqual(['started']);
+		// Nothing left to take back
+		expect(await rewindable(db, userId, mediaId)).toBeNull();
 	});
 
 	it("refuses to update another user's entry", async () => {

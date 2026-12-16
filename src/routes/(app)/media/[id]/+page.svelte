@@ -173,18 +173,21 @@
 	// few seconds; the deletion is only sent then (or when leaving the page), so undoing is free
 	const UNDO_MS = 6000;
 	let journalMenu = $state<number | null>(null);
-	let pendingForget = $state<Record<number, string>>({});
+	// Per row: its event ids, or the rewind (the latest progress row taken back with its progress)
+	let pendingForget = $state<Record<number, { ids: string; rewind: boolean }>>({});
 	// Timers only, never drawn
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const forgetTimers = new Map<number, ReturnType<typeof setTimeout>>();
 	function sendForget(rowId: number, keepalive = false) {
 		clearTimeout(forgetTimers.get(rowId));
 		forgetTimers.delete(rowId);
-		const ids = pendingForget[rowId];
-		if (!ids) return;
+		const pending = pendingForget[rowId];
+		if (!pending) return;
 		const body = new FormData();
-		body.set('ids', ids);
-		const sent = fetch(`/media/${work.id}?/forgetEvent`, {
+		if (pending.rewind) body.set('rowId', String(rowId));
+		else body.set('ids', pending.ids);
+		const action = pending.rewind ? 'rewindEvent' : 'forgetEvent';
+		const sent = fetch(`/media/${work.id}?/${action}`, {
 			method: 'POST',
 			body,
 			keepalive,
@@ -205,9 +208,9 @@
 				delete pendingForget[rowId];
 			});
 	}
-	function forget(e: { id: number; ids: number[] }) {
+	function forget(e: { id: number; ids: number[] }, rewind = false) {
 		journalMenu = null;
-		pendingForget[e.id] = e.ids.join(',');
+		pendingForget[e.id] = { ids: e.ids.join(','), rewind };
 		done();
 		forgetTimers.set(
 			e.id,
@@ -225,6 +228,23 @@
 	};
 	beforeNavigate(flushForget);
 	onDestroy(flushForget);
+	/** Where taking the latest progress row back leads (#164): "S1E4", "chapter 40", "page 120". */
+	const rewindTo = $derived.by(() => {
+		const r = data.rewind;
+		if (!r) return null;
+		if (r.restart)
+			return { ask: m.media.journalRewindPlanned, done: m.media.journalRewoundPlanned };
+		if (r.to === 0) return { ask: m.media.journalRewindStart, done: m.media.journalRewoundStart };
+		const ep = byAbsolute.get(r.to);
+		const name =
+			ep &&
+			(ep.s.number === null
+				? m.episode.absolute(ep.number)
+				: m.episode.season(ep.s.number, ep.number));
+		const kind = data.journal.find((e) => e.id === r.rowId)?.kind ?? 'episode';
+		const to = m.media.journalTo(kind, r.to, name || undefined);
+		return { ask: m.media.journalRewind(to), done: m.media.journalRewound(to) };
+	});
 	let clearAsk = $state(false);
 	// Swiping to the next work reuses this page: menus and questions do not follow
 	$effect(() => {
@@ -1775,7 +1795,11 @@
 									</div>
 									<p class="flex flex-wrap items-baseline gap-x-3 pb-4 text-[13px] text-muted">
 										<span class="line-through">{journalLabel(e)}</span>
-										<span>{m.media.journalDeleted}</span>
+										<span
+											>{pendingForget[e.id].rewind && rewindTo
+												? rewindTo.done
+												: m.media.journalDeleted}</span
+										>
 										<button
 											type="button"
 											class="cursor-pointer font-semibold text-accent hover:underline"
@@ -1825,6 +1849,13 @@
 														class="btn-ghost min-h-8 text-[13px] text-danger"
 														onclick={() => forget(e)}>{m.media.journalDelete}</button
 													>
+													{#if data.rewind?.rowId === e.id && rewindTo}
+														<button
+															type="button"
+															class="btn-ghost min-h-8 text-[13px] text-danger"
+															onclick={() => forget(e, true)}>{rewindTo.ask}</button
+														>
+													{/if}
 												{/if}
 												<button
 													type="button"

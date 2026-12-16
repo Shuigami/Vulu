@@ -1144,6 +1144,18 @@ const fr: Messages = {
 			'Supprimer toutes les lignes de ce journal ? Tes stats changent et ce n’est pas réversible. Progression, statut, note et visionnages restent.',
 		journalClearYes: 'Le vider',
 		journalCancel: 'Annuler',
+		journalTo: (kind, n, name) =>
+			kind === 'chapter'
+				? `au chapitre ${n}`
+				: kind === 'pages'
+					? `à la page ${n}`
+					: `à ${name ?? `l’épisode ${n}`}`,
+		journalRewind: (to) => `Supprimer et revenir ${to}`,
+		journalRewindStart: 'Supprimer et revenir au début',
+		journalRewindPlanned: 'Supprimer et revenir à Prévu',
+		journalRewound: (to) => `Supprimé, retour ${to}`,
+		journalRewoundStart: 'Supprimé, retour au début',
+		journalRewoundPlanned: 'Supprimé, retour à Prévu',
 		journalFailed: 'Le journal n’a pas pu être modifié, réessaie',
 		credits: (type: string) =>
 			type === 'book' || type === 'manga'

@@ -726,7 +726,7 @@ test('journal rows are deleted with an undo, then the whole journal is cleared (
 
 	// Deleted, then undone: nothing was sent
 	await journal.getByRole('button', { name: 'Options for this journal row' }).first().click();
-	await journal.getByRole('button', { name: 'Delete' }).click();
+	await journal.getByRole('button', { name: 'Delete', exact: true }).click();
 	await journal.getByRole('button', { name: 'Undo' }).click();
 	await expect(journal.getByRole('button', { name: 'Undo' })).toBeHidden();
 	await expect(pages).toBeVisible();
@@ -734,7 +734,7 @@ test('journal rows are deleted with an undo, then the whole journal is cleared (
 	// Deleted for good: both events of the grouped row, the progress stays
 	const sent = page.waitForResponse((r) => r.url().includes('?/forgetEvent') && r.ok());
 	await journal.getByRole('button', { name: 'Options for this journal row' }).first().click();
-	await journal.getByRole('button', { name: 'Delete' }).click();
+	await journal.getByRole('button', { name: 'Delete', exact: true }).click();
 	await sent;
 	await page.reload();
 	await expect(journal.getByText('Started')).toBeVisible();
@@ -744,4 +744,25 @@ test('journal rows are deleted with an undo, then the whole journal is cleared (
 	await journal.getByRole('button', { name: 'Clear my journal' }).click();
 	await journal.getByRole('button', { name: 'Clear it' }).click();
 	await expect(journal).toBeHidden();
+});
+
+test('the latest progress row can be deleted with the progress it made (#164)', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const mediaId = await seedMedia('book', `Book ${unique()}`, 300);
+	const entryId = await seedInProgress(user.id, mediaId);
+	await seedProgress(user.id, entryId, 10);
+	await seedProgress(user.id, entryId, 20);
+	await page.goto(`/media/${mediaId}`);
+	const journal = page.locator('section[aria-labelledby="journal-title"]');
+
+	const sent = page.waitForResponse((r) => r.url().includes('?/rewindEvent') && r.ok());
+	await journal.getByRole('button', { name: 'Options for this journal row' }).first().click();
+	await journal.getByRole('button', { name: 'Delete and go back to the start' }).click();
+	await expect(journal.getByText('Deleted, back to the start')).toBeVisible();
+	await sent;
+	await expect(page.locator('input.progress-slider')).toHaveValue('0');
+	await expect(journal.getByText(/^Pages/)).toBeHidden();
+	await expect(journal.getByText('Started')).toBeVisible();
 });

@@ -26,6 +26,8 @@ import {
 	removeEntry,
 	removeView,
 	rewatchEntry,
+	rewindJournal,
+	rewindable,
 	updateEntry,
 	type EntryPatch
 } from '#lib/server/library.ts';
@@ -115,6 +117,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			: [],
 		entry ? listViews(db, viewerId, id) : []
 	]);
+	// The latest progress row can also take the progress back when deleted (#164)
+	const rewind = entry ? await rewindable(db, viewerId, id) : null;
 	// The completion that ended the current run is dated with the entry (`completedDate`)
 	const currentView =
 		entry?.status === 'completed'
@@ -165,6 +169,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			current: v.id === currentView,
 			when: eventWhen(v.occurredAt, v.precision ?? 'day', locals.locale)
 		})),
+		rewind: rewind && { rowId: rewind.rowId, to: rewind.to, restart: rewind.restart },
 		minutesSpent: time?.minutes ?? 0,
 		lists,
 		volumes: await volumeSiblings(db, m),
@@ -411,6 +416,15 @@ export const actions: Actions = {
 		if (!ids.length || ids.length > 500 || !ids.every((n) => Number.isInteger(n) && n > 0))
 			return fail(400);
 		if (!(await deleteEvents(db, userId, parseId(params.id, locals.locale), ids)))
+			error(404, messages(locals.locale).errors.eventNotFound);
+	},
+
+	// The latest progress row deleted with the progress it made (#164)
+	rewindEvent: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const rowId = Number((await request.formData()).get('rowId'));
+		if (!Number.isInteger(rowId) || rowId <= 0) return fail(400);
+		if (!(await rewindJournal(db, userId, parseId(params.id, locals.locale), rowId)))
 			error(404, messages(locals.locale).errors.eventNotFound);
 	},
 
