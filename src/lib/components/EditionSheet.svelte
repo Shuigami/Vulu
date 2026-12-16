@@ -144,8 +144,9 @@
 	<div
 		class="flex h-full max-h-[inherit] flex-col gap-3 p-4 pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))] sm:p-5"
 	>
-		<span aria-hidden="true" class="h-1.5 w-10 shrink-0 self-center rounded-full bg-line md:hidden"></span>
-		<h2 id="edition-sheet-title" class="h2 shrink-0">{m.books.editionsTitle}</h2>
+		<span aria-hidden="true" class="h-1.5 w-10 shrink-0 self-center rounded-full bg-line md:hidden"
+		></span>
+		<h2 id="edition-sheet-title" class="shrink-0 h2">{m.books.editionsTitle}</h2>
 		{#if editions?.length}
 			<input
 				type="search"
