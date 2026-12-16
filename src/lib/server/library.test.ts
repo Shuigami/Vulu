@@ -10,6 +10,8 @@ import {
 	changeStatus,
 	completionDate,
 	bulkStatus,
+	clearJournal,
+	deleteEvents,
 	countByStatus,
 	entryMedia,
 	groupJournal,
@@ -89,6 +91,8 @@ describe('groupJournal', () => {
 			[1, 1, 0, 1],
 			[0, 1, null, 0]
 		]);
+		// A grouped row carries every event it groups: deleting it deletes them all (#164)
+		expect(rows.map((r) => r.ids)).toEqual([[6, 5, 4], [3], [2], [1], [0]]);
 	});
 });
 
@@ -581,6 +585,44 @@ describe('library entries in the database', () => {
 			.from(libraryEntries)
 			.where(eq(libraryEntries.id, entryId));
 		expect(repeatCount).toBe(1);
+	});
+
+	it('deletes journal events, never the entry, and only the owner (#164)', async () => {
+		const { userId, mediaId } = await fixture();
+		const other = await fixture();
+		const entryId = await addToLibrary(db, userId, mediaId);
+		await updateEntry(db, userId, entryId, { progress: 1 });
+		await updateEntry(db, userId, entryId, { progress: 2 });
+		await updateEntry(db, userId, entryId, { progress: 3 });
+		const journal = () =>
+			db
+				.select({ id: activityEvents.id, kind: activityEvents.kind })
+				.from(activityEvents)
+				.where(eq(activityEvents.userId, userId))
+				.orderBy(activityEvents.id);
+		const events = await journal();
+		expect(events.map((e) => e.kind)).toEqual([
+			'episode',
+			'started',
+			'episode',
+			'episode',
+			'completed'
+		]);
+		const [ep1, , ep2, ep3, completed] = events.map((e) => e.id);
+
+		// Someone else, or another work: nothing goes
+		expect(await deleteEvents(db, other.userId, mediaId, [ep1])).toBe(0);
+		expect(await deleteEvents(db, userId, other.mediaId, [ep1])).toBe(0);
+		// A grouped row: both its events; the completion stays (the viewings list removes it)
+		expect(await deleteEvents(db, userId, mediaId, [ep2, ep3, completed])).toBe(2);
+		expect((await journal()).map((e) => e.id)).toEqual([ep1, events[1].id, completed]);
+		// The entry is as it was
+		expect(await listEntries(db, userId)).toMatchObject([{ status: 'completed', progress: 3 }]);
+
+		expect(await clearJournal(db, other.userId, mediaId)).toBe(0);
+		expect(await clearJournal(db, userId, mediaId)).toBe(2);
+		expect((await journal()).map((e) => e.kind)).toEqual(['completed']);
+		expect(await listEntries(db, userId)).toMatchObject([{ status: 'completed', progress: 3 }]);
 	});
 
 	it("refuses to update another user's entry", async () => {

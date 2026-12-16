@@ -656,6 +656,7 @@ export function listEntries(
 }
 
 type JournalRow = {
+	id: number;
 	kind: string;
 	amount: number | null;
 	progressAfter: number | null;
@@ -669,8 +670,8 @@ type JournalRow = {
  * follow each other (episode 3, then 4, then 5) become one range, labelled by the progress they
  * reached. Events logged before `progress_after` stay as they are.
  */
-export function groupJournal<T extends JournalRow>(rows: T[]): T[] {
-	const out: T[] = [];
+export function groupJournal<T extends JournalRow>(rows: T[]): (T & { ids: number[] })[] {
+	const out: (T & { ids: number[] })[] = [];
 	for (const r of rows) {
 		const g = out.at(-1);
 		if (
@@ -684,8 +685,43 @@ export function groupJournal<T extends JournalRow>(rows: T[]): T[] {
 			dayKey(g.occurredAt) === dayKey(r.occurredAt)
 		) {
 			// A range has no single episode
-			out[out.length - 1] = { ...g, amount: (g.amount ?? 0) + (r.amount ?? 0), episodeId: null };
-		} else out.push(r);
+			out[out.length - 1] = {
+				...g,
+				amount: (g.amount ?? 0) + (r.amount ?? 0),
+				episodeId: null,
+				ids: [...g.ids, r.id]
+			};
+		} else out.push({ ...r, ids: [r.id] });
 	}
 	return out;
+}
+
+// Journal deletions (#164): the events only, never the entry (progress, status, score and dates
+// are edited from the tracking card). Stats, the recap and feeds read the journal, so the events
+// leave them; reactions and comments go with them (cascade). Completions stay: the viewings list
+// removes them (`removeView`, one repeat less, the current run's kept).
+const forgettable = (userId: string, mediaId: number) =>
+	and(
+		eq(activityEvents.userId, userId),
+		eq(activityEvents.mediaId, mediaId),
+		sql`${activityEvents.kind} <> 'completed'`
+	);
+
+/** Deletes some of the user's journal events of a work (a row, grouped rows: all of theirs). */
+export async function deleteEvents(db: Db, userId: string, mediaId: number, ids: number[]) {
+	if (!ids.length) return 0;
+	const deleted = await db
+		.delete(activityEvents)
+		.where(and(forgettable(userId, mediaId), inArray(activityEvents.id, ids)))
+		.returning({ id: activityEvents.id });
+	return deleted.length;
+}
+
+/** Deletes the user's whole journal of a work, completions aside. */
+export async function clearJournal(db: Db, userId: string, mediaId: number) {
+	const deleted = await db
+		.delete(activityEvents)
+		.where(forgettable(userId, mediaId))
+		.returning({ id: activityEvents.id });
+	return deleted.length;
 }

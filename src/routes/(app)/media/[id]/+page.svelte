@@ -3,7 +3,8 @@
 	import Meta from '#lib/components/Meta.svelte';
 	import { tick } from 'svelte';
 	import { deserialize, enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { beforeNavigate, invalidateAll } from '$app/navigation';
+	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/components/Avatar.svelte';
@@ -36,6 +37,7 @@
 	import type { Credits } from '#lib/server/providers/types.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
+	import { longpress } from '#lib/longpress.ts';
 	import { bottombar } from '#lib/bottombar.ts';
 
 	const m = $derived(i18n.m);
@@ -167,6 +169,70 @@
 		if (e.kind === 'rated') return m.media.rated(`${toScale(n, scale)}/${scale}`);
 		return m.media.statusChanged;
 	}
+	// Deleting journal rows (#164): a row leaves at once and its undo stays in its place for a
+	// few seconds; the deletion is only sent then (or when leaving the page), so undoing is free
+	const UNDO_MS = 6000;
+	let journalMenu = $state<number | null>(null);
+	let pendingForget = $state<Record<number, string>>({});
+	// Timers only, never drawn
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const forgetTimers = new Map<number, ReturnType<typeof setTimeout>>();
+	function sendForget(rowId: number, keepalive = false) {
+		clearTimeout(forgetTimers.get(rowId));
+		forgetTimers.delete(rowId);
+		const ids = pendingForget[rowId];
+		if (!ids) return;
+		const body = new FormData();
+		body.set('ids', ids);
+		const sent = fetch(`/media/${work.id}?/forgetEvent`, {
+			method: 'POST',
+			body,
+			keepalive,
+			headers: { 'x-sveltekit-action': 'true' }
+		});
+		if (keepalive) {
+			delete pendingForget[rowId];
+			return;
+		}
+		sent
+			.then(async (res) => {
+				const result = res.ok ? await res.json() : null;
+				if (result?.type !== 'success') toastError(m.media.journalFailed);
+				await invalidateAll();
+			})
+			.catch(() => toastError(m.media.journalFailed))
+			.finally(() => {
+				delete pendingForget[rowId];
+			});
+	}
+	function forget(e: { id: number; ids: number[] }) {
+		journalMenu = null;
+		pendingForget[e.id] = e.ids.join(',');
+		done();
+		forgetTimers.set(
+			e.id,
+			setTimeout(() => sendForget(e.id), UNDO_MS)
+		);
+	}
+	function undoForget(rowId: number) {
+		clearTimeout(forgetTimers.get(rowId));
+		forgetTimers.delete(rowId);
+		delete pendingForget[rowId];
+	}
+	/** Leaving the page (another work, a reload, the tab closed) sends what is still waiting. */
+	const flushForget = () => {
+		for (const rowId of [...forgetTimers.keys()]) sendForget(rowId, true);
+	};
+	beforeNavigate(flushForget);
+	onDestroy(flushForget);
+	let clearAsk = $state(false);
+	// Swiping to the next work reuses this page: menus and questions do not follow
+	$effect(() => {
+		void work.id;
+		journalMenu = null;
+		clearAsk = false;
+	});
+
 	const journalDot: Record<string, string> = {
 		completed: 'bg-success',
 		started: 'bg-success',
@@ -1694,39 +1760,125 @@
 
 			{#if entry && data.journal.length}
 				<section aria-labelledby="journal-title" class="flex flex-col gap-3.5">
-					<h2 id="journal-title" class="h2">{m.media.journal}</h2>
+					<div class="flex flex-col gap-1">
+						<h2 id="journal-title" class="h2">{m.media.journal}</h2>
+						<p class="text-[13px] text-muted">{m.media.journalNote}</p>
+					</div>
 					<ol>
 						{#each data.journal as e (e.id)}
 							{@const ep = journalEpisode(e)}
-							<li class="flex gap-3.5">
-								<div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
-									<span class="mt-1.5 size-2.5 rounded-full {journalDot[e.kind] ?? 'bg-accent'}"
-									></span>
-									<span class="mt-1 w-0.5 flex-1 bg-line"></span>
-								</div>
-								{#if ep}
-									<a
-										href={episodeHref(ep.id)}
-										tabindex="-1"
-										aria-hidden="true"
-										class="mb-4 w-20 shrink-0 self-start"
-										><EpisodeStill src={ep.stillUrl} class="rounded-md" /></a
+							{#if pendingForget[e.id]}
+								<li class="flex gap-3.5" aria-live="polite">
+									<div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
+										<span class="mt-1.5 size-2.5 rounded-full border-2 border-line"></span>
+										<span class="mt-1 w-0.5 flex-1 bg-line"></span>
+									</div>
+									<p class="flex flex-wrap items-baseline gap-x-3 pb-4 text-[13px] text-muted">
+										<span class="line-through">{journalLabel(e)}</span>
+										<span>{m.media.journalDeleted}</span>
+										<button
+											type="button"
+											class="cursor-pointer font-semibold text-accent hover:underline"
+											onclick={() => undoForget(e.id)}>{m.media.journalUndo}</button
+										>
+									</p>
+								</li>
+							{:else}
+								<li
+									class="relative flex gap-3.5"
+									use:longpress={{
+										onpress: () => (journalMenu = e.id),
+										ignore: 'a, button'
+									}}
+								>
+									<div class="flex w-3 shrink-0 flex-col items-center" aria-hidden="true">
+										<span class="mt-1.5 size-2.5 rounded-full {journalDot[e.kind] ?? 'bg-accent'}"
+										></span>
+										<span class="mt-1 w-0.5 flex-1 bg-line"></span>
+									</div>
+									{#if ep}
+										<a
+											href={episodeHref(ep.id)}
+											tabindex="-1"
+											aria-hidden="true"
+											class="mb-4 w-20 shrink-0 self-start"
+											><EpisodeStill src={ep.stillUrl} class="rounded-md" /></a
+										>
+									{/if}
+									<div class="min-w-0 flex-1 pb-4">
+										<p class="font-semibold">
+											{#if ep}<a
+													href={episodeHref(ep.id)}
+													class="text-ink no-underline hover:underline">{journalLabel(e)}</a
+												>{:else}{journalLabel(e)}{/if}
+										</p>
+										<p class="text-[13px] text-muted">
+											{[e.when, sourceLabel[e.source]].filter(Boolean).join(' · ')}
+										</p>
+										{#if journalMenu === e.id}
+											<p class="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
+												{#if e.kind === 'completed'}
+													<span class="text-muted">{m.media.journalViewing}</span>
+												{:else}
+													<button
+														type="button"
+														class="btn-ghost min-h-8 text-[13px] text-danger"
+														onclick={() => forget(e)}>{m.media.journalDelete}</button
+													>
+												{/if}
+												<button
+													type="button"
+													class="btn-ghost min-h-8 text-[13px]"
+													onclick={() => (journalMenu = null)}>{m.media.journalCancel}</button
+												>
+											</p>
+										{/if}
+									</div>
+									<button
+										type="button"
+										class="-mt-1 size-8 shrink-0 cursor-pointer self-start rounded-full text-muted hover:bg-line/50 hover:text-ink"
+										aria-label={m.media.journalMenu}
+										aria-expanded={journalMenu === e.id}
+										onclick={() => (journalMenu = journalMenu === e.id ? null : e.id)}>⋯</button
 									>
-								{/if}
-								<div class="min-w-0 pb-4">
-									<p class="font-semibold">
-										{#if ep}<a
-												href={episodeHref(ep.id)}
-												class="text-ink no-underline hover:underline">{journalLabel(e)}</a
-											>{:else}{journalLabel(e)}{/if}
-									</p>
-									<p class="text-[13px] text-muted">
-										{[e.when, sourceLabel[e.source]].filter(Boolean).join(' · ')}
-									</p>
-								</div>
-							</li>
+								</li>
+							{/if}
 						{/each}
 					</ol>
+					{#if clearAsk}
+						<form
+							method="post"
+							action="?/clearJournal"
+							class="flex flex-col gap-2 card p-3 text-[13px]"
+							use:enhance={() => {
+								for (const rowId of [...forgetTimers.keys()]) undoForget(rowId);
+								return async ({ result, update }) => {
+									clearAsk = false;
+									await update();
+									if (result.type === 'success') done();
+									else toastError(m.media.journalFailed);
+								};
+							}}
+						>
+							<p>{m.media.journalClearAsk}</p>
+							<div class="flex gap-2">
+								<button class="btn-ghost min-h-8 text-[13px] text-danger"
+									>{m.media.journalClearYes}</button
+								>
+								<button
+									type="button"
+									class="btn-ghost min-h-8 text-[13px]"
+									onclick={() => (clearAsk = false)}>{m.media.journalCancel}</button
+								>
+							</div>
+						</form>
+					{:else}
+						<button
+							type="button"
+							class="cursor-pointer self-start text-[13px] text-muted hover:text-danger"
+							onclick={() => (clearAsk = true)}>{m.media.journalClear}</button
+						>
+					{/if}
 				</section>
 			{/if}
 

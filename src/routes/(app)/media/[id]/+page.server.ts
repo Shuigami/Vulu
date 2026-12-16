@@ -16,7 +16,9 @@ import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/se
 import { staleCredits } from '#lib/server/catalogue.ts';
 import {
 	addToLibrary,
+	clearJournal,
 	completionDate,
+	deleteEvents,
 	groupJournal,
 	isCurrentView,
 	listViews,
@@ -398,6 +400,23 @@ export const actions: Actions = {
 			!(await removeView(db, userId, { entryId: row.id, mediaId, status: row.status }, eventId))
 		)
 			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// Journal rows deleted by the member (#164): the events only, the entry stays as it is
+	forgetEvent: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const ids = String((await request.formData()).get('ids') ?? '')
+			.split(',')
+			.map(Number);
+		if (!ids.length || ids.length > 500 || !ids.every((n) => Number.isInteger(n) && n > 0))
+			return fail(400);
+		if (!(await deleteEvents(db, userId, parseId(params.id, locals.locale), ids)))
+			error(404, messages(locals.locale).errors.eventNotFound);
+	},
+
+	clearJournal: async ({ params, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		await clearJournal(db, userId, parseId(params.id, locals.locale));
 	},
 
 	episode: async ({ params, request, locals, url }) => {

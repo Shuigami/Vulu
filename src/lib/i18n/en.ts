@@ -1153,6 +1153,19 @@ export default {
 		journalChapters: (from: number, to: number) => `Chapters ${from} – ${to}`,
 		journalPage: (n: number) => `Page ${n}`,
 		journalPages: (from: number, to: number) => `Pages ${from} – ${to}`,
+		journalNote:
+			'Deleting a row only changes the journal and your stats: progress, status and score stay as they are.',
+		journalMenu: 'Options for this journal row',
+		journalDelete: 'Delete',
+		journalViewing: 'Remove viewings from the list above',
+		journalDeleted: 'Deleted from your journal',
+		journalUndo: 'Undo',
+		journalClear: 'Clear my journal',
+		journalClearAsk:
+			'Delete every row of this journal? Your stats change and it cannot be undone. Progress, status, score and viewings stay.',
+		journalClearYes: 'Clear it',
+		journalCancel: 'Cancel',
+		journalFailed: 'The journal could not be changed, try again',
 		credits: (type: string): string =>
 			type === 'book' || type === 'manga'
 				? 'Authors'
