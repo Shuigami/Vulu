@@ -115,6 +115,8 @@
 	$effect(() => {
 		if (dialog?.open) return;
 		dialog?.showModal();
+		// showModal focuses the first button ("Any edition"), which then wears a focus ring
+		(document.activeElement as HTMLElement | null)?.blur();
 		fetch(`/media/${mediaId}/editions`)
 			.then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
 			.then((body: { editions: BookEdition[] }) => (editions = body.editions))
@@ -139,11 +141,9 @@
 	aria-labelledby="edition-sheet-title"
 	{onclose}
 	onclick={(e) => e.target === dialog && dialog.close()}
-	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:h-[85dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:max-h-[80vh] md:w-[34rem] md:rounded-2xl md:border"
+	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:h-[85dvh] max-md:max-h-none max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:max-h-[80vh] md:w-[34rem] md:rounded-2xl md:border"
 >
-	<div
-		class="flex h-full max-h-[inherit] flex-col gap-3 p-4 pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))] sm:p-5"
-	>
+	<div class="flex h-full max-h-[inherit] flex-col gap-3 p-4 pb-0 sm:p-5 sm:pb-0">
 		<span aria-hidden="true" class="h-1.5 w-10 shrink-0 self-center rounded-full bg-line md:hidden"
 		></span>
 		<h2 id="edition-sheet-title" class="shrink-0 h2">{m.books.editionsTitle}</h2>
@@ -177,11 +177,15 @@
 			{/if}
 		{/if}
 
-		<ul class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" data-no-swipe>
+		<!-- The list runs to the bottom edge: the home bar's (or the keyboard's) room is inside it -->
+		<ul
+			class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))]"
+			data-no-swipe
+		>
 			<li>
 				<button
 					type="button"
-					class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-line/40"
+					class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-offset-[-2px] hover:bg-line/40"
 					aria-current={current === null ? 'true' : undefined}
 					onclick={() => choose(null)}
 				>
@@ -218,7 +222,7 @@
 				<li>
 					<button
 						type="button"
-						class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-line/40"
+						class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-offset-[-2px] hover:bg-line/40"
 						aria-current={current === e.key ? 'true' : undefined}
 						onclick={() => choose(e)}
 					>
