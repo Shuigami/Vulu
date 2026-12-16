@@ -139,23 +139,23 @@
 	aria-labelledby="edition-sheet-title"
 	{onclose}
 	onclick={(e) => e.target === dialog && dialog.close()}
-	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:max-h-[85dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:max-h-[80vh] md:w-[34rem] md:rounded-2xl md:border"
+	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:h-[85dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:max-h-[80vh] md:w-[34rem] md:rounded-2xl md:border"
 >
 	<div
-		class="flex max-h-[inherit] flex-col gap-3 p-4 pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))] sm:p-5"
+		class="flex h-full max-h-[inherit] flex-col gap-3 p-4 pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))] sm:p-5"
 	>
-		<span aria-hidden="true" class="h-1.5 w-10 self-center rounded-full bg-line md:hidden"></span>
-		<h2 id="edition-sheet-title" class="h2">{m.books.editionsTitle}</h2>
+		<span aria-hidden="true" class="h-1.5 w-10 shrink-0 self-center rounded-full bg-line md:hidden"></span>
+		<h2 id="edition-sheet-title" class="h2 shrink-0">{m.books.editionsTitle}</h2>
 		{#if editions?.length}
 			<input
 				type="search"
 				bind:value={query}
 				placeholder={m.books.editionsFilter}
 				aria-label={m.books.editionsFilter}
-				class="field"
+				class="field shrink-0"
 			/>
 			{#if languages.length > 1}
-				<div role="radiogroup" aria-label={m.books.language} class="scroll-row -my-1 py-1">
+				<div role="radiogroup" aria-label={m.books.language} class="scroll-row shrink-0">
 					<button
 						type="button"
 						role="radio"
@@ -176,7 +176,7 @@
 			{/if}
 		{/if}
 
-		<ul class="-mx-2 flex min-h-0 flex-col overflow-y-auto" data-no-swipe>
+		<ul class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" data-no-swipe>
 			<li>
 				<button
 					type="button"
