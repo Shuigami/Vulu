@@ -129,6 +129,9 @@ export default {
 		progressMoves: (from: number, to: number) =>
 			`Your progress moves from page ${from} to page ${to}.`,
 		confirm: 'Choose it',
+		addPhoto: 'Use my photo',
+		changePhoto: 'Change my photo',
+		removePhoto: 'Remove it',
 		failed: 'That did not work, try again'
 	},
 	progressSheet: {

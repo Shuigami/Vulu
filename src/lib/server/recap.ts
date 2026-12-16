@@ -6,6 +6,7 @@ import type { Locale } from '../i18n';
 import { dateFormat, TIMEZONE } from './calendar';
 import type { Db } from './db';
 import { activityEvents, libraryEntries, media, users } from './db/schema';
+import { entryPosterSql } from './library';
 import { mediaGenreNames } from './stats';
 import { visibleTo } from './social';
 
@@ -56,7 +57,7 @@ export async function yearRecap(db: Db, userId: string, viewerId: string, year =
 			mediaId: media.id,
 			type: media.type,
 			title: media.title,
-			posterUrl: media.posterUrl,
+			posterUrl: entryPosterSql.as('poster_url'),
 			score: libraryEntries.score,
 			kind: activityEvents.kind,
 			amount: activityEvents.amount,

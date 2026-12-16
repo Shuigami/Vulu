@@ -791,3 +791,35 @@ test('a book switched to chapters mid-read keeps its place, and +1 reads a chapt
 		'7 / 12'
 	);
 });
+
+test("a reader's own photo of their book replaces its cover, then is removed", async ({ page }) => {
+	const user = await signUp(page);
+	const title = `Photo ${unique()}`;
+	const mediaId = await seedMedia('book', title, 200);
+	await seedInProgress(user.id, mediaId);
+
+	await page.goto(`/media/${mediaId}`);
+	// A 1x1 PNG: cropped to a 2:3 JPEG in the browser before it is sent
+	const png = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+		'base64'
+	);
+	await page
+		.getByLabel('Use my photo')
+		.setInputFiles({ name: 'copy.png', mimeType: 'image/png', buffer: png });
+	await expect(page.getByText('Change my photo')).toBeVisible();
+	const cover = page.locator('img[src^="/covers/"]').first();
+	await expect(cover).toBeVisible();
+	expect(
+		(await page.request.get((await cover.getAttribute('src'))!)).headers()['content-type']
+	).toBe('image/jpeg');
+
+	// In the library too
+	await page.goto('/library');
+	await expect(page.locator('img[src^="/covers/"]').first()).toBeVisible();
+
+	await page.goto(`/media/${mediaId}`);
+	await page.getByRole('button', { name: 'Remove it' }).click();
+	await expect(page.getByText('Use my photo')).toBeVisible();
+	await expect(page.locator('img[src^="/covers/"]')).toHaveCount(0);
+});

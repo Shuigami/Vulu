@@ -49,7 +49,14 @@ import {
 import { likeReview, mediaEntries, ratingSummary } from '#lib/server/social.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { fromScale, isBookUnit, isEntryStatus } from '#lib/labels.ts';
-import { bookEditions, chapterSuggestion, setBookUnit, setEdition } from '#lib/server/books.ts';
+import {
+	bookEditions,
+	chapterSuggestion,
+	removeCover,
+	saveCover,
+	setBookUnit,
+	setEdition
+} from '#lib/server/books.ts';
 import type { BookEdition } from '#lib/server/providers/types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -451,6 +458,26 @@ export const actions: Actions = {
 			if (!edition) return fail(400);
 		}
 		if (!(await setEdition(db, userId, entryId, edition)))
+			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// The reader's own photo of their copy, shown instead of any cover
+	cover: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		if (!entryId) error(404, messages(locals.locale).errors.entryNotFound);
+		const file = (await request.formData()).get('cover');
+		if (!(file instanceof File) || !file.size) return fail(400);
+		const result = await saveCover(db, userId, entryId, new Uint8Array(await file.arrayBuffer()));
+		const m = messages(locals.locale).settings;
+		if (result === 'invalid') return fail(400, { coverError: m.badImage });
+		if (result === 'too_large') return fail(400, { coverError: m.heavyImage });
+		if (result === 'not_found') error(404, messages(locals.locale).errors.entryNotFound);
+	},
+	removeCover: async ({ params, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		if (!entryId || !(await removeCover(db, userId, entryId)))
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 

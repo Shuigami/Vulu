@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { rescale } from '../labels';
-import { chapterSuggestion, setBookUnit, setEdition } from './books';
+import {
+	chapterSuggestion,
+	getCover,
+	removeCover,
+	saveCover,
+	setBookUnit,
+	setEdition
+} from './books';
 import { createDb } from './db';
 import { activityEvents, libraryEntries, media, users } from './db/schema';
 import { addToLibrary, listEntries, updateEntry } from './library';
@@ -181,5 +188,48 @@ describe('the edition read (#168)', () => {
 			progress: 4,
 			edition: { key: 'OL1M' }
 		});
+	});
+});
+
+describe("the reader's own photo", () => {
+	// The first bytes of a JPEG are enough for the type check
+	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+	it('replaces the edition cover for its reader, and only those who may see the entry get it', async () => {
+		const { userId, mediaId } = await fixture();
+		const entryId = await addToLibrary(db, userId, mediaId);
+		await setEdition(db, userId, entryId, edition());
+		expect(await saveCover(db, userId, entryId, new Uint8Array([1, 2, 3]))).toBe('invalid');
+		expect(await saveCover(db, userId, entryId, jpeg)).toBe('saved');
+		const { coverUrl } = await entry(userId);
+		expect(coverUrl).toMatch(new RegExp(`^/covers/${entryId}\\?v=\\d+$`));
+		const [listed] = await listEntries(db, userId);
+		expect(listed.posterUrl).toBe(coverUrl);
+
+		// Another member sees it on a public profile, not once the entry is private
+		const { userId: other } = await fixture();
+		expect((await getCover(db, entryId, other))?.contentType).toBe('image/jpeg');
+		await updateEntry(db, userId, entryId, { isPrivate: true });
+		expect(await getCover(db, entryId, other)).toBeNull();
+		expect(await getCover(db, entryId, userId)).not.toBeNull();
+
+		// Removed: the edition's cover is back
+		expect(await removeCover(db, userId, entryId)).toBe(true);
+		expect(await getCover(db, entryId, userId)).toBeNull();
+		expect((await listEntries(db, userId))[0].posterUrl).toBe(edition().cover);
+	});
+
+	it("is refused on someone else's entry and on other works than books", async () => {
+		const { userId, mediaId } = await fixture();
+		const entryId = await addToLibrary(db, userId, mediaId);
+		const { userId: other } = await fixture();
+		expect(await saveCover(db, other, entryId, jpeg)).toBe('not_found');
+		const [film] = await db
+			.insert(media)
+			.values({ type: 'movie', title: `Film ${run}` })
+			.returning({ id: media.id });
+		created.media.push(film.id);
+		const filmEntry = await addToLibrary(db, userId, film.id);
+		expect(await saveCover(db, userId, filmEntry, jpeg)).toBe('not_found');
 	});
 });

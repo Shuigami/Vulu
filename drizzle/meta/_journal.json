@@ -176,6 +176,13 @@
       "when": 1797417859707,
       "tag": "0024_book_chapters_editions",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797429240432,
+      "tag": "0025_book_covers",
+      "breakpoints": true
     }
   ]
 }

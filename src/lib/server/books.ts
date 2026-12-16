@@ -5,10 +5,12 @@ import { and, count, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { entryTotal, rescale, type BookUnit } from '../labels';
 import type { Db } from './db';
-import { libraryEntries, media, mediaExternalIds } from './db/schema';
+import { entryCovers, libraryEntries, media, mediaExternalIds, users } from './db/schema';
 import { QUEUES, requestJob, type EditionsOutput } from './jobs';
 import { updateEntry, type EntryPatch } from './library';
+import { imageType } from './profile';
 import type { BookEdition } from './providers/types';
+import { visibleTo } from './social';
 
 /** The catalogue's page count of one of the user's books; null when the entry is not a book of theirs. */
 async function bookPages(db: Db, userId: string, entryId: number) {
@@ -134,3 +136,46 @@ export async function bookEditions(db: Db, boss: PgBoss, mediaId: number) {
 
 /** Languages first in the reader's own: ISO 639-2 codes per interface language. */
 export const EDITION_LANGUAGE = { en: 'eng', fr: 'fre' } as const;
+
+/** The browser sends a 400x600 JPEG of a few dozen KB; anything bigger is refused. */
+export const COVER_MAX_BYTES = 400_000;
+
+/**
+ * The reader's own photo of their copy, shown instead of any other cover (`entryPosterSql`).
+ * Stored like avatars; `cover_url` carries a version, so caches refresh on a new photo.
+ */
+export async function saveCover(db: Db, userId: string, entryId: number, bytes: Uint8Array) {
+	const contentType = imageType(bytes);
+	if (!contentType) return 'invalid' as const;
+	if (bytes.length > COVER_MAX_BYTES) return 'too_large' as const;
+	if (!(await bookPages(db, userId, entryId))) return 'not_found' as const;
+	const data = Buffer.from(bytes);
+	await db
+		.insert(entryCovers)
+		.values({ entryId, contentType, data })
+		.onConflictDoUpdate({
+			target: entryCovers.entryId,
+			set: { contentType, data, updatedAt: new Date() }
+		});
+	const coverUrl = `/covers/${entryId}?v=${Date.now()}`;
+	return (await updateEntry(db, userId, entryId, { coverUrl })) === true
+		? ('saved' as const)
+		: ('not_found' as const);
+}
+
+export async function removeCover(db: Db, userId: string, entryId: number) {
+	if ((await updateEntry(db, userId, entryId, { coverUrl: null })) !== true) return false;
+	await db.delete(entryCovers).where(eq(entryCovers.entryId, entryId));
+	return true;
+}
+
+/** A reader's photo, for whoever may see their entry (`visibleTo`). */
+export async function getCover(db: Db, entryId: number, viewerId: string) {
+	const [row] = await db
+		.select({ contentType: entryCovers.contentType, data: entryCovers.data })
+		.from(entryCovers)
+		.innerJoin(libraryEntries, eq(libraryEntries.id, entryCovers.entryId))
+		.innerJoin(users, eq(users.id, libraryEntries.userId))
+		.where(and(eq(entryCovers.entryId, entryId), visibleTo(viewerId)));
+	return row ?? null;
+}

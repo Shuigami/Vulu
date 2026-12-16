@@ -309,7 +309,7 @@
 		const to = byChapter ? (entry.edition?.pages ?? work.totalUnits) : chaptersTyped || null;
 		return rescale(entry.progress, total, to);
 	});
-	async function bookAction(action: string, fields: Record<string, string | number>) {
+	async function bookAction(action: string, fields: Record<string, string | number | Blob>) {
 		bookBusy = true;
 		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
@@ -317,6 +317,30 @@
 		bookBusy = false;
 		if (result?.type === 'success') done();
 		else toastError(m.books.failed);
+	}
+	/** The reader's photo of their copy: cropped to a 2:3 cover in the browser, so the upload stays small. */
+	async function pickCover(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const bitmap = await createImageBitmap(file).catch(() => null);
+		if (!bitmap) return toastError(m.settings.badImage);
+		const [w, h] = [400, 600];
+		const scale = Math.min(bitmap.width / w, bitmap.height / h);
+		const canvas = document.createElement('canvas');
+		canvas.width = w;
+		canvas.height = h;
+		const ctx = canvas.getContext('2d')!;
+		// JPEG has no transparency: a transparent PNG gets a white background, not black
+		ctx.fillStyle = '#fff';
+		ctx.fillRect(0, 0, w, h);
+		const [sw, sh] = [w * scale, h * scale];
+		ctx.drawImage(bitmap, (bitmap.width - sw) / 2, (bitmap.height - sh) / 2, sw, sh, 0, 0, w, h);
+		// JPEG, not WebP: share cards (resvg) cannot draw WebP
+		const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+		if (blob)
+			await bookAction('?/cover', { cover: new File([blob], 'cover.jpg', { type: blob.type }) });
 	}
 	async function switchUnit() {
 		await bookAction('?/bookUnit', {
@@ -631,7 +655,7 @@
 		>
 			<Poster
 				main
-				src={work.posterUrl}
+				src={entry?.coverUrl ?? entry?.edition?.cover ?? work.posterUrl}
 				title={work.title}
 				type={work.type}
 				class="w-28 rounded-xl max-sm:order-last sm:w-60 sm:rounded-2xl {work.backdropUrl
@@ -1231,6 +1255,27 @@
 									onclick={() => (unitAsk = !unitAsk)}
 									>{byChapter ? m.books.byPage : m.books.byChapter}</button
 								>
+								<!-- The reader's own photo of their copy, shown instead of any cover: a line of its own -->
+								<span class="flex basis-full items-center gap-x-2">
+									<label class="min-h-9 cursor-pointer content-center hover:text-ink"
+										>{entry.coverUrl ? m.books.changePhoto : m.books.addPhoto}<input
+											type="file"
+											accept="image/*"
+											class="sr-only"
+											disabled={bookBusy}
+											onchange={pickCover}
+										/></label
+									>
+									{#if entry.coverUrl}
+										<span aria-hidden="true">·</span>
+										<button
+											type="button"
+											class="min-h-9 cursor-pointer hover:text-ink"
+											disabled={bookBusy}
+											onclick={() => bookAction('?/removeCover', {})}>{m.books.removePhoto}</button
+										>
+									{/if}
+								</span>
 							</div>
 							{#if unitAsk}
 								<div class="flex flex-col gap-2 rounded-xl bg-bg/60 p-3 text-[13px]">

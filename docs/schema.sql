@@ -219,6 +219,7 @@ CREATE TABLE library_entries (
   total_units_override integer CHECK (total_units_override >= 0),  -- total dans l'unité de l'entrée : pages de l'édition lue (#85), chapitres (#167)
   book_unit           text CHECK (book_unit IN ('pages', 'chapters')),  -- livres (#167) : NULL = pages, figé à l'ajout
   edition             jsonb,                  -- livres (#168) : édition Open Library lue (couverture, titre, pages)
+  cover_url           text,                   -- livres : photo de son exemplaire (entry_covers), /covers/<id>?v=
   started_on          date,
   completed_on        date,                   -- 1er du mois / de l'année selon la précision, NULL si inconnue
   completed_precision date_precision NOT NULL DEFAULT 'day',
@@ -235,6 +236,14 @@ CREATE TABLE library_entries (
 );
 CREATE INDEX library_user_status_idx ON library_entries (user_id, status, updated_at DESC);
 CREATE INDEX library_media_idx       ON library_entries (media_id);
+
+-- Livres : photo de l'exemplaire du lecteur (library_entries.cover_url), comme avatars
+CREATE TABLE entry_covers (
+  entry_id      bigint PRIMARY KEY REFERENCES library_entries (id) ON DELETE CASCADE,
+  content_type  text NOT NULL,
+  data          bytea NOT NULL,
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
 
 -- Épisodes vus individuellement (permet de sauter des épisodes, contrairement au seul compteur)
 CREATE TABLE episode_views (

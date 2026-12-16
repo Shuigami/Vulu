@@ -116,6 +116,9 @@ const fr: Messages = {
 		editionsFailed: 'Les éditions n’ont pas pu être chargées, réessaie plus tard.',
 		progressMoves: (from, to) => `Ta progression passe de la page ${from} à la page ${to}.`,
 		confirm: 'La choisir',
+		addPhoto: 'Mettre ma photo',
+		changePhoto: 'Changer ma photo',
+		removePhoto: 'La retirer',
 		failed: 'Ça n’a pas marché, réessaie'
 	},
 	progressSheet: {

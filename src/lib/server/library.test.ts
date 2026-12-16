@@ -52,6 +52,7 @@ const entry = (over: Partial<typeof libraryEntries.$inferSelect> = {}) => ({
 	notInterested: false,
 	bookUnit: null,
 	edition: null,
+	coverUrl: null,
 	createdAt: new Date(),
 	updatedAt: new Date(),
 	...over

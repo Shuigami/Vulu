@@ -38,6 +38,7 @@ export type EntryPatch = Partial<
 		| 'notInterested'
 		| 'bookUnit'
 		| 'edition'
+		| 'coverUrl'
 	>
 > & {
 	/**
@@ -341,12 +342,14 @@ export async function updateEntry(
 			next;
 		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId, totalUnitsOverride } =
 			next;
-		const { completedPrecision, completedAtRelease, notInterested, bookUnit, edition } = next;
+		const { completedPrecision, completedAtRelease, notInterested, bookUnit, edition, coverUrl } =
+			next;
 		await tx
 			.update(libraryEntries)
 			.set({
 				bookUnit,
 				edition,
+				coverUrl,
 				status,
 				progress,
 				progressSecondary,
@@ -621,6 +624,13 @@ export async function countNotInterested(db: Db, userId: string) {
 	return row.count;
 }
 
+/**
+ * The cover the reader sees for their entry: their own photo of a book, else the edition read
+ * (#168), else the work's. Joined with `media` and (left joined) `library_entries`.
+ */
+export const entryPosterSql = sql<string | null>`coalesce(${libraryEntries.coverUrl},
+	${libraryEntries.edition} ->> 'cover', ${media.posterUrl})`;
+
 /** An entry's total in its unit (`entryTotal` in SQL): a book by chapter has only the reader's. */
 export const entryTotalSql = sql<number | null>`case when ${libraryEntries.bookUnit} = 'chapters'
 	then ${libraryEntries.totalUnitsOverride}
@@ -658,11 +668,9 @@ export function listEntries(
 			updatedAt: libraryEntries.updatedAt,
 			mediaId: media.id,
 			type: media.type,
-			// The edition read (#168): its title and cover are the reader's
+			// The edition read (#168): its title and cover are the reader's (or their own photo)
 			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${media.title})`,
-			posterUrl: sql<
-				string | null
-			>`coalesce(${libraryEntries.edition} ->> 'cover', ${media.posterUrl})`,
+			posterUrl: entryPosterSql,
 			bookUnit: libraryEntries.bookUnit,
 			totalUnits: entryTotalSql,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,

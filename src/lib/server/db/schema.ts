@@ -344,6 +344,9 @@ export const libraryEntries = pgTable(
 		bookUnit: text(),
 		// Books (#168): the edition read (Open Library), for its cover, title and page count
 		edition: jsonb().$type<BookEdition>(),
+		// Books: the reader's own photo of their copy (`entry_covers`), /covers/<id>?v=<version>;
+		// shown before the edition's cover and the work's
+		coverUrl: text(),
 		startedOn: date(),
 		completedOn: date(), // first day of the month / year for those precisions, null when unknown
 		completedPrecision: datePrecision().notNull().default('day'),
@@ -369,6 +372,16 @@ export const libraryEntries = pgTable(
 		index('library_media_idx').on(t.mediaId)
 	]
 );
+
+/** Books: the photo a reader took of their copy (`library_entries.cover_url`), like `avatars`. */
+export const entryCovers = pgTable('entry_covers', {
+	entryId: bigint({ mode: 'number' })
+		.primaryKey()
+		.references(() => libraryEntries.id, { onDelete: 'cascade' }),
+	contentType: text().notNull(),
+	data: bytea().notNull(),
+	updatedAt: updatedAt()
+});
 
 export const episodeViews = pgTable(
 	'episode_views',
