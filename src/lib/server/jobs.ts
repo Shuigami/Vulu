@@ -10,6 +10,7 @@ import type {
 	Person,
 	PersonProvider,
 	Provider,
+	RelatedResult,
 	SearchResult
 } from './providers/types';
 
@@ -29,6 +30,9 @@ export const QUEUES = {
 	mediaCredits: 'media-credits',
 	person: 'provider-person',
 	episodeCredits: 'episode-credits',
+	mediaRatings: 'media-ratings',
+	imdbRatings: 'imdb-ratings',
+	related: 'provider-related',
 	editions: 'provider-editions'
 } as const;
 
@@ -61,6 +65,11 @@ export type EditionsOutput = { editions: BookEdition[] | null };
 export type EpisodeCreditsJob = { episodeId: number };
 /** A work's poster colour (#132); without `mediaId`, a batch of works that have none yet. */
 export type ColorJob = { mediaId?: number };
+/** Works related to a catalogue work (#173). */
+export type RelatedJob = { mediaId: number };
+export type RelatedOutput = { results: RelatedResult[] };
+/** One work's ratings from the other sites (#172); without `mediaId`, a batch past the id `after`. */
+export type RatingsJob = { mediaId?: number; after?: number };
 /** Re-imports a batch of works stored without credits (#156), past the id `after`. */
 export type CreditsJob = { after: number };
 /** One anime work to turn into its franchise; without `mediaId`, queues every one left. */

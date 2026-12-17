@@ -15,6 +15,7 @@ import { cached, DAY } from './providers/cache';
 import type { DiscoverJob } from './jobs';
 import { createOpenLibraryClient } from './providers/openlibrary';
 import { createTmdbClient } from './providers/tmdb';
+import type { BasedOn, createWikidataClient } from './providers/wikidata';
 import {
 	CREDITS_VERSION,
 	yearOf,
@@ -27,6 +28,7 @@ import {
 	type ProviderClient,
 	type ProviderEpisodes,
 	type ProviderMedia,
+	type RelatedResult,
 	type SearchOptions,
 	type SearchResult
 } from './providers/types';
@@ -96,6 +98,100 @@ export async function discoverProvider(
 					: [`${name}:trending:${type}`, client.trending && (() => client.trending!(type))];
 	if (!compute) return [];
 	return (await cached(db, key, DAY, compute)) ?? [];
+}
+
+/** A provider's full answer as a light result (for cards). */
+const briefOf = (p: ProviderMedia): SearchResult => ({
+	provider: p.externalIds[0].provider,
+	externalId: p.externalIds[0].externalId,
+	type: p.media.type,
+	title: p.media.title,
+	originalTitle: p.media.originalTitle ?? null,
+	year: yearOf(p.media.startDate),
+	posterUrl: p.media.posterUrl ?? null,
+	isAdult: p.media.isAdult ?? false
+});
+
+/**
+ * Wikidata's links (#173) as cards: works in the catalogue from it, the others from their
+ * provider (one `get` each). shortcut: anime and manga not in the catalogue are left out (an
+ * AniList `get` walks a whole franchise; AniList relations cover most of them anyway).
+ */
+async function resolveBasedOn(db: Db, providers: Providers, links: BasedOn[]) {
+	const out: RelatedResult[] = [];
+	for (const { relation, type, id } of links) {
+		const { name, client } = providers[type];
+		const [known] = await db
+			.select({
+				title: media.title,
+				originalTitle: media.originalTitle,
+				startDate: media.startDate,
+				posterUrl: media.posterUrl,
+				isAdult: media.isAdult
+			})
+			.from(mediaExternalIds)
+			.innerJoin(media, eq(media.id, mediaExternalIds.mediaId))
+			.where(and(eq(mediaExternalIds.provider, name), eq(mediaExternalIds.externalId, id)));
+		if (known) {
+			const { startDate, ...rest } = known;
+			out.push({
+				provider: name,
+				externalId: id,
+				type,
+				year: yearOf(startDate),
+				...rest,
+				relation
+			});
+		} else if (type !== 'anime' && type !== 'manga') {
+			const found = await client.get(id, type).catch(() => null);
+			if (found) out.push({ ...briefOf(found), relation });
+		}
+	}
+	return out;
+}
+
+/**
+ * Works related to a catalogue work (#173): its provider's relations (a film's saga, AniList
+ * relations of every season) and Wikidata's "based on" links across types (a film's novel).
+ * Cached a day; a Wikidata failure only loses its links.
+ */
+export async function relatedProvider(
+	db: Db,
+	providers: Providers,
+	wikidata: ReturnType<typeof createWikidataClient>,
+	mediaId: number
+): Promise<RelatedResult[]> {
+	const [work] = await db.select({ type: media.type }).from(media).where(eq(media.id, mediaId));
+	const [primary] = await db
+		.select({ provider: mediaExternalIds.provider, externalId: mediaExternalIds.externalId })
+		.from(mediaExternalIds)
+		.where(and(eq(mediaExternalIds.mediaId, mediaId), eq(mediaExternalIds.isPrimary, true)));
+	if (!work || !primary) return [];
+	const { name, client } = providers[work.type];
+	if (primary.provider !== name) return [];
+	const seasonIds =
+		work.type === 'anime'
+			? (
+					await db
+						.select({ id: seasons.anilistId })
+						.from(seasons)
+						.where(and(eq(seasons.mediaId, mediaId), isNotNull(seasons.anilistId)))
+				).map((s) => s.id!)
+			: [];
+	const ids = [...new Set([primary.externalId, ...seasonIds])];
+	const key = `${name}:related:${work.type}:${primary.externalId}`;
+	return (
+		(await cached(db, key, DAY, async () => {
+			const [own, links] = await Promise.all([
+				client.related ? client.related(ids, work.type) : [],
+				wikidata.basedOn(work.type, primary.externalId).catch((err) => {
+					console.warn(`[related] Wikidata for media ${mediaId} failed`, err);
+					return [];
+				})
+			]);
+			return [...own, ...(await resolveBasedOn(db, providers, links.slice(0, 8)))];
+		})) ?? []
+	);
 }
 
 /** Someone's page (#159), from the provider that knows them (cached a day). */

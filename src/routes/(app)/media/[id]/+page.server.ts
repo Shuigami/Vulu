@@ -14,6 +14,7 @@ import {
 } from '#lib/server/calendar.ts';
 import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/server/db/schema.ts';
 import { staleCredits } from '#lib/server/catalogue.ts';
+import { shownRatings } from '#lib/server/ratings.ts';
 import {
 	addToLibrary,
 	clearJournal,
@@ -169,6 +170,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		/** Between seasons, the announced one (#152) */
 		nextSeason: formatNextSeason(seasonNext.get(id), locals.locale),
 		ratings,
+		// TMDB, AniList or Open Library, then IMDb, Trakt, MyAnimeList, Google Books (#165, #172)
+		providerRatings: shownRatings(m.type, m.extra),
 		followed,
 		reviews: reviews.map(({ updatedAt, ...r }) => ({
 			...r,

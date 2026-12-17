@@ -18,6 +18,7 @@ import {
 	type ProviderClient,
 	type ProviderEpisodes,
 	type ProviderMedia,
+	type RelatedResult,
 	type SearchResult
 } from './types';
 
@@ -254,6 +255,20 @@ export function createTmdbClient(opts: {
 		throw new Error(`TMDB client does not handle ${type}`);
 	};
 
+	// A film's saga, in release order, numbered (undated parts last)
+	async function related([id]: string[], type: MediaType): Promise<RelatedResult[]> {
+		if (kind(type) !== 'movie') return [];
+		const d = await get<{ belongs_to_collection?: { id: number } | null }>(
+			`/movie/${encodeURIComponent(id)}`,
+			{}
+		);
+		const collection = d?.belongs_to_collection?.id;
+		if (!collection) return [];
+		const c = await get<{ parts?: SearchItem[] }>(`/collection/${collection}`, {});
+		return toResults(c?.parts, type)
+			.sort((a, b) => (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999'))
+			.map((r, i) => ({ ...r, relation: 'collection' as const, position: i + 1 }));
+	}
 	return {
 		types: ['movie', 'tv'],
 
@@ -295,16 +310,10 @@ export function createTmdbClient(opts: {
 
 		// New seasons of a show are the same work: only films have sequels of their own
 		async sequels(id, type) {
-			if (kind(type) !== 'movie') return [];
-			const d = await get<{ belongs_to_collection?: { id: number } | null }>(
-				`/movie/${encodeURIComponent(id)}`,
-				{}
-			);
-			const collection = d?.belongs_to_collection?.id;
-			if (!collection) return [];
-			const c = await get<{ parts?: SearchItem[] }>(`/collection/${collection}`, {});
-			return toResults(c?.parts, type).filter((r) => r.externalId !== id);
+			return (await related([id], type)).filter((r) => r.externalId !== id);
 		},
+
+		related,
 
 		async get(id, type) {
 			const k = kind(type);

@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import MediaShelf from '#lib/components/MediaShelf.svelte';
+	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
 	import { deserialize, enhance } from '$app/forms';
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { onDestroy } from 'svelte';
@@ -37,6 +39,8 @@
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import type { Credits, ProviderRating } from '#lib/server/providers/types.ts';
+	import type { RelatedWork } from '#lib/server/related.ts';
+	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { longpress } from '#lib/longpress.ts';
@@ -74,8 +78,35 @@
 			ratings?: ProviderRating[];
 		}
 	);
-	// What TMDB, AniList and Open Library users think (#165), in the viewer's scale
-	const providerRatings = $derived(Array.isArray(extra.ratings) ? extra.ratings : []);
+	// Related and similar works (#173), fetched once the page shows (its own response never waits
+	// for the worker). Per work: a rating or a +1 reloads the data, not these; a swipe takes new ones.
+	type Related = RelatedWork;
+	const shelf = <T,>(id: number, name: 'related' | 'similar'): Promise<T[] | null> =>
+		fetch(`${resolve('/(app)/media/[id]/shelves', { id: String(id) })}?shelf=${name}`)
+			.then((r) => (r.ok ? r.json() : null))
+			.catch(() => null);
+	let shelves = $state<{
+		id: number;
+		related: Promise<Related[] | null>;
+		similar: Promise<DiscoverItem[] | null>;
+	} | null>(null);
+	$effect(() => {
+		const id = data.media.id;
+		if (untrack(() => shelves?.id) !== id)
+			shelves = { id, related: shelf(id, 'related'), similar: shelf(id, 'similar') };
+	});
+	const relatedNote = (r: Related) =>
+		[
+			r.position ? m.media.part(r.position) : m.media.relation[r.relation],
+			r.type !== work.type && m.type[r.type],
+			r.status && m.status[r.status as keyof typeof m.status],
+			r.score !== null && `★ ${toScale(r.score, scale)}/${scale}`
+		]
+			.filter(Boolean)
+			.join(' · ');
+
+	// What other sites' users think (#165, #172), in the viewer's scale
+	const providerRatings = $derived(data.providerRatings);
 	const compact = $derived(
 		new Intl.NumberFormat(intlLocale[i18n.locale], {
 			notation: 'compact',
@@ -1675,6 +1706,27 @@
 				</section>
 			{/if}
 
+			{#if shelves}{#await shelves.related}
+					<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
+						<h2 id="related-title" class="h2">{m.media.related}</h2>
+						<ShelfSkeleton label={m.media.relatedLoading} noteLines={2} />
+					</section>
+				{:then list}
+					{#if list?.length}
+						<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
+							<h2 id="related-title" class="h2">{m.media.related}</h2>
+							<MediaShelf
+								items={list.map((r) => ({
+									...r,
+									key: `${r.provider}:${r.externalId}`,
+									note: relatedNote(r)
+								}))}
+								label={m.media.related}
+							/>
+						</section>
+					{/if}
+				{/await}{/if}
+
 			{#if extra.credits && (extra.credits.crew.length || extra.credits.cast.length)}
 				<CreditsRow credits={extra.credits} type={work.type} />
 			{/if}
@@ -2219,6 +2271,27 @@
 			</section>
 		</aside>
 	</div>
+
+	{#if shelves}{#await shelves.similar}
+			<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
+				<h2 id="similar-title" class="h2">{m.media.similar}</h2>
+				<ShelfSkeleton label={m.media.similarLoading} />
+			</section>
+		{:then list}
+			{#if list?.length}
+				<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
+					<h2 id="similar-title" class="h2">{m.media.similar}</h2>
+					<MediaShelf
+						items={list.map((r) => ({
+							...r,
+							key: `${r.provider}:${r.externalId}`,
+							note: r.year?.toString() ?? ''
+						}))}
+						label={m.media.similar}
+					/>
+				</section>
+			{/if}
+		{/await}{/if}
 
 	{#if data.ratings.count || data.followed.length || data.reviews.length}
 		<section aria-labelledby="members-title" class="flex flex-col gap-8 border-t border-line pt-10">

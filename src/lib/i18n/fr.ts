@@ -1160,6 +1160,20 @@ const fr: Messages = {
 		outOf: (n) => `sur ${n}`,
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} de mon édition`,
 		synopsis: 'Synopsis',
+		related: 'Œuvres liées',
+		relatedLoading: 'Chargement des œuvres liées',
+		similar: 'Dans le même genre',
+		similarLoading: 'Chargement des œuvres similaires',
+		relation: {
+			source: 'D’après',
+			adaptation: 'Adaptation',
+			prequel: 'Préquelle',
+			sequel: 'Suite',
+			collection: 'Dans la saga',
+			spin_off: 'Spin-off',
+			side_story: 'Histoire parallèle'
+		},
+		part: (n) => `Volet ${n}`,
 		less: 'Réduire',
 		more: 'Lire la suite',
 		gridHelp: (unit) => `Clique un ${unit} pour y placer ta progression`,
@@ -1211,7 +1225,15 @@ const fr: Messages = {
 		journalRewoundPlanned: 'Supprimé, retour à Prévu',
 		journalFailed: 'Le journal n’a pas pu être modifié, réessaie',
 		providerRatings: 'Notes sur d’autres sites',
-		providerName: { tmdb: 'TMDB', anilist: 'AniList', openlibrary: 'Open Library' },
+		providerName: {
+			tmdb: 'TMDB',
+			anilist: 'AniList',
+			openlibrary: 'Open Library',
+			imdb: 'IMDb',
+			trakt: 'Trakt',
+			mal: 'MyAnimeList',
+			google_books: 'Google Books'
+		},
 		providerRatingTitle: (site) => `L’avis des membres de ${site}, sur ${site}`,
 		providerVotes: (source, n, count) =>
 			source === 'anilist'

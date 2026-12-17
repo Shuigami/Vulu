@@ -1182,6 +1182,20 @@ export default {
 		outOf: (n: number) => `of ${n}`,
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} in my edition`,
 		synopsis: 'Synopsis',
+		related: 'Related',
+		relatedLoading: 'Loading related works',
+		similar: 'Similar',
+		similarLoading: 'Loading similar works',
+		relation: {
+			source: 'Based on',
+			adaptation: 'Adaptation',
+			prequel: 'Prequel',
+			sequel: 'Sequel',
+			collection: 'In the saga',
+			spin_off: 'Spin-off',
+			side_story: 'Side story'
+		},
+		part: (n: number) => `Part ${n}`,
 		less: 'Show less',
 		more: 'Read more',
 		gridHelp: (unit: string) => `Click a ${unit} to set your progress there`,
@@ -1234,12 +1248,20 @@ export default {
 		journalRewoundPlanned: 'Deleted, back to Planned',
 		journalFailed: 'The journal could not be changed, try again',
 		providerRatings: 'Ratings on other sites',
-		providerName: { tmdb: 'TMDB', anilist: 'AniList', openlibrary: 'Open Library' },
+		providerName: {
+			tmdb: 'TMDB',
+			anilist: 'AniList',
+			openlibrary: 'Open Library',
+			imdb: 'IMDb',
+			trakt: 'Trakt',
+			mal: 'MyAnimeList',
+			google_books: 'Google Books'
+		},
 		providerRatingTitle: (site: string) => `What ${site} users think, on ${site}`,
 		providerVotes: (source: string, n: number, count: string): string =>
 			source === 'anilist'
 				? `${count} ${n === 1 ? 'member' : 'members'}`
-				: `${count} ${n === 1 ? (source === 'tmdb' ? 'vote' : 'rating') : source === 'tmdb' ? 'votes' : 'ratings'}`,
+				: `${count} ${n === 1 ? (source === 'openlibrary' || source === 'google_books' ? 'rating' : 'vote') : source === 'openlibrary' || source === 'google_books' ? 'ratings' : 'votes'}`,
 		credits: (type: string): string =>
 			type === 'book' || type === 'manga'
 				? 'Authors'
