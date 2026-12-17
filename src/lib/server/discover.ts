@@ -344,7 +344,7 @@ export async function comingSoon(db: Db, boss: PgBoss, userId: string | null, lo
 		),
 		Promise.all(
 			makers.map((p) =>
-				requestJob<PersonOutput>(boss, QUEUES.person, { provider: p.provider, id: p.id }, 15000)
+				requestJob<PersonOutput>(boss, QUEUES.person, { provider: p.provider, id: p.id })
 					.then((o) => o.person?.works ?? [])
 					.catch(none)
 			)
