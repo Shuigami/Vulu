@@ -19,6 +19,8 @@ import {
 	type Person,
 	type ProviderClient,
 	type ProviderMedia,
+	type RelatedResult,
+	type RelationKind,
 	type SearchResult
 } from './types';
 
@@ -213,6 +215,35 @@ function toPerson(st: AniStaff): Person {
 	};
 }
 
+/** AniList relation types kept on the media page (#173); the others (characters, summaries,
+ * compilations, alternative versions) are left out. */
+const RELATIONS: Record<string, RelationKind> = {
+	SOURCE: 'source',
+	ADAPTATION: 'adaptation',
+	PREQUEL: 'prequel',
+	SEQUEL: 'sequel',
+	SPIN_OFF: 'spin_off',
+	SIDE_STORY: 'side_story'
+};
+
+/**
+ * AniList's ADAPTATION and SOURCE do not say which way they point (an anime lists its manga as
+ * an ADAPTATION): the older of the two is the source; undated, a manga before an anime.
+ */
+export function relationOf(
+	relationType: string,
+	from: Pick<AniMedia, 'type' | 'startDate'>,
+	to: Pick<AniMedia, 'type' | 'startDate'>
+): RelationKind {
+	const kind = RELATIONS[relationType];
+	if (kind !== 'source' && kind !== 'adaptation') return kind;
+	const a = toDate(from.startDate);
+	const b = toDate(to.startDate);
+	if (a && b && a !== b) return b < a ? 'source' : 'adaptation';
+	if (from.type !== to.type) return to.type === 'MANGA' ? 'source' : 'adaptation';
+	return kind;
+}
+
 const toSearchResult = (m: AniMedia): SearchResult => ({
 	provider: 'anilist',
 	externalId: String(m.id),
@@ -365,6 +396,29 @@ export function createAniListClient(
 		throw new Error(`AniList does not handle ${type}`);
 	};
 
+	// The relations of every given entry (a franchise's seasons) in one request, the entries
+	// themselves left out (a season's sequel is the next season of the same work)
+	async function related(ids: string[], type: MediaType): Promise<RelatedResult[]> {
+		type Parent = Pick<AniMedia, 'type' | 'startDate'> & {
+			relations: { edges: { relationType: string; node: AniMedia }[] };
+		};
+		const data = await query<{ Page: { media: Parent[] } }>(
+			`query ($ids: [Int], $type: MediaType) {
+				Page(perPage: 50) { media(id_in: $ids, type: $type) {
+					type startDate { year month day } relations { edges { relationType node { ${FIELDS} } } }
+				} }
+			}`,
+			{ ids: ids.map(Number), type: aniType(type) }
+		);
+		return (data?.Page.media ?? []).flatMap((m) =>
+			m.relations.edges
+				.filter((e) => RELATIONS[e.relationType] && !ids.includes(String(e.node.id)))
+				.map((e) => ({
+					...toSearchResult(e.node),
+					relation: relationOf(e.relationType, m, e.node)
+				}))
+		);
+	}
 	return {
 		types: ['anime', 'manga'],
 
@@ -429,18 +483,12 @@ export function createAniListClient(
 
 		// Sequels, spin-offs and adaptations (a manga's anime): of any type, released or not
 		async sequels(id, type) {
-			const data = await query<{
-				Media: { relations: { edges: { relationType: string; node: AniMedia }[] } } | null;
-			}>(
-				`query ($id: Int, $type: MediaType) {
-					Media(id: $id, type: $type) { relations { edges { relationType node { ${FIELDS} } } } }
-				}`,
-				{ id: Number(id), type: aniType(type) }
+			return (await related([id], type)).filter((r) =>
+				['sequel', 'spin_off', 'adaptation'].includes(r.relation)
 			);
-			return (data?.Media?.relations.edges ?? [])
-				.filter((e) => ['SEQUEL', 'SPIN_OFF', 'ADAPTATION'].includes(e.relationType))
-				.map((e) => toSearchResult(e.node));
 		},
+
+		related,
 
 		async person(id) {
 			const data = await query<{ Staff: AniStaff | null }>(

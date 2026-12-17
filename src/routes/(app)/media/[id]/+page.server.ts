@@ -15,6 +15,7 @@ import {
 import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/server/db/schema.ts';
 import { staleCredits } from '#lib/server/catalogue.ts';
 import { shownRatings } from '#lib/server/ratings.ts';
+import { relatedWorks, similarWorks } from '#lib/server/related.ts';
 import {
 	addToLibrary,
 	clearJournal,
@@ -191,6 +192,19 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		lists,
 		volumes: await volumeSiblings(db, m),
 		seasons,
+		// Streamed (#173): the worker asks the providers (cached a day), never blocking the page
+		related: getBoss()
+			.then((boss) => relatedWorks(db, boss, id, viewerId))
+			.catch((err) => {
+				console.error('[media] related works unavailable', err);
+				return null;
+			}),
+		similar: getBoss()
+			.then((boss) => similarWorks(db, boss, id, viewerId))
+			.catch((err) => {
+				console.error('[media] similar works unavailable', err);
+				return null;
+			}),
 		// Shared link of someone's entry: the preview shows their card (checked by the card itself)
 		by: url.searchParams.get('par')?.slice(0, 30) ?? null
 	};

@@ -9,6 +9,7 @@ import {
 	importMedia,
 	mediaWithoutCredits,
 	personProvider,
+	relatedProvider,
 	editionsProvider,
 	searchProvider,
 	staleAiringMedia,
@@ -41,6 +42,8 @@ import {
 	type PersonOutput,
 	type PushTestJob,
 	type RatingsJob,
+	type RelatedJob,
+	type RelatedOutput,
 	type SearchJob,
 	type SearchOutput
 } from '../lib/server/jobs';
@@ -53,6 +56,7 @@ import { runImport } from '../lib/server/imports/run';
 import type { ImportItem } from '../lib/server/imports/types';
 import { purgeExpired } from '../lib/server/providers/cache';
 import { createTraktClient } from '../lib/server/providers/trakt';
+import { createWikidataClient } from '../lib/server/providers/wikidata';
 import { messages } from '../lib/i18n';
 import { createMailer } from '../lib/server/mail';
 import { pushToUser, sendReleaseNotifications } from '../lib/server/notifications';
@@ -68,6 +72,7 @@ const db = createDb(url);
 const providers = createProviders(process.env);
 // Ratings from IMDb, Trakt, MyAnimeList and Google Books (#172); sources without a key are skipped
 const ratingSources = createRatingSources(process.env);
+const wikidata = createWikidataClient();
 const trakt = process.env.TRAKT_CLIENT_ID
 	? createTraktClient({ clientId: process.env.TRAKT_CLIENT_ID })
 	: null;
@@ -102,7 +107,8 @@ for (const name of [
 	QUEUES.discover,
 	QUEUES.importMedia,
 	QUEUES.person,
-	QUEUES.editions
+	QUEUES.editions,
+	QUEUES.related
 ])
 	await boss.updateQueue(name, { notify: true });
 
@@ -117,6 +123,15 @@ await boss.work<DiscoverJob, SearchOutput>(
 	{ localConcurrency: 5 },
 	async ([job]) => ({
 		results: await discoverProvider(db, providers, job.data)
+	})
+);
+
+// A media page's related works (#173), streamed to it
+await boss.work<RelatedJob, RelatedOutput>(
+	QUEUES.related,
+	{ localConcurrency: 3 },
+	async ([job]) => ({
+		results: await relatedProvider(db, providers, wikidata, job.data.mediaId)
 	})
 );
 

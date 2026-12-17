@@ -22,6 +22,20 @@ export type SearchResult = {
 	releaseDate?: string | null;
 };
 
+/** How a work relates to another (#173), in the order the media page lists them. */
+export const RELATION_KINDS = [
+	'source',
+	'adaptation',
+	'prequel',
+	'sequel',
+	'collection',
+	'spin_off',
+	'side_story'
+] as const;
+export type RelationKind = (typeof RELATION_KINDS)[number];
+/** A related work; `position`: its number in a film saga (TMDB collection). */
+export type RelatedResult = SearchResult & { relation: RelationKind; position?: number };
+
 /** Crew roles shown on the media page (#156), translated there; provider jobs outside it are dropped. */
 export const CREW_ROLES = [
 	'director',
@@ -223,6 +237,11 @@ export interface ProviderClient {
 	upcoming?(type: MediaType): Promise<SearchResult[]>;
 	/** Works that follow this one (#166): a film's collection, AniList sequels and adaptations. */
 	sequels?(externalId: string, type: MediaType): Promise<SearchResult[]>;
+	/**
+	 * Works related to this one (#173): a film's saga (itself included, numbered), AniList
+	 * relations. `ids`: the work's ids at the provider (every season of an anime franchise).
+	 */
+	related?(ids: string[], type: MediaType): Promise<RelatedResult[]>;
 	/** Someone's page (#159): who they are and their works. Null when the provider does not know them. */
 	person?(id: string): Promise<Person | null>;
 	/** TMDB: an episode's full credits, regulars included (#160). Null when unknown. */

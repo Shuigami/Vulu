@@ -3,6 +3,7 @@ import { createAniListClient } from './anilist';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch } from './http';
 import { createOpenLibraryClient } from './openlibrary';
 import { createTmdbClient } from './tmdb';
+import { createWikidataClient } from './wikidata';
 import { providerRating, RATING_MIN_VOTES } from './types';
 
 const noWait = async () => {};
@@ -774,15 +775,24 @@ describe('trending and recommendations', () => {
 				() =>
 					json({
 						data: {
-							Media: {
-								relations: {
-									edges: [
-										{ relationType: 'PREQUEL', node: node(1, { year: 2020 }) },
-										{ relationType: 'SEQUEL', node: node(2, { year: 2027, month: 4 }) },
-										{ relationType: 'ADAPTATION', node: node(3, { year: 2027, month: 1, day: 9 }) },
-										{ relationType: 'SPIN_OFF', node: node(4, { year: null }) }
-									]
-								}
+							Page: {
+								media: [
+									{
+										type: 'MANGA',
+										startDate: { year: 2010 },
+										relations: {
+											edges: [
+												{ relationType: 'PREQUEL', node: node(1, { year: 2020 }) },
+												{ relationType: 'SEQUEL', node: node(2, { year: 2027, month: 4 }) },
+												{
+													relationType: 'ADAPTATION',
+													node: node(3, { year: 2027, month: 1, day: 9 })
+												},
+												{ relationType: 'SPIN_OFF', node: node(4, { year: null }) }
+											]
+										}
+									}
+								]
 							}
 						}
 					})
@@ -796,6 +806,108 @@ describe('trending and recommendations', () => {
 				['4', null]
 			]
 		);
+	});
+
+	it('AniList: relations of every season of a franchise, which way an adaptation points (#173)', async () => {
+		const node = (id: number, type: string, year: number) => ({
+			id,
+			type,
+			title: { romaji: `A${id}`, english: null, native: null },
+			startDate: { year },
+			coverImage: null,
+			isAdult: false
+		});
+		const season = (id: number, year: number, edges: object[]) => ({
+			type: 'ANIME',
+			startDate: { year },
+			relations: { edges }
+		});
+		const { fetch, calls } = fakeFetch([
+			[
+				'anilist',
+				() =>
+					json({
+						data: {
+							Page: {
+								media: [
+									season(10, 2023, [
+										// The manga it is drawn from, listed as an ADAPTATION by AniList
+										{ relationType: 'ADAPTATION', node: node(5, 'MANGA', 2020) },
+										{ relationType: 'SEQUEL', node: node(11, 'ANIME', 2026) }, // its own season
+										{ relationType: 'CHARACTER', node: node(6, 'ANIME', 2023) }
+									]),
+									season(11, 2026, [{ relationType: 'SIDE_STORY', node: node(7, 'ANIME', 2026) }])
+								]
+							}
+						}
+					})
+			]
+		]);
+		const client = createAniListClient({ fetch, limiter: noWait });
+		expect(
+			(await client.related!(['10', '11'], 'anime')).map((r) => [r.externalId, r.relation])
+		).toEqual([
+			['5', 'source'],
+			['7', 'side_story']
+		]);
+		expect(JSON.parse(String(calls[0].init?.body)).variables.ids).toEqual([10, 11]);
+	});
+
+	it("TMDB: a film's saga, numbered in release order (#173)", async () => {
+		const { fetch } = fakeFetch([
+			['/movie/2?', () => json({ id: 2, belongs_to_collection: { id: 9 } })],
+			[
+				'/collection/9',
+				() =>
+					json({
+						parts: [
+							{ id: 3, title: 'C', release_date: '', poster_path: null },
+							{ id: 2, title: 'B', release_date: '2024-02-27', poster_path: null },
+							{ id: 1, title: 'A', release_date: '2021-09-15', poster_path: null }
+						]
+					})
+			]
+		]);
+		const tmdb = createTmdbClient({ apiKey: 'k', fetch, limiter: noWait });
+		expect(
+			(await tmdb.related!(['2'], 'movie')).map((r) => [r.externalId, r.relation, r.position])
+		).toEqual([
+			['1', 'collection', 1],
+			['2', 'collection', 2],
+			['3', 'collection', 3]
+		]);
+		expect(await tmdb.related!(['2'], 'tv')).toEqual([]);
+	});
+
+	it('Wikidata: what a work is based on and its adaptations, one id each (#173)', async () => {
+		const row = (rel: string, kind: string, ids: Record<string, string>) => ({
+			rel: { value: `http://www.wikidata.org/entity/${rel}` },
+			kind: { value: kind },
+			...Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, { value: v }]))
+		});
+		const { fetch, calls } = fakeFetch([
+			[
+				'query.wikidata.org',
+				() =>
+					json({
+						results: {
+							bindings: [
+								row('Q1', 'source', { book: 'OL1M' }), // an edition id: skipped
+								row('Q1', 'source', { book: 'OL893415W' }),
+								row('Q1', 'source', { book: 'OL2W' }), // same item again
+								row('Q2', 'adaptation', { tv: '90228', book: 'OL3W' }),
+								row('Q3', 'adaptation', {}) // no id we know
+							]
+						}
+					})
+			]
+		]);
+		const wikidata = createWikidataClient({ fetch, limiter: noWait });
+		expect(await wikidata.basedOn('movie', '438631')).toEqual([
+			{ relation: 'source', type: 'book', id: 'OL893415W' },
+			{ relation: 'adaptation', type: 'tv', id: '90228' }
+		]);
+		expect(new URL(calls[0].url).searchParams.get('query')).toContain('wdt:P4947 "438631"');
 	});
 
 	it('Open Library: weekly trending works', async () => {

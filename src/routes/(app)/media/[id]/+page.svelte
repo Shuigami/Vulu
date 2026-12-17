@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import MediaShelf from '#lib/components/MediaShelf.svelte';
+	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
 	import { deserialize, enhance } from '$app/forms';
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { onDestroy } from 'svelte';
@@ -74,6 +76,26 @@
 			ratings?: ProviderRating[];
 		}
 	);
+	// Related and similar works (#173), streamed. Kept per work: a rating or a +1 reloads the
+	// data, which would load them again; a swipe to another work takes the new ones.
+	let shelves = $state(
+		untrack(() => ({ id: data.media.id, related: data.related, similar: data.similar }))
+	);
+	$effect.pre(() => {
+		if (data.media.id !== untrack(() => shelves.id))
+			shelves = { id: data.media.id, related: data.related, similar: data.similar };
+	});
+	type Related = NonNullable<Awaited<typeof data.related>>[number];
+	const relatedNote = (r: Related) =>
+		[
+			r.position ? m.media.part(r.position) : m.media.relation[r.relation],
+			r.type !== work.type && m.type[r.type],
+			r.status && m.status[r.status as keyof typeof m.status],
+			r.score !== null && `★ ${toScale(r.score, scale)}/${scale}`
+		]
+			.filter(Boolean)
+			.join(' · ');
+
 	// What other sites' users think (#165, #172), in the viewer's scale
 	const providerRatings = $derived(data.providerRatings);
 	const compact = $derived(
@@ -1675,6 +1697,27 @@
 				</section>
 			{/if}
 
+			{#await shelves.related}
+				<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
+					<h2 id="related-title" class="h2">{m.media.related}</h2>
+					<ShelfSkeleton label={m.media.relatedLoading} noteLines={2} />
+				</section>
+			{:then list}
+				{#if list?.length}
+					<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
+						<h2 id="related-title" class="h2">{m.media.related}</h2>
+						<MediaShelf
+							items={list.map((r) => ({
+								...r,
+								key: `${r.provider}:${r.externalId}`,
+								note: relatedNote(r)
+							}))}
+							label={m.media.related}
+						/>
+					</section>
+				{/if}
+			{/await}
+
 			{#if extra.credits && (extra.credits.crew.length || extra.credits.cast.length)}
 				<CreditsRow credits={extra.credits} type={work.type} />
 			{/if}
@@ -2219,6 +2262,27 @@
 			</section>
 		</aside>
 	</div>
+
+	{#await shelves.similar}
+		<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
+			<h2 id="similar-title" class="h2">{m.media.similar}</h2>
+			<ShelfSkeleton label={m.media.similarLoading} />
+		</section>
+	{:then list}
+		{#if list?.length}
+			<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
+				<h2 id="similar-title" class="h2">{m.media.similar}</h2>
+				<MediaShelf
+					items={list.map((r) => ({
+						...r,
+						key: `${r.provider}:${r.externalId}`,
+						note: r.year?.toString() ?? ''
+					}))}
+					label={m.media.similar}
+				/>
+			</section>
+		{/if}
+	{/await}
 
 	{#if data.ratings.count || data.followed.length || data.reviews.length}
 		<section aria-labelledby="members-title" class="flex flex-col gap-8 border-t border-line pt-10">
