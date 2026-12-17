@@ -9,7 +9,16 @@
 	 * A work's trailer (#184): a button that opens the video in a dialog (a sheet on phones).
 	 * The player is only loaded once opened, so nothing reaches YouTube before a tap.
 	 */
-	let { trailer, title }: { trailer: Trailer; title: string } = $props();
+	let {
+		trailer,
+		title,
+		onImage = false
+	}: {
+		trailer: Trailer;
+		title: string;
+		/** Over the backdrop: a translucent pill in its corner, like a player's. */
+		onImage?: boolean;
+	} = $props();
 	let dialog = $state<HTMLDialogElement>();
 	let open = $state(false);
 	const src = $derived(
@@ -21,7 +30,9 @@
 
 <button
 	type="button"
-	class="btn-ghost gap-2"
+	class={onImage
+		? 'absolute top-3 right-3 flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-black/55 px-4 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/70 sm:top-5 sm:right-5'
+		: 'btn-ghost gap-2'}
 	onclick={() => {
 		open = true;
 		dialog?.showModal();

@@ -704,6 +704,10 @@
 					class="absolute inset-0 bg-linear-to-t from-bg via-bg/30 via-35% to-transparent"
 					aria-hidden="true"
 				></div>
+				<!-- The trailer (#184) plays from the picture, like a player -->
+				{#if extra.trailer}
+					<TrailerButton trailer={extra.trailer} title={work.title} onImage />
+				{/if}
 			</div>
 		{/if}
 		<!-- Phones: title and facts on the left, a smaller poster on the right -->
@@ -800,7 +804,7 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if extra.trailer}
+				{#if extra.trailer && !work.backdropUrl}
 					<div><TrailerButton trailer={extra.trailer} title={work.title} /></div>
 				{/if}
 				{#if data.upcoming}
