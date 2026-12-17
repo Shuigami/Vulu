@@ -122,13 +122,19 @@ for (const name of [
 
 // A search on "all types" sends one job per type: run them side by side, the per-provider
 // rate limiters still keep each API within its quota.
-await boss.work<SearchJob, SearchOutput>(QUEUES.search, { localConcurrency: 5 }, async ([job]) => ({
-	results: await searchProvider(db, shownIn(job), job.data.type, job.data.query)
-}));
+await boss.work<SearchJob, SearchOutput>(
+	QUEUES.search,
+	{ localConcurrency: 10 },
+	async ([job]) => ({
+		results: await searchProvider(db, shownIn(job), job.data.type, job.data.query)
+	})
+);
 
+// One home page asks for many (#166, #176): most are cache hits or wait on a provider's rate
+// limiter, so enough run side by side that a slow AniList request never holds up the rest
 await boss.work<DiscoverJob, SearchOutput>(
 	QUEUES.discover,
-	{ localConcurrency: 5 },
+	{ localConcurrency: 25 },
 	async ([job]) => ({
 		results: await discoverProvider(db, shownIn(job), job.data)
 	})
@@ -137,7 +143,7 @@ await boss.work<DiscoverJob, SearchOutput>(
 // A media page's related works (#173), streamed to it
 await boss.work<RelatedJob, RelatedOutput>(
 	QUEUES.related,
-	{ localConcurrency: 3 },
+	{ localConcurrency: 10 },
 	async ([job]) => ({
 		results: await relatedProvider(db, shownIn(job), wikidata, job.data.mediaId)
 	})
@@ -149,9 +155,13 @@ await boss.work<WatchJob, WatchOutput>(QUEUES.watch, { localConcurrency: 3 }, as
 }));
 
 // Someone's page (#159): the visitor waits for it
-await boss.work<PersonJob, PersonOutput>(QUEUES.person, { localConcurrency: 3 }, async ([job]) => ({
-	person: await personProvider(db, shownIn(job), job.data.provider, job.data.id)
-}));
+await boss.work<PersonJob, PersonOutput>(
+	QUEUES.person,
+	{ localConcurrency: 10 },
+	async ([job]) => ({
+		person: await personProvider(db, shownIn(job), job.data.provider, job.data.id)
+	})
+);
 
 // A book's editions (#168): the reader waits for the picker
 await boss.work<EditionsJob, EditionsOutput>(QUEUES.editions, async ([job]) => ({
