@@ -520,6 +520,11 @@
 							</li>
 						{/each}
 					</ul>
+					<a
+						href="{resolve('history')}?jour={selected}"
+						class="mt-3 inline-block text-[13px] font-semibold text-accent hover:underline"
+						>{m.stats.seeDay}</a
+					>
 				{:else}
 					<p class="text-sm text-muted">{selected ? m.stats.nothingThatDay : m.stats.pickDay}</p>
 				{/if}

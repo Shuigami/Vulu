@@ -57,6 +57,7 @@
 						{ href: resolve('calendar'), label: m.nav.calendar },
 						{ href: resolve('activity'), label: m.nav.activity },
 						{ href: resolve('stats'), label: m.nav.stats },
+						{ href: resolve('history'), label: m.nav.history },
 						{ href: resolve('import'), label: m.nav.import },
 						{ href: resolve('integrations'), label: m.nav.integrations },
 						{ href: resolve('settings'), label: m.nav.settings }

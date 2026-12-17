@@ -205,6 +205,7 @@
 						>{m.library.notInterested}</a
 					>
 				{/if}
+				<a href={resolve('history')} class="chip">{m.nav.history}</a>
 			</div>
 			<button
 				type="button"
