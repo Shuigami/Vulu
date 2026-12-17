@@ -1,3 +1,4 @@
+import { titleSql } from './titles';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from './db/index.ts';
 import { libraryEntries, media } from './db/schema.ts';
@@ -100,7 +101,7 @@ export async function tonightCandidates(
 			entryId: libraryEntries.id,
 			mediaId: media.id,
 			type: media.type,
-			title: media.title,
+			title: titleSql(),
 			posterUrl: media.posterUrl,
 			status: libraryEntries.status,
 			progress: libraryEntries.progress,

@@ -1,5 +1,6 @@
 // Custom lists (lists, list_items). A list is seen by its owner, or by anyone when it is
 // public and its owner's profile is not private. Every change checks ownership.
+import { titleSql } from './titles';
 import { and, asc, desc, eq, gt, lt, max, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import type { Db } from './db';
@@ -256,7 +257,10 @@ export type ListSort = (typeof LIST_SORTS)[number];
 const itemOrder = {
 	position: [sql`${listItems.position}`],
 	recent: [sql`${listItems.position} desc`],
-	title: [sql`lower(${media.title})`],
+	// A getter: the title is the request's language (#180), read when the query is built
+	get title() {
+		return [sql`lower(${titleSql()})`];
+	},
 	year: [sql`${media.startDate} desc nulls last`],
 	score: [sql`${libraryEntries.score} desc nulls last`]
 } satisfies Record<ListSort, unknown[]>;
@@ -292,7 +296,7 @@ export async function getList(
 		.select({
 			mediaId: media.id,
 			type: media.type,
-			title: media.title,
+			title: titleSql(),
 			// The viewer's own cover of a book they have (their photo, their edition)
 			posterUrl: entryPosterSql,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,

@@ -1,5 +1,6 @@
 // Home page discovery: provider trending, recommendations from what the user liked,
 // and what is popular among Vulu members. Providers are reached through the worker.
+import { titleSql } from './titles';
 import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { messages, type Locale } from '../i18n';
@@ -248,7 +249,7 @@ export function pickSeeds<T extends { lastSeen: Date; weight: number }>(
  */
 export async function recommendations(db: Db, boss: PgBoss, userId: string, now = new Date()) {
 	const seedOf = {
-		title: media.title,
+		title: titleSql(),
 		type: media.type,
 		externalId: mediaExternalIds.externalId
 	};
@@ -341,7 +342,7 @@ export function popularOnVulu(db: Db, viewerId: string, limit = 12) {
 	return db
 		.select({
 			mediaId: media.id,
-			title: media.title,
+			title: titleSql(),
 			type: media.type,
 			posterUrl: media.posterUrl,
 			members
@@ -448,7 +449,7 @@ export async function comingSoon(db: Db, boss: PgBoss, userId: string | null, lo
 	const liked = userId
 		? await db
 				.select({
-					title: media.title,
+					title: titleSql(),
 					type: media.type,
 					credits: sql<Credits | null>`${media.extra}->'credits'`,
 					// A franchise follows its latest AniList season

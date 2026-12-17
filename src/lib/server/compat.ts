@@ -1,4 +1,5 @@
 // Taste compatibility between two members, from the works both of them scored.
+import { titleSql } from './titles';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from './db';
 import { libraryEntries, media, users } from './db/schema';
@@ -33,7 +34,7 @@ export async function compatibility(db: Db, a: string, b: string, viewerId: stri
 	const rows = await db
 		.select({
 			mediaId: media.id,
-			title: media.title,
+			title: titleSql(),
 			type: media.type,
 			posterUrl: media.posterUrl,
 			a: sql<number>`${sa.score}`,

@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
 import { libraryEntries, media } from '#lib/server/db/schema.ts';
 import { searchMedia, searchProviders } from '#lib/server/search.ts';
@@ -43,7 +43,13 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 	const ids = results.map((r) => r.id);
 	const [details, entries] = await Promise.all([
 		db
-			.select({ id: media.id, overview: media.overview, totalUnits: media.totalUnits })
+			.select({
+				id: media.id,
+				overview: sql<
+					string | null
+				>`coalesce(${media.extra} #>> ${`{i18n,${locals.locale},overview}`}, ${media.overview})`,
+				totalUnits: media.totalUnits
+			})
 			.from(media)
 			.where(inArray(media.id, ids)),
 		locals.user

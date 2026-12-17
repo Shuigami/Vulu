@@ -83,6 +83,13 @@ type Video = {
 type Details = SearchItem & {
 	vote_average?: number;
 	videos?: { results?: Video[] };
+	translations?: {
+		translations?: {
+			iso_639_1: string;
+			iso_3166_1: string;
+			data: { title?: string; name?: string; overview?: string };
+		}[];
+	};
 	credits?: { cast?: CastMember[]; crew?: (TmdbPerson & { job: string })[] }; // movie
 	aggregate_credits?: { cast?: CastMember[] }; // tv
 	created_by?: TmdbPerson[]; // tv
@@ -300,6 +307,21 @@ const WATCH_KINDS: [WatchOption['kind'], string[]][] = [
 ];
 
 /**
+ * A work's English title and synopsis (#180), from TMDB's translations: the US one, else any
+ * English; an English-language work's own title when the translation leaves it empty.
+ */
+export function englishOf(
+	d: Pick<Details, 'translations' | 'original_language' | 'original_title' | 'original_name'>
+) {
+	const all = d.translations?.translations?.filter((t) => t.iso_639_1 === 'en') ?? [];
+	const t = (all.find((x) => x.iso_3166_1 === 'US') ?? all[0])?.data;
+	const own = d.original_language === 'en' ? (d.original_title ?? d.original_name) : undefined;
+	const title = t?.title || t?.name || own || undefined;
+	const overview = plainText(t?.overview) || undefined;
+	return { ...(title && { title }), ...(overview && { overview }) };
+}
+
+/**
  * The trailer to show (#184): YouTube trailers before teasers, French before English before
  * none, official first, then the newest; null when there is none (asked: not fetched again).
  */
@@ -321,6 +343,8 @@ export function createTmdbClient(opts: {
 	apiKey: string;
 	fetch?: Fetch;
 	limiter?: RateLimiter;
+	/** TMDB's language: French by default (what imports store); English for English pages (#180). */
+	language?: string;
 }): ProviderClient {
 	const fetch = opts.fetch ?? globalThis.fetch;
 	const limiter = opts.limiter ?? createRateLimiter(600);
@@ -329,7 +353,7 @@ export function createTmdbClient(opts: {
 
 	function get<T>(path: string, params: Record<string, string>) {
 		const query = new URLSearchParams({
-			language: LANGUAGE,
+			language: opts.language ?? LANGUAGE,
 			...params,
 			...(!isToken && { api_key: opts.apiKey })
 		});
@@ -408,7 +432,7 @@ export function createTmdbClient(opts: {
 		async get(id, type) {
 			const k = kind(type);
 			const d = await get<Details>(`/${k}/${encodeURIComponent(id)}`, {
-				append_to_response: `external_ids,alternative_titles,videos,${k === 'movie' ? 'credits,release_dates' : 'aggregate_credits'}`,
+				append_to_response: `external_ids,alternative_titles,videos,translations,${k === 'movie' ? 'credits,release_dates' : 'aggregate_credits'}`,
 				// Trailers in French, else English or without language (#184)
 				include_video_language: 'fr,en,null'
 			});
@@ -421,6 +445,7 @@ export function createTmdbClient(opts: {
 			const tvdb = d.external_ids?.tvdb_id;
 			// Movies follow their French release (#178); the primary one stays in `extra`
 			const release = isMovie ? (countryRelease(d) ?? d.release_date ?? null) : null;
+			const en = englishOf(d);
 
 			return {
 				media: {
@@ -442,6 +467,8 @@ export function createTmdbClient(opts: {
 					extra: {
 						genres: d.genres?.map((g) => g.name) ?? [],
 						originalLanguage: d.original_language ?? null,
+						// The English title and synopsis (#180): the page's language picks them
+						i18n: en.title || en.overview ? { en } : {},
 						...(isMovie && d.release_date && d.release_date !== release
 							? { primaryRelease: d.release_date }
 							: {}),
@@ -464,6 +491,7 @@ export function createTmdbClient(opts: {
 				titles: uniqueTitles([
 					{ title, locale: null }, // French when TMDB has a translation, original otherwise
 					{ title: original, locale: d.original_language ?? null },
+					...(en.title ? [{ title: en.title, locale: 'en' }] : []),
 					...alternatives
 						.filter((a) => ['FR', 'US', 'GB', 'JP'].includes(a.iso_3166_1))
 						.map((a) => ({ title: a.title, locale: null }))

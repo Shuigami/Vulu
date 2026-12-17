@@ -2,6 +2,7 @@
 import type { Locale } from '../i18n';
 import type { PgBoss } from 'pg-boss';
 import type { MalItem } from './imports/mal';
+import { requestLocale } from './titles';
 import type { JellyfinEvent } from './jellyfin';
 import type { ImportItem } from './imports/types';
 import type {
@@ -106,7 +107,9 @@ export async function requestJob<O extends object>(
 	timeoutMs = 8000,
 	signal?: AbortSignal
 ): Promise<O> {
-	const id = await boss.send(name, data, {
+	// The page's language goes along (#180): the worker answers lists in it
+	const locale = requestLocale.getStore();
+	const id = await boss.send(name, locale ? { ...data, locale } : data, {
 		retryLimit: 0,
 		expireInSeconds: Math.ceil(timeoutMs / 1000)
 	});

@@ -120,7 +120,10 @@ describe('stale details (#156, #165)', () => {
 		expect(staleCredits({ ratings: [] }, 'book')).toBe(true);
 		// Trailers (#184): asked once for movies, shows and anime, a null answer included
 		expect(staleCredits({ credits, ratings: [] }, 'movie')).toBe(true);
-		expect(staleCredits({ credits, ratings: [], trailer: null }, 'movie')).toBe(false);
+		expect(staleCredits({ credits, ratings: [], trailer: null }, 'anime')).toBe(false);
+		// English titles (#180): asked once for TMDB works
+		expect(staleCredits({ credits, ratings: [], trailer: null }, 'movie')).toBe(true);
+		expect(staleCredits({ credits, ratings: [], trailer: null, i18n: {} }, 'movie')).toBe(false);
 
 		const withExtra = (n: number, extra: Record<string, unknown>) => {
 			const b = book(id(n), `Stale ${n}`);

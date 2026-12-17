@@ -1,6 +1,6 @@
 // Release notifications: each morning, the episodes of followed shows and anime airing today,
 // by e-mail (opt-in) and web push (every subscribed device). Sent by the worker.
-import { and, asc, eq, exists, gte, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, asc, eq, exists, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { DEFAULT_LOCALE, isLocale, messages, type Locale } from '../i18n';
 import { describeAirDate, episodeLabel, FOLLOWED, startOfToday } from './calendar';
 import type { Db } from './db';
@@ -79,7 +79,8 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 			locale: users.locale,
 			releaseEmail: notificationSettings.releaseEmail,
 			mediaId: media.id,
-			title: media.title,
+			// In the recipient's language (#180)
+			title: sql<string>`coalesce(${media.extra} -> 'i18n' -> ${users.locale} ->> 'title', ${media.title})`,
 			airDate: episodes.airDate,
 			number: episodes.number,
 			seasonNumber: seasons.number

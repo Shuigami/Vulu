@@ -1,4 +1,5 @@
 // Upcoming episodes of the shows and anime a user follows.
+import { titleSql } from './titles';
 import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import type { Db } from './db';
 import { episodes, libraryEntries, media, seasons, users } from './db/schema';
@@ -19,7 +20,7 @@ export function upcomingEpisodes(db: Db, userId: string, from: Date, to: Date) {
 			title: episodes.title,
 			seasonNumber: seasons.number,
 			mediaId: media.id,
-			mediaTitle: media.title,
+			mediaTitle: titleSql(),
 			type: media.type,
 			posterUrl: media.posterUrl,
 			totalUnits: media.totalUnits,
@@ -62,7 +63,7 @@ export async function popularUpcoming(db: Db, from: Date, to: Date, limit = 20) 
 			title: episodes.title,
 			seasonNumber: seasons.number,
 			mediaId: media.id,
-			mediaTitle: media.title,
+			mediaTitle: titleSql(),
 			type: media.type,
 			posterUrl: media.posterUrl,
 			totalUnits: media.totalUnits,

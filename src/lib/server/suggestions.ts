@@ -1,5 +1,6 @@
 // More suggestion shelves on the home page (#176), each with its reason: "Because you watched X",
 // "Continue the saga", "Your planned list", and "Not for me" on any suggestion.
+import { titleSql } from './titles';
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import type { Locale } from '../i18n';
@@ -31,7 +32,7 @@ export async function becauseYouLiked(db: Db, boss: PgBoss, userId: string, now 
 	const recent = await db
 		.select({
 			mediaId: media.id,
-			title: media.title,
+			title: titleSql(),
 			type: media.type,
 			isFavorite: libraryEntries.isFavorite,
 			score: libraryEntries.score,
@@ -69,7 +70,7 @@ export async function becauseYouLiked(db: Db, boss: PgBoss, userId: string, now 
  */
 export async function continueSaga(db: Db, boss: PgBoss, userId: string) {
 	const done = await db
-		.select({ mediaId: media.id, title: media.title, startDate: media.startDate })
+		.select({ mediaId: media.id, title: titleSql(), startDate: media.startDate })
 		.from(libraryEntries)
 		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.status, 'completed')))
@@ -111,7 +112,7 @@ export async function plannedShelf(db: Db, userId: string, locale: Locale) {
 	const rows = await db
 		.select({
 			mediaId: media.id,
-			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${media.title})`,
+			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${titleSql()})`,
 			type: media.type,
 			posterUrl: entryPosterSql,
 			createdAt: libraryEntries.createdAt

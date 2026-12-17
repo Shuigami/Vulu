@@ -73,6 +73,10 @@ if (!process.env.TMDB_API_KEY)
 
 const db = createDb(url);
 const providers = createProviders(process.env);
+// Lists shown to English pages (#180): TMDB in English; imports always use `providers` (French)
+const english = createProviders(process.env, 'en-US');
+const shownIn = (job: { data: object }) =>
+	(job.data as { locale?: string }).locale === 'en' ? english : providers;
 // Ratings from IMDb, Trakt, MyAnimeList and Google Books (#172); sources without a key are skipped
 const ratingSources = createRatingSources(process.env);
 const wikidata = createWikidataClient();
@@ -119,14 +123,14 @@ for (const name of [
 // A search on "all types" sends one job per type: run them side by side, the per-provider
 // rate limiters still keep each API within its quota.
 await boss.work<SearchJob, SearchOutput>(QUEUES.search, { localConcurrency: 5 }, async ([job]) => ({
-	results: await searchProvider(db, providers, job.data.type, job.data.query)
+	results: await searchProvider(db, shownIn(job), job.data.type, job.data.query)
 }));
 
 await boss.work<DiscoverJob, SearchOutput>(
 	QUEUES.discover,
 	{ localConcurrency: 5 },
 	async ([job]) => ({
-		results: await discoverProvider(db, providers, job.data)
+		results: await discoverProvider(db, shownIn(job), job.data)
 	})
 );
 
@@ -135,7 +139,7 @@ await boss.work<RelatedJob, RelatedOutput>(
 	QUEUES.related,
 	{ localConcurrency: 3 },
 	async ([job]) => ({
-		results: await relatedProvider(db, providers, wikidata, job.data.mediaId)
+		results: await relatedProvider(db, shownIn(job), wikidata, job.data.mediaId)
 	})
 );
 
@@ -146,7 +150,7 @@ await boss.work<WatchJob, WatchOutput>(QUEUES.watch, { localConcurrency: 3 }, as
 
 // Someone's page (#159): the visitor waits for it
 await boss.work<PersonJob, PersonOutput>(QUEUES.person, { localConcurrency: 3 }, async ([job]) => ({
-	person: await personProvider(db, providers, job.data.provider, job.data.id)
+	person: await personProvider(db, shownIn(job), job.data.provider, job.data.id)
 }));
 
 // A book's editions (#168): the reader waits for the picker

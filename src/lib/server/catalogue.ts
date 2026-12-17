@@ -36,11 +36,13 @@ import {
 /** Source of truth per media type (docs/v1-spec.md), plus the AniList client for list imports. */
 export type Providers = Record<MediaType, { name: Provider; client: ProviderClient }> & {
 	anilist?: AniListClient;
+	/** TMDB's language when not French (#180): lists shown to English pages, never imports. */
+	language?: string;
 };
 
-export function createProviders(env: { TMDB_API_KEY?: string }): Providers {
+export function createProviders(env: { TMDB_API_KEY?: string }, language?: string): Providers {
 	const tmdb: ProviderClient = env.TMDB_API_KEY
-		? createTmdbClient({ apiKey: env.TMDB_API_KEY })
+		? createTmdbClient({ apiKey: env.TMDB_API_KEY, language })
 		: {
 				types: ['movie', 'tv'],
 				search: () => Promise.reject(new Error('TMDB_API_KEY is not set')),
@@ -54,9 +56,14 @@ export function createProviders(env: { TMDB_API_KEY?: string }): Providers {
 		anime: { name: 'anilist', client: anilist },
 		manga: { name: 'anilist', client: anilist },
 		book: { name: 'openlibrary', client: openlibrary },
-		anilist
+		anilist,
+		...(language && { language })
 	};
 }
+
+/** A provider's name in cache keys: TMDB answers differ by language (#180). */
+const cacheName = (providers: Providers, name: Provider) =>
+	name === 'tmdb' && providers.language ? `tmdb:${providers.language}` : name;
 
 const normalize = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -70,7 +77,7 @@ export async function searchProvider(
 	const q = normalize(query);
 	if (!q) return [];
 	const { name, client } = providers[type];
-	const key = `${name}:search:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
+	const key = `${cacheName(providers, name)}:search:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
 	return (await cached(db, key, DAY, () => client.search(q, type, opts))) ?? [];
 }
 
@@ -87,15 +94,24 @@ export async function discoverProvider(
 	const id = externalId ?? '';
 	const [key, compute] =
 		kind === 'upcoming'
-			? [`${name}:upcoming:${type}`, client.upcoming && (() => client.upcoming!(type))]
+			? [
+					`${cacheName(providers, name)}:upcoming:${type}`,
+					client.upcoming && (() => client.upcoming!(type))
+				]
 			: kind === 'sequels'
-				? [`${name}:sequels:${type}:${id}`, client.sequels && (() => client.sequels!(id, type))]
+				? [
+						`${cacheName(providers, name)}:sequels:${type}:${id}`,
+						client.sequels && (() => client.sequels!(id, type))
+					]
 				: externalId
 					? [
-							`${name}:recs:${type}:${id}`,
+							`${cacheName(providers, name)}:recs:${type}:${id}`,
 							client.recommendations && (() => client.recommendations!(id, type))
 						]
-					: [`${name}:trending:${type}`, client.trending && (() => client.trending!(type))];
+					: [
+							`${cacheName(providers, name)}:trending:${type}`,
+							client.trending && (() => client.trending!(type))
+						];
 	if (!compute) return [];
 	return (await cached(db, key, DAY, compute)) ?? [];
 }
@@ -211,7 +227,7 @@ export async function relatedProvider(
 				).map((s) => s.id!)
 			: [];
 	const ids = [...new Set([primary.externalId, ...seasonIds])];
-	const key = `${name}:related:${work.type}:${primary.externalId}`;
+	const key = `${cacheName(providers, name)}:related:${work.type}:${primary.externalId}`;
 	return (
 		(await cached(db, key, DAY, async () => {
 			const [own, links] = await Promise.all([
@@ -237,7 +253,9 @@ export async function personProvider(
 		provider
 	].client;
 	if (!client.person) return null;
-	return cached(db, `${provider}:person:${id}`, DAY, () => client.person!(id));
+	return cached(db, `${cacheName(providers, provider)}:person:${id}`, DAY, () =>
+		client.person!(id)
+	);
 }
 
 /** The editions of a book (#168), cached a day like every provider answer. */
@@ -761,7 +779,9 @@ const TRAILER_TYPES: MediaType[] = ['movie', 'tv', 'anime'];
 export const staleCredits = (extra: Record<string, unknown>, type: MediaType) =>
 	((extra.credits as Credits | undefined)?.v ?? 0) < CREDITS_VERSION ||
 	!Array.isArray(extra.ratings) ||
-	(TRAILER_TYPES.includes(type) && !('trailer' in extra));
+	(TRAILER_TYPES.includes(type) && !('trailer' in extra)) ||
+	// TMDB works' English title and synopsis (#180)
+	((type === 'movie' || type === 'tv') && !('i18n' in extra));
 
 /**
  * Works stored before credits (#156), their people's ids (#159) or provider ratings (#165), by id after `after`: the backfill walks them once per
@@ -787,7 +807,8 @@ export function mediaWithoutCredits(db: Db, after: number, limit: number) {
 					gt(media.id, after),
 					sql`(coalesce((${media.extra} -> 'credits' ->> 'v')::int, 0) < ${CREDITS_VERSION}
 						or jsonb_typeof(${media.extra} -> 'ratings') is distinct from 'array'
-						or (${media.type} in ('movie', 'tv', 'anime') and not ${media.extra} ? 'trailer'))`
+						or (${media.type} in ('movie', 'tv', 'anime') and not ${media.extra} ? 'trailer')
+						or (${media.type} in ('movie', 'tv') and not ${media.extra} ? 'i18n'))`
 				)
 			)
 			.orderBy(asc(media.id))

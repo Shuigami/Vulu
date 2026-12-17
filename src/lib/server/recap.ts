@@ -1,5 +1,6 @@
 // Yearly recap ("Récap 2026") from the journal. Nothing is computed before RECAP_RELEASE: until
 // then pages and images only show a teaser, so no data can leak through the HTML or previews.
+import { titleSql } from './titles';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { MEDIA_TYPES, type MediaType } from '../labels';
 import type { Locale } from '../i18n';
@@ -56,7 +57,7 @@ export async function yearRecap(db: Db, userId: string, viewerId: string, year =
 		.select({
 			mediaId: media.id,
 			type: media.type,
-			title: media.title,
+			title: titleSql().as('title'),
 			posterUrl: entryPosterSql.as('poster_url'),
 			score: libraryEntries.score,
 			kind: activityEvents.kind,
