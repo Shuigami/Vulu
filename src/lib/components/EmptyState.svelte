@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	/** Which page is empty: picks the drawing. */
-	export type EmptyKind = 'library' | 'calendar' | 'lists' | 'activity' | 'stats';
+	export type EmptyKind = 'library' | 'calendar' | 'lists' | 'activity' | 'stats' | 'history';
 
 	/**
 	 * An empty page (#131): a small drawing, what is missing, and one or two ways to fill it
@@ -22,7 +22,8 @@
 		lists: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
 		activity:
 			'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6M22 20a6 6 0 0 0-5-5.9',
-		stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2'
+		stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+		history: 'M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 3'
 	};
 </script>
 

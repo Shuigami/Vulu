@@ -701,6 +701,8 @@ export function listEntries(
 
 type JournalRow = {
 	id: number;
+	/** Rows of several works (the history, #175): only one work's progress is merged */
+	mediaId?: number;
 	kind: string;
 	amount: number | null;
 	progressAfter: number | null;
@@ -722,6 +724,7 @@ export function groupJournal<T extends JournalRow>(rows: T[]): (T & { ids: numbe
 			g &&
 			['episode', 'chapter', 'pages'].includes(r.kind) &&
 			g.kind === r.kind &&
+			g.mediaId === r.mediaId &&
 			g.source === r.source &&
 			g.progressAfter !== null &&
 			r.progressAfter !== null &&
