@@ -39,6 +39,8 @@
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import type { Credits, ProviderRating } from '#lib/server/providers/types.ts';
+	import type { RelatedWork } from '#lib/server/related.ts';
+	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { longpress } from '#lib/longpress.ts';
@@ -76,16 +78,23 @@
 			ratings?: ProviderRating[];
 		}
 	);
-	// Related and similar works (#173), streamed. Kept per work: a rating or a +1 reloads the
-	// data, which would load them again; a swipe to another work takes the new ones.
-	let shelves = $state(
-		untrack(() => ({ id: data.media.id, related: data.related, similar: data.similar }))
-	);
-	$effect.pre(() => {
-		if (data.media.id !== untrack(() => shelves.id))
-			shelves = { id: data.media.id, related: data.related, similar: data.similar };
+	// Related and similar works (#173), fetched once the page shows (its own response never waits
+	// for the worker). Per work: a rating or a +1 reloads the data, not these; a swipe takes new ones.
+	type Related = RelatedWork;
+	const shelf = <T,>(id: number, name: 'related' | 'similar'): Promise<T[] | null> =>
+		fetch(`${resolve('/(app)/media/[id]/shelves', { id: String(id) })}?shelf=${name}`)
+			.then((r) => (r.ok ? r.json() : null))
+			.catch(() => null);
+	let shelves = $state<{
+		id: number;
+		related: Promise<Related[] | null>;
+		similar: Promise<DiscoverItem[] | null>;
+	} | null>(null);
+	$effect(() => {
+		const id = data.media.id;
+		if (untrack(() => shelves?.id) !== id)
+			shelves = { id, related: shelf(id, 'related'), similar: shelf(id, 'similar') };
 	});
-	type Related = NonNullable<Awaited<typeof data.related>>[number];
 	const relatedNote = (r: Related) =>
 		[
 			r.position ? m.media.part(r.position) : m.media.relation[r.relation],
@@ -1697,26 +1706,26 @@
 				</section>
 			{/if}
 
-			{#await shelves.related}
-				<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
-					<h2 id="related-title" class="h2">{m.media.related}</h2>
-					<ShelfSkeleton label={m.media.relatedLoading} noteLines={2} />
-				</section>
-			{:then list}
-				{#if list?.length}
+			{#if shelves}{#await shelves.related}
 					<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
 						<h2 id="related-title" class="h2">{m.media.related}</h2>
-						<MediaShelf
-							items={list.map((r) => ({
-								...r,
-								key: `${r.provider}:${r.externalId}`,
-								note: relatedNote(r)
-							}))}
-							label={m.media.related}
-						/>
+						<ShelfSkeleton label={m.media.relatedLoading} noteLines={2} />
 					</section>
-				{/if}
-			{/await}
+				{:then list}
+					{#if list?.length}
+						<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
+							<h2 id="related-title" class="h2">{m.media.related}</h2>
+							<MediaShelf
+								items={list.map((r) => ({
+									...r,
+									key: `${r.provider}:${r.externalId}`,
+									note: relatedNote(r)
+								}))}
+								label={m.media.related}
+							/>
+						</section>
+					{/if}
+				{/await}{/if}
 
 			{#if extra.credits && (extra.credits.crew.length || extra.credits.cast.length)}
 				<CreditsRow credits={extra.credits} type={work.type} />
@@ -2263,26 +2272,26 @@
 		</aside>
 	</div>
 
-	{#await shelves.similar}
-		<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
-			<h2 id="similar-title" class="h2">{m.media.similar}</h2>
-			<ShelfSkeleton label={m.media.similarLoading} />
-		</section>
-	{:then list}
-		{#if list?.length}
+	{#if shelves}{#await shelves.similar}
 			<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
 				<h2 id="similar-title" class="h2">{m.media.similar}</h2>
-				<MediaShelf
-					items={list.map((r) => ({
-						...r,
-						key: `${r.provider}:${r.externalId}`,
-						note: r.year?.toString() ?? ''
-					}))}
-					label={m.media.similar}
-				/>
+				<ShelfSkeleton label={m.media.similarLoading} />
 			</section>
-		{/if}
-	{/await}
+		{:then list}
+			{#if list?.length}
+				<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
+					<h2 id="similar-title" class="h2">{m.media.similar}</h2>
+					<MediaShelf
+						items={list.map((r) => ({
+							...r,
+							key: `${r.provider}:${r.externalId}`,
+							note: r.year?.toString() ?? ''
+						}))}
+						label={m.media.similar}
+					/>
+				</section>
+			{/if}
+		{/await}{/if}
 
 	{#if data.ratings.count || data.followed.length || data.reviews.length}
 		<section aria-labelledby="members-title" class="flex flex-col gap-8 border-t border-line pt-10">
