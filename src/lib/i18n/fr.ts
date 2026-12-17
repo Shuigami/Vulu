@@ -305,7 +305,8 @@ const fr: Messages = {
 		all: (q) => `Tous les résultats pour « ${q} »`,
 		recent: 'Recherches récentes',
 		forget: (q) => `Retirer « ${q} » des recherches récentes`,
-		clear: 'Tout effacer'
+		clear: 'Tout effacer',
+		types: 'Chercher dans'
 	},
 	entryMenu: {
 		label: (title) => `Statut de ${title}`,
@@ -504,6 +505,12 @@ const fr: Messages = {
 		trendingDown: 'Tendances indisponibles pour le moment.',
 		discover: 'Découvertes pour toi',
 		discoverLoading: 'Chargement des découvertes',
+		comingSoon: 'Bientôt',
+		comingSoonLoading: 'Chargement des sorties à venir',
+		announced: 'Annoncé',
+		releaseIn: (n) => `Dans ${n} ${n === 1 ? 'jour' : 'jours'}`,
+		sequelOf: (title) => `Après ${title}`,
+		by: (name) => `Par ${name}`,
 		popular: 'Populaire sur Vulu',
 		members: (n) => `${n} ${s(n, 'membre', 'membres')} cette semaine`,
 		week: 'Cette semaine',

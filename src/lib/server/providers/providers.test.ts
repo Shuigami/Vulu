@@ -684,7 +684,8 @@ describe('trending and recommendations', () => {
 				originalTitle: null,
 				year: 2022,
 				posterUrl: 'https://image.tmdb.org/t/p/w342/s.jpg',
-				isAdult: false
+				isAdult: false,
+				releaseDate: '2022-02-18'
 			}
 		]);
 		expect(await tmdb.recommendations!('95396', 'tv')).toHaveLength(1);
@@ -730,6 +731,71 @@ describe('trending and recommendations', () => {
 		expect(await client.recommendations!('154587', 'anime')).toMatchObject([
 			{ provider: 'anilist', externalId: '5114', type: 'anime', title: 'Fullmetal Alchemist' }
 		]);
+	});
+
+	it("TMDB: upcoming works and a film's collection (#166)", async () => {
+		const { fetch, calls } = fakeFetch([
+			['/movie/603?', () => json({ id: 603, belongs_to_collection: { id: 2344 } })],
+			[
+				'/collection/2344',
+				() =>
+					json({
+						parts: [
+							{ id: 603, title: 'Matrix', release_date: '1999-03-30', poster_path: null },
+							{ id: 624860, title: 'Matrix 5', release_date: '', poster_path: null }
+						]
+					})
+			],
+			['/discover/movie', () => json({ results: [{ id: 9, title: 'Soon', poster_path: null }] })]
+		]);
+		const tmdb = createTmdbClient({ apiKey: 'k', fetch, limiter: noWait });
+		expect(await tmdb.sequels!('603', 'movie')).toMatchObject([
+			{ externalId: '624860', year: null, releaseDate: null }
+		]);
+		expect(await tmdb.sequels!('1', 'tv')).toEqual([]);
+		expect(await tmdb.upcoming!('movie')).toMatchObject([{ externalId: '9' }]);
+		expect(new URL(calls.at(-1)!.url).searchParams.get('primary_release_date.gte')).toMatch(
+			/^\d{4}-\d{2}-\d{2}$/
+		);
+	});
+
+	it('AniList: sequels and adaptations, dated as precisely as known (#166)', async () => {
+		const node = (id: number, startDate: object) => ({
+			id,
+			type: 'ANIME',
+			title: { romaji: `A${id}`, english: null, native: null },
+			startDate,
+			coverImage: null,
+			isAdult: false
+		});
+		const { fetch } = fakeFetch([
+			[
+				'anilist',
+				() =>
+					json({
+						data: {
+							Media: {
+								relations: {
+									edges: [
+										{ relationType: 'PREQUEL', node: node(1, { year: 2020 }) },
+										{ relationType: 'SEQUEL', node: node(2, { year: 2027, month: 4 }) },
+										{ relationType: 'ADAPTATION', node: node(3, { year: 2027, month: 1, day: 9 }) },
+										{ relationType: 'SPIN_OFF', node: node(4, { year: null }) }
+									]
+								}
+							}
+						}
+					})
+			]
+		]);
+		const client = createAniListClient({ fetch, limiter: noWait });
+		expect((await client.sequels!('1', 'manga')).map((r) => [r.externalId, r.releaseDate])).toEqual(
+			[
+				['2', '2027-04'],
+				['3', '2027-01-09'],
+				['4', null]
+			]
+		);
 	});
 
 	it('Open Library: weekly trending works', async () => {

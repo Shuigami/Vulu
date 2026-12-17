@@ -223,7 +223,7 @@
 		delete removed[e.id];
 	}
 	// +1 reloads the page data: keep the first provider lists, or every shelf would load again
-	const { trending, discoveries } = untrack(() => data);
+	const { trending, discoveries, comingSoon } = untrack(() => data);
 	let trendType = $state<(typeof MEDIA_TYPES)[number]>('movie');
 	const shelf = (items: DiscoverItem[]) =>
 		items.map((r) => ({
@@ -551,6 +551,32 @@
 			<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
 				<h2 id="discover" class="h2">{m.home.discover}</h2>
 				<MediaShelf items={shelf(list)} label={m.home.discover} />
+			</section>
+		{/if}
+	{/await}
+
+	{#await comingSoon}
+		<section aria-labelledby="coming-soon" class="flex flex-col gap-2.5 sm:gap-4">
+			<h2 id="coming-soon" class="h2">{m.home.comingSoon}</h2>
+			<ShelfSkeleton label={m.home.comingSoonLoading} noteLines={2} />
+		</section>
+	{:then list}
+		{#if list?.length}
+			<section aria-labelledby="coming-soon" class="flex flex-col gap-2.5 sm:gap-4">
+				<h2 id="coming-soon" class="h2">{m.home.comingSoon}</h2>
+				<MediaShelf
+					items={list.map((r) => ({
+						...r,
+						key: `${r.provider}:${r.externalId}`,
+						note: [
+							r.release,
+							r.sequelOf ? m.home.sequelOf(r.sequelOf) : r.by ? m.home.by(r.by) : null
+						]
+							.filter(Boolean)
+							.join(' · ')
+					}))}
+					label={m.home.comingSoon}
+				/>
 			</section>
 		{/if}
 	{/await}

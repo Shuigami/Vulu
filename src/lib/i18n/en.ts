@@ -323,7 +323,8 @@ export default {
 		all: (q: string) => `All results for “${q}”`,
 		recent: 'Recent searches',
 		forget: (q: string) => `Remove “${q}” from recent searches`,
-		clear: 'Clear all'
+		clear: 'Clear all',
+		types: 'Search in'
 	},
 	entryMenu: {
 		label: (title: string) => `Status of ${title}`,
@@ -524,6 +525,12 @@ export default {
 		trendingDown: 'Trends are unavailable for now.',
 		discover: 'Picked for you',
 		discoverLoading: 'Loading suggestions',
+		comingSoon: 'Coming soon',
+		comingSoonLoading: 'Loading upcoming releases',
+		announced: 'Announced',
+		releaseIn: (n: number) => `In ${n} ${n === 1 ? 'day' : 'days'}`,
+		sequelOf: (title: string) => `After ${title}`,
+		by: (name: string) => `By ${name}`,
 		popular: 'Popular on Vulu',
 		members: (n: number) => `${n} ${n === 1 ? 'member' : 'members'} this week`,
 		week: 'This week',

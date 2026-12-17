@@ -3,7 +3,13 @@ import { inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
 import { media, users } from './db/schema';
-import { popularOnVulu, rankRecommendations } from './discover';
+import {
+	notOutYet,
+	pickComingSoon,
+	popularOnVulu,
+	rankRecommendations,
+	releaseWhen
+} from './discover';
 import { addToLibrary, updateEntry } from './library';
 import type { SearchResult } from './providers/types';
 
@@ -34,6 +40,52 @@ describe('rankRecommendations', () => {
 			['4', 'B'],
 			['2', 'A']
 		]);
+	});
+});
+
+describe('coming soon (#166)', () => {
+	const today = '2026-12-17';
+	it('keeps works not out yet; undated ones only where asked', () => {
+		expect(notOutYet(r('1', { releaseDate: '2026-12-17' }), today, false)).toBe(true);
+		expect(notOutYet(r('1', { releaseDate: '2026-12-16' }), today, false)).toBe(false);
+		expect(notOutYet(r('1', { releaseDate: '2026-12' }), today, false)).toBe(true);
+		expect(notOutYet(r('1', { year: 2025 }), today, false)).toBe(false);
+		expect(notOutYet(r('1', { year: 2027 }), today, false)).toBe(true);
+		expect(notOutYet(r('1'), today, false)).toBe(false);
+		expect(notOutYet(r('1'), today, true)).toBe(true);
+	});
+
+	it('merges the sources in order, each work once, adult ones out', () => {
+		const picked = pickComingSoon(
+			[
+				{
+					results: [r('1', { year: 2027 }), r('old', { year: 2020 })],
+					dateless: true,
+					sequelOf: 'S'
+				},
+				{
+					results: [r('1', { year: 2027 }), r('2'), r('3', { year: 2028 })],
+					dateless: false,
+					by: 'P'
+				},
+				{ results: [r('4'), r('x', { isAdult: true })], dateless: true }
+			],
+			today
+		);
+		expect(picked.map((x) => [x.externalId, x.sequelOf ?? x.by ?? null])).toEqual([
+			['1', 'S'],
+			['3', 'P'],
+			['4', null]
+		]);
+	});
+
+	it('says when, as precisely as known', () => {
+		expect(releaseWhen('2026-12-18', today, 'en')).toBe('Tomorrow');
+		expect(releaseWhen('2026-12-29', today, 'en')).toBe('In 12 days');
+		expect(releaseWhen('2027-03-12', today, 'en')).toBe('12 Mar 2027');
+		expect(releaseWhen('2027-03', today, 'fr')).toBe('mars 2027');
+		expect(releaseWhen('2027', today, 'en')).toBe('2027');
+		expect(releaseWhen(null, today, 'fr')).toBe('Annoncé');
 	});
 });
 

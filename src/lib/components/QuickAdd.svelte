@@ -161,7 +161,7 @@
 	async function add(r: Result, as: EntryStatus = status) {
 		if (pending || r.entry) return;
 		pending = true;
-		rememberSearch(query);
+		rememberSearch(query, type);
 		const n = as === 'in_progress' && r.type !== 'movie' ? progress : 0;
 		// A provider result is imported into the catalogue first (the worker fetches it)
 		if (r.id === null) r.id = await importResult(r);

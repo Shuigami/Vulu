@@ -222,6 +222,7 @@ const toResults = (items: SearchItem[] | undefined, type: MediaType, keepAnime =
 			posterUrl: image(r.poster_path, 'w342'),
 			isAdult: r.adult ?? false,
 			votes: r.vote_count,
+			releaseDate: r.release_date || r.first_air_date || null,
 			...(isAnime(r) && { anime: true })
 		}));
 
@@ -279,6 +280,30 @@ export function createTmdbClient(opts: {
 				{}
 			);
 			return toResults(res?.results, type);
+		},
+
+		async upcoming(type) {
+			const k = kind(type);
+			const today = new Date().toISOString().slice(0, 10);
+			const res = await get<{ results: SearchItem[] }>(`/discover/${k}`, {
+				include_adult: 'false',
+				sort_by: 'popularity.desc',
+				[k === 'movie' ? 'primary_release_date.gte' : 'first_air_date.gte']: today
+			});
+			return toResults(res?.results, type);
+		},
+
+		// New seasons of a show are the same work: only films have sequels of their own
+		async sequels(id, type) {
+			if (kind(type) !== 'movie') return [];
+			const d = await get<{ belongs_to_collection?: { id: number } | null }>(
+				`/movie/${encodeURIComponent(id)}`,
+				{}
+			);
+			const collection = d?.belongs_to_collection?.id;
+			if (!collection) return [];
+			const c = await get<{ parts?: SearchItem[] }>(`/collection/${collection}`, {});
+			return toResults(c?.parts, type).filter((r) => r.externalId !== id);
 		},
 
 		async get(id, type) {

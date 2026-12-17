@@ -42,7 +42,7 @@
 	});
 	// Every search run is offered again by the empty search boxes (#128)
 	$effect(() => {
-		if (data.q) rememberSearch(data.q);
+		if (data.q) rememberSearch(data.q, data.type ?? null);
 	});
 
 	const filterHref = (type?: string) =>

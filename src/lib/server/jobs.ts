@@ -34,8 +34,15 @@ export const QUEUES = {
 
 export type SearchJob = { type: MediaType; query: string };
 export type SearchOutput = { results: SearchResult[] };
-/** Trending works of `type`, or recommendations for the work `externalId`. */
-export type DiscoverJob = { type: MediaType; externalId?: string };
+/**
+ * Trending works of `type`, or recommendations for the work `externalId`; `upcoming`: works not
+ * out yet, `sequels`: works that follow `externalId` (#166).
+ */
+export type DiscoverJob = {
+	type: MediaType;
+	externalId?: string;
+	kind?: 'upcoming' | 'sequels';
+};
 /** `refresh` bypasses the provider cache (daily refresh). */
 export type ImportJob = {
 	type: MediaType;
