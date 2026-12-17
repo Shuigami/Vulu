@@ -260,7 +260,7 @@ test('new episodes are flagged, and a muted show leaves Continue (#124, #140)', 
 	if (process.env.E2E_SHOTS)
 		await page.locator('#entry').screenshot({ path: `${process.env.E2E_SHOTS}/muted.png` });
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Continue', exact: true })).toBeVisible();
 	await expect(page.locator('[data-entry]', { hasText: title })).toHaveCount(0);
 	await page.goto('/library?muted');
 	await expect(page.getByText(title).first()).toBeVisible();
