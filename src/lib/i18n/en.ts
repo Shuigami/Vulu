@@ -1218,7 +1218,7 @@ export default {
 		/** Trailer (#184) and where to watch (#183) */
 		trailer: 'Trailer',
 		trailerOf: (title: string) => `Trailer: ${title}`,
-		close: 'Close',
+		watchOn: (site: string) => `Watch on ${site}`,
 		watch: 'Where to watch',
 		watchKind: { stream: 'Subscription', free: 'Free', rent: 'Rent', buy: 'Buy' },
 		justWatch: 'Offers in France, from JustWatch',

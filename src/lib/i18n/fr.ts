@@ -1194,7 +1194,7 @@ const fr: Messages = {
 		synopsis: 'Synopsis',
 		trailer: 'Bande-annonce',
 		trailerOf: (title) => `Bande-annonce : ${title}`,
-		close: 'Fermer',
+		watchOn: (site) => `Regarder sur ${site}`,
 		watch: 'Où regarder',
 		watchKind: { stream: 'Abonnement', free: 'Gratuit', rent: 'Location', buy: 'Achat' },
 		justWatch: 'Offres en France, données JustWatch',
