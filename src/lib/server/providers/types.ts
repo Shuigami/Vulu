@@ -20,6 +20,12 @@ export type SearchResult = {
 	anime?: boolean;
 	/** "2027-03-12", "2027-03" or "2027", as precise as the provider knows (#166). */
 	releaseDate?: string | null;
+	/**
+	 * AniList search (#179): the season before this one of a series (its PREQUEL series), so the
+	 * search shows the franchise once; `sideOf`: the work a special or spin-off belongs to.
+	 */
+	seasonOf?: string;
+	sideOf?: string;
 };
 
 /** How a work relates to another (#173), in the order the media page lists them. */

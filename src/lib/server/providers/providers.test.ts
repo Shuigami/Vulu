@@ -710,6 +710,51 @@ describe('trending and recommendations', () => {
 		]);
 	});
 
+	it('AniList: search results say which season or special they are (#179)', async () => {
+		const m = (id: number, format: string, edges: [string, number, string][] = []) => ({
+			id,
+			type: 'ANIME',
+			format,
+			title: { romaji: `R${id}`, english: null, native: null },
+			startDate: { year: 2023 },
+			coverImage: { large: null },
+			isAdult: false,
+			relations: {
+				edges: edges.map(([relationType, nid, f]) => ({
+					relationType,
+					node: { id: nid, format: f }
+				}))
+			}
+		});
+		const { fetch } = fakeFetch([
+			[
+				'anilist',
+				() =>
+					json({
+						data: {
+							anime: {
+								media: [
+									m(1, 'TV', [['SEQUEL', 2, 'TV']]),
+									m(2, 'TV', [['PREQUEL', 1, 'TV']]),
+									// A movie before it is not a previous season
+									m(3, 'TV', [['PREQUEL', 9, 'MOVIE']]),
+									m(4, 'ONA', [['PARENT', 1, 'TV']])
+								]
+							},
+							manga: { media: [] }
+						}
+					})
+			]
+		]);
+		const results = await createAniListClient({ fetch, limiter: noWait }).search('x', 'anime');
+		expect(results.map((r) => [r.externalId, r.seasonOf, r.sideOf])).toEqual([
+			['1', undefined, undefined],
+			['2', '1', undefined],
+			['3', undefined, undefined],
+			['4', undefined, '1']
+		]);
+	});
+
 	it('AniList: recommendations skip removed media', async () => {
 		const m = {
 			id: 5114,
