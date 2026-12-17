@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createAniListClient } from './anilist';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch } from './http';
 import { createOpenLibraryClient } from './openlibrary';
-import { createTmdbClient } from './tmdb';
+import { createTmdbClient, isSelf } from './tmdb';
 import { createWikidataClient } from './wikidata';
 import { providerRating, RATING_MIN_VOTES } from './types';
 
@@ -1033,7 +1033,8 @@ describe('person pages (#159) and episode credits (#160)', () => {
 			['Show', 'tv', 'creator', 2015, null],
 			['Inception', 'movie', 'director', 2010, null],
 			['Inception', 'movie', 'writer', 2010, null],
-			['Cameo', 'movie', 'cast', 2005, 'Himself']
+			// Playing himself: an appearance, not a role (#181)
+			['Cameo', 'movie', 'self', 2005, null]
 		]);
 	});
 
@@ -1209,6 +1210,59 @@ describe('provider ratings (#165)', () => {
 		expect((await get({ ...movie([fr([3, tomorrow])]), status: 'Canceled' }))?.status).toBe(
 			'cancelled'
 		);
+	});
+
+	it('TMDB: people playing themselves are appearances, not acting roles (#181)', async () => {
+		expect(
+			['Self', 'Self – Director', 'Himself (archive footage)', 'herself - Host', 'Lui-même'].every(
+				isSelf
+			)
+		).toBe(true);
+		expect(['Selfie Girl', 'Tony Stark', '', null].some(isSelf)).toBe(false);
+		const { fetch } = fakeFetch([
+			[
+				'/person/19271',
+				() =>
+					json({
+						id: 19271,
+						name: 'Anthony Russo',
+						profile_path: null,
+						combined_credits: {
+							cast: [
+								{ id: 1, media_type: 'movie', title: 'Premiere', character: 'Self – Director' },
+								{
+									id: 2,
+									media_type: 'tv',
+									name: 'Talk show',
+									character: 'Guest',
+									genre_ids: [10767]
+								},
+								{ id: 3, media_type: 'movie', title: 'Short', character: 'Waiter' }
+							]
+						}
+					})
+			],
+			[
+				'/movie/5',
+				() =>
+					json({
+						id: 5,
+						title: 'Making of',
+						poster_path: null,
+						backdrop_path: null,
+						credits: { cast: [{ id: 9, name: 'A', profile_path: null, character: 'Himself' }] }
+					})
+			]
+		]);
+		const tmdb = createTmdbClient({ apiKey: 'k', fetch, limiter: noWait });
+		const person = await tmdb.person!('19271');
+		expect(person?.works.map((w) => [w.title, w.role, w.character])).toEqual([
+			['Premiere', 'self', null],
+			['Talk show', 'self', null],
+			['Short', 'cast', 'Waiter']
+		]);
+		const making = await tmdb.get('5', 'movie');
+		expect(making?.media.extra?.credits?.cast.map((c) => c.role)).toEqual([null]);
 	});
 
 	it('TMDB: vote average and count from the details request', async () => {

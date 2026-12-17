@@ -135,7 +135,8 @@ export type BookEdition = {
 };
 
 /** What someone did on a work, the person page's groups (#159). */
-export type PersonRole = CrewRole | 'cast' | 'voice';
+/** `self`: playing themselves (documentaries, premieres, talk shows), shown last (#181). */
+export type PersonRole = CrewRole | 'cast' | 'voice' | 'self';
 export const PERSON_ROLES: PersonRole[] = [
 	'director',
 	'creator',
@@ -145,7 +146,8 @@ export const PERSON_ROLES: PersonRole[] = [
 	'writer',
 	'music',
 	'cast',
-	'voice'
+	'voice',
+	'self'
 ];
 /** Someone's page (#159), built from the provider's answer: nothing is stored but the cache. */
 export type Person = {

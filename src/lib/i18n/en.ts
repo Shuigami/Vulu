@@ -383,7 +383,8 @@ export default {
 			writer: 'Writer',
 			music: 'Music',
 			cast: 'Actor',
-			voice: 'Voice actor'
+			voice: 'Voice actor',
+			self: 'Appearances'
 		} as Record<string, string>,
 		born: (date: string) => `Born ${date}`,
 		works: (n: number) => (n === 1 ? '1 work' : `${n} works`),

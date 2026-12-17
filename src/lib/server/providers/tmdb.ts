@@ -167,6 +167,16 @@ const crewRows = (
 		.filter((p) => p.job in jobs)
 		.sort((a, b) => Object.keys(jobs).indexOf(a.job) - Object.keys(jobs).indexOf(b.job))
 		.map((p) => ({ id: String(p.id), name: p.name, image: photo(p), role: jobs[p.job] }));
+/**
+ * "Self", "Himself (archive footage)", "Herself - Host", "Lui-même" (#181): someone playing
+ * themselves, not a role.
+ */
+export const isSelf = (character: string | null | undefined) =>
+	!!character &&
+	/^\s*(self|himself|herself|themselves|lui-même|elle-même|eux-mêmes)\b/i.test(character);
+/** TMDB's Talk, News and Reality genres: shows where people appear as themselves (#181). */
+const APPEARANCE_GENRES = [10767, 10763, 10764];
+
 const castRows = (cast: CastMember[] | undefined, guest = false) =>
 	(cast ?? [])
 		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -175,7 +185,8 @@ const castRows = (cast: CastMember[] | undefined, guest = false) =>
 			id: String(p.id),
 			name: p.name,
 			image: photo(p),
-			role: (p.character ?? p.roles?.[0]?.character) || null,
+			// A making-of credits people as themselves: no role to show (#181)
+			role: [p.character ?? p.roles?.[0]?.character].filter((c) => c && !isSelf(c))[0] || null,
 			...(guest && { guest })
 		}));
 
@@ -225,7 +236,10 @@ function toPerson(d: PersonDetails): Person {
 		seen.add(key);
 		works.push({ ...toResults([c], c.media_type)[0], role, character });
 	};
-	for (const c of d.combined_credits?.cast ?? []) add(c, 'cast', c.character || null);
+	for (const c of d.combined_credits?.cast ?? [])
+		if (isSelf(c.character) || c.genre_ids?.some((g) => APPEARANCE_GENRES.includes(g)))
+			add(c, 'self', null);
+		else add(c, 'cast', c.character || null);
 	for (const c of d.combined_credits?.crew ?? [])
 		if (c.job && c.job in PERSON_JOBS) add(c, PERSON_JOBS[c.job], null);
 	return {

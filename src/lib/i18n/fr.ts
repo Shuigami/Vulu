@@ -358,7 +358,8 @@ const fr: Messages = {
 			writer: 'Écriture',
 			music: 'Musique',
 			cast: 'Interprétation',
-			voice: 'Doublage'
+			voice: 'Doublage',
+			self: 'Apparitions'
 		},
 		born: (date) => `Naissance : ${date}`,
 		works: (n) => (n === 1 ? '1 œuvre' : `${n} œuvres`),
