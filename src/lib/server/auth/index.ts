@@ -2,7 +2,7 @@
 // Free of $env so tests can build an instance; the app instance lives in src/lib/server/app.ts.
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, getSessionFromCtx } from 'better-auth/api';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db';
 import { accounts, sessions, users, verifications } from '../db/schema';
@@ -83,8 +83,11 @@ export function createAuth(db: Db, config: AuthConfig) {
 				create: {
 					// The provider proved the e-mail is theirs: whoever set the password (maybe someone who
 					// signed up with this address first) loses access. "Mot de passe oublié" sets a new one.
-					after: async (account) => {
+					after: async (account, ctx) => {
 						if (account.providerId === 'credential') return;
+						// Linked from the settings (#186) by the signed-in owner: the password is theirs
+						const session = ctx && (await getSessionFromCtx(ctx).catch(() => null));
+						if (session?.user.id === account.userId) return;
 						const removed = await db
 							.delete(accounts)
 							.where(

@@ -58,6 +58,12 @@ const fr: Messages = {
 		PASSWORD_TOO_LONG: 'Le mot de passe est trop long.',
 		INVALID_TOKEN: 'Ce lien n’est plus valable : demande un nouveau lien.',
 		TOO_MANY_REQUESTS: 'Trop de tentatives, réessaie dans un moment.',
+		INVALID_PASSWORD: 'Mot de passe incorrect.',
+		PASSWORD_ALREADY_SET: 'Ce compte a déjà un mot de passe.',
+		FAILED_TO_UNLINK_LAST_ACCOUNT:
+			'C’est votre seul moyen de connexion : définissez d’abord un mot de passe.',
+		SOCIAL_ACCOUNT_ALREADY_LINKED: 'Ce compte est déjà lié à un autre compte Vulu.',
+		ACCOUNT_ALREADY_LINKED_TO_DIFFERENT_USER: 'Ce compte est déjà lié à un autre compte Vulu.',
 		unknown: 'Une erreur est survenue, réessaie.'
 	},
 	time: {
@@ -922,6 +928,69 @@ const fr: Messages = {
 		none: (q) => `Aucun résultat pour « ${q} ».`
 	},
 	settings: {
+		// Sections (#186)
+		sections: {
+			profile: 'Profil',
+			account: 'Compte',
+			privacy: 'Confidentialité',
+			tracking: 'Suivi',
+			notifications: 'Notifications',
+			appearance: 'Apparence et langue',
+			data: 'Données',
+			goals: 'Objectifs'
+		},
+		sectionsLabel: 'Sections des paramètres',
+		notSaved: 'Non enregistré, réessayez.',
+		saveHint: 'Chaque choix est enregistré dès que vous le faites.',
+		emailOn: 'E-mail activé',
+		emailOff: 'E-mail désactivé',
+		goalsOf: (n: number, year: number) =>
+			n ? `${n} ${n === 1 ? 'objectif' : 'objectifs'} pour ${year}` : `Aucun objectif pour ${year}`,
+		dataRow: 'Import, intégrations, export, widget',
+		email: 'E-mail',
+		emailUsed: 'L’adresse avec laquelle vous vous connectez et recevez les e-mails.',
+		password: 'Mot de passe',
+		currentPassword: 'Mot de passe actuel',
+		newPassword: 'Nouveau mot de passe',
+		changePassword: 'Changer le mot de passe',
+		passwordChanged: 'Mot de passe changé : vos autres sessions sont déconnectées.',
+		noPassword:
+			'Vous vous connectez avec Google ou GitHub. Définissez un mot de passe pour aussi vous connecter avec votre e-mail.',
+		setPassword: 'Définir un mot de passe',
+		passwordSet: 'Mot de passe défini.',
+		connected: 'Comptes connectés',
+		connectedHelp: 'Pour vous connecter sans mot de passe.',
+		linked: 'Lié',
+		notLinked: 'Non lié',
+		link: 'Lier',
+		unlink: 'Délier',
+		sessions: 'Appareils connectés',
+		thisDevice: 'Cet appareil',
+		lastSeen: (when: string) => `Actif ${when}`,
+		unknownDevice: 'Appareil inconnu',
+		signOutOthers: 'Déconnecter partout ailleurs',
+		deleteAccount: 'Supprimer mon compte',
+		deleteHelp:
+			'Votre bibliothèque, vos listes, notes, journal et profil sont supprimés pour de bon. Exportez vos données avant pour en garder une copie.',
+		exportFirst: 'Exporter mes données',
+		deleteConfirm: (username: string) => `Tapez ${username} pour confirmer`,
+		deleteForGood: 'Supprimer mon compte pour de bon',
+		deleteMismatch: 'Le nom d’utilisateur ne correspond pas.',
+		muted: 'Œuvres masquées',
+		mutedHelp: 'Leurs sorties quittent votre calendrier, l’accueil et les notifications.',
+		noMuted: 'Aucune œuvre masquée : masquez-en une depuis sa page ou le menu Reprendre.',
+		unmute: 'Réafficher',
+		devicesTitle: 'Appareils qui reçoivent les notifications',
+		pushServices: {
+			apple: 'Safari (Apple)',
+			google: 'Chrome, Edge ou Android',
+			mozilla: 'Firefox',
+			microsoft: 'Windows',
+			other: 'Navigateur'
+		},
+		addedOn: (date: string) => `Ajouté le ${date}`,
+		importHelp: 'Depuis AniList, MyAnimeList, Trakt, Letterboxd ou Goodreads.',
+		integrationsHelp: 'Jellyfin marque ce que vous regardez.',
 		widget: 'Widget « en cours »',
 		widgetHelp:
 			'Une image de ce que tu regardes et lis, toujours à jour : à coller dans une bio Discord, un README GitHub ou une signature de forum. Les œuvres privées n’y apparaissent pas.',

@@ -1,16 +1,15 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import { page } from '$app/state';
+	import ChallengeForm from '#lib/components/ChallengeForm.svelte';
 	import ChallengeGoals from '#lib/components/ChallengeGoals.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import RatingHistogram from '#lib/components/RatingHistogram.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import { edgefade } from '#lib/edgefade.ts';
-	import { done } from '#lib/toast.svelte.ts';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
@@ -24,7 +23,6 @@
 	// Yearly challenge (#81): the form folds away once goals are saved
 	let editing = $state(false);
 	const year = $derived(data.challengeYear);
-	const goalOf = (t: MediaType) => data.challenge.find((g) => g.type === t)?.goal;
 
 	const s = $derived(data.stats);
 	const f = $derived(s.filters);
@@ -277,48 +275,13 @@
 			<p class="text-sm text-muted">{m.challenge.intro}</p>
 		{/if}
 		{#if editing || !data.challenge.length}
-			<form
-				method="post"
-				action="?/challenge"
-				class="flex flex-col gap-3"
-				use:enhance={() =>
-					async ({ result, update }) => {
-						await update({ reset: false });
-						if (result.type === 'success') {
-							editing = false;
-							done();
-						}
-					}}
-			>
-				<input type="hidden" name="year" value={year} />
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-					{#each MEDIA_TYPES as t (`${year}-${t}`)}
-						<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-							{m.typePlural[t]}
-							<input
-								name={t}
-								type="number"
-								inputmode="numeric"
-								min="0"
-								max="10000"
-								step="1"
-								value={goalOf(t) ?? ''}
-								class="field tabular-nums"
-							/>
-						</label>
-					{/each}
-				</div>
-				<p class="text-[13px] text-muted">{m.challenge.hint}</p>
-				{#if form?.challengeError}<p role="alert" class="text-sm text-danger">
-						{form.challengeError}
-					</p>{/if}
-				<div class="flex flex-wrap gap-3">
-					<button class="btn-accent">{m.challenge.save}</button>
-					{#if editing}<button type="button" class="btn-ghost" onclick={() => (editing = false)}
-							>{m.common.cancel}</button
-						>{/if}
-				</div>
-			</form>
+			<ChallengeForm
+				{year}
+				goals={data.challenge}
+				error={form?.challengeError}
+				onsaved={() => (editing = false)}
+				oncancel={editing ? () => (editing = false) : undefined}
+			/>
 		{:else}
 			<div class="flex flex-wrap gap-3">
 				<button type="button" class="btn-ghost" onclick={() => (editing = true)}

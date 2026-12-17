@@ -76,3 +76,17 @@ export async function setGoals(
 		if (rows.length) await tx.insert(challenges).values(rows);
 	});
 }
+
+/** The yearly goals posted by the challenge form (stats, settings), null when invalid. */
+export function readGoals(form: FormData) {
+	const year = Number(form.get('year'));
+	if (!challengeYears().includes(year)) return null;
+	const goals: Partial<Record<MediaType, number>> = {};
+	for (const type of MEDIA_TYPES) {
+		const raw = String(form.get(type) ?? '').trim();
+		const goal = raw === '' ? 0 : Number(raw);
+		if (!Number.isInteger(goal) || goal < 0 || goal > GOAL_MAX) return null;
+		goals[type] = goal;
+	}
+	return { year, goals };
+}

@@ -68,6 +68,12 @@ export default {
 		PASSWORD_TOO_LONG: 'This password is too long.',
 		INVALID_TOKEN: 'This link has expired: ask for a new one.',
 		TOO_MANY_REQUESTS: 'Too many attempts, try again in a moment.',
+		INVALID_PASSWORD: 'Wrong password.',
+		PASSWORD_ALREADY_SET: 'This account already has a password.',
+		FAILED_TO_UNLINK_LAST_ACCOUNT: 'It is your only way to sign in: set a password first.',
+		SOCIAL_ACCOUNT_ALREADY_LINKED: 'This account is already linked to another Vulu account.',
+		ACCOUNT_ALREADY_LINKED_TO_DIFFERENT_USER:
+			'This account is already linked to another Vulu account.',
 		unknown: 'Something went wrong, try again.'
 	} as Record<string, string>,
 	time: {
@@ -1039,7 +1045,70 @@ export default {
 		exportHelp:
 			'Your library, with TMDB, AniList, MAL and Open Library ids to import it elsewhere. The JSON also holds your history.',
 		exportTypes: 'Types to export',
-		languageHelp: 'Saved on your account: it also applies to e-mails and notifications.'
+		languageHelp: 'Saved on your account: it also applies to e-mails and notifications.',
+		// Sections (#186)
+		sections: {
+			profile: 'Profile',
+			account: 'Account',
+			privacy: 'Privacy',
+			tracking: 'Tracking',
+			notifications: 'Notifications',
+			appearance: 'Appearance & language',
+			data: 'Data',
+			goals: 'Goals'
+		},
+		sectionsLabel: 'Settings sections',
+		notSaved: 'Not saved, try again.',
+		saveHint: 'Each choice is saved as soon as you make it.',
+		emailOn: 'E-mail on',
+		emailOff: 'E-mail off',
+		goalsOf: (n: number, year: number) =>
+			n ? `${n} ${n === 1 ? 'goal' : 'goals'} for ${year}` : `No goal for ${year}`,
+		dataRow: 'Import, integrations, export, widget',
+		email: 'E-mail',
+		emailUsed: 'The address you sign in with and receive e-mails at.',
+		password: 'Password',
+		currentPassword: 'Current password',
+		newPassword: 'New password',
+		changePassword: 'Change the password',
+		passwordChanged: 'Password changed: your other sessions are signed out.',
+		noPassword:
+			'You sign in with Google or GitHub. Set a password to also sign in with your e-mail.',
+		setPassword: 'Set a password',
+		passwordSet: 'Password set.',
+		connected: 'Connected accounts',
+		connectedHelp: 'Sign in with them instead of a password.',
+		linked: 'Linked',
+		notLinked: 'Not linked',
+		link: 'Link',
+		unlink: 'Unlink',
+		sessions: 'Signed-in devices',
+		thisDevice: 'This device',
+		lastSeen: (when: string) => `Last active ${when}`,
+		unknownDevice: 'Unknown device',
+		signOutOthers: 'Sign out everywhere else',
+		deleteAccount: 'Delete my account',
+		deleteHelp:
+			'Your library, lists, ratings, journal and profile are deleted for good. Export your data first to keep a copy.',
+		exportFirst: 'Export my data',
+		deleteConfirm: (username: string) => `Type ${username} to confirm`,
+		deleteForGood: 'Delete my account for good',
+		deleteMismatch: 'The username does not match.',
+		muted: 'Muted works',
+		mutedHelp: 'Their releases leave your calendar, home and notifications.',
+		noMuted: 'No muted work: mute one from its page or the Continue menu.',
+		unmute: 'Unmute',
+		devicesTitle: 'Devices receiving notifications',
+		pushServices: {
+			apple: 'Safari (Apple)',
+			google: 'Chrome, Edge or Android',
+			mozilla: 'Firefox',
+			microsoft: 'Windows',
+			other: 'Browser'
+		},
+		addedOn: (date: string) => `Added ${date}`,
+		importHelp: 'From AniList, MyAnimeList, Trakt, Letterboxd or Goodreads.',
+		integrationsHelp: 'Jellyfin marks what you watch.'
 	},
 	imports: {
 		errors: {
