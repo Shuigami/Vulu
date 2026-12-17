@@ -21,7 +21,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
-import type { Credits } from '../providers/types';
+import type { BookEdition, Credits } from '../providers/types';
 
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
@@ -101,6 +101,8 @@ export const users = pgTable(
 		ratingScale: smallint().notNull().default(5),
 		// Spoiler protection (#125): unseen episodes' stills and synopses blurred, titles too
 		spoilers: text().notNull().default('blur'),
+		// Books tracked by page or by chapter (#167): the unit new book entries get
+		bookUnit: text().notNull().default('pages'),
 		profileVisibility: visibility().notNull().default('public'),
 		// Favorites in the order chosen on the profile (media ids); others come first, newest first
 		favoriteOrder: bigint({ mode: 'number' })
@@ -115,6 +117,7 @@ export const users = pgTable(
 		check('users_username_check', sql`${t.username} ~ '^[a-zA-Z0-9_]{3,30}$'`),
 		check('users_rating_scale_check', sql`${t.ratingScale} IN (5, 10, 100)`),
 		check('users_spoilers_check', sql`${t.spoilers} IN ('off', 'blur', 'titles')`),
+		check('users_book_unit_check', sql`${t.bookUnit} IN ('pages', 'chapters')`),
 		check('users_locale_check', sql`${t.locale} IN ('en', 'fr')`)
 	]
 );
@@ -334,8 +337,16 @@ export const libraryEntries = pgTable(
 		progress: integer().notNull().default(0), // episodes / chapters / pages
 		progressSecondary: integer().notNull().default(0), // seasons / volumes
 		repeatCount: integer().notNull().default(0),
-		// The reader's edition when its page count differs from the catalogue's (#85)
+		// The reader's total, in the entry's unit: their edition's page count when it differs from
+		// the catalogue's (#85), the chapter count of a book tracked by chapter (#167)
 		totalUnitsOverride: integer(),
+		// Books (#167): 'chapters', or 'pages' (null: pages, entries from before). Frozen at add time
+		bookUnit: text(),
+		// Books (#168): the edition read (Open Library), for its cover, title and page count
+		edition: jsonb().$type<BookEdition>(),
+		// Books: the reader's own photo of their copy (`entry_covers`), /covers/<id>?v=<version>;
+		// shown before the edition's cover and the work's
+		coverUrl: text(),
 		startedOn: date(),
 		completedOn: date(), // first day of the month / year for those precisions, null when unknown
 		completedPrecision: datePrecision().notNull().default('day'),
@@ -355,11 +366,22 @@ export const libraryEntries = pgTable(
 		check('library_entries_progress_check', sql`${t.progress} >= 0`),
 		check('library_entries_progress_secondary_check', sql`${t.progressSecondary} >= 0`),
 		check('library_entries_total_units_override_check', sql`${t.totalUnitsOverride} >= 0`),
+		check('library_entries_book_unit_check', sql`${t.bookUnit} IN ('pages', 'chapters')`),
 		unique('library_entries_user_id_media_id_key').on(t.userId, t.mediaId),
 		index('library_user_status_idx').on(t.userId, t.status, t.updatedAt.desc().nullsFirst()),
 		index('library_media_idx').on(t.mediaId)
 	]
 );
+
+/** Books: the photo a reader took of their copy (`library_entries.cover_url`), like `avatars`. */
+export const entryCovers = pgTable('entry_covers', {
+	entryId: bigint({ mode: 'number' })
+		.primaryKey()
+		.references(() => libraryEntries.id, { onDelete: 'cascade' }),
+	contentType: text().notNull(),
+	data: bytea().notNull(),
+	updatedAt: updatedAt()
+});
 
 export const episodeViews = pgTable(
 	'episode_views',

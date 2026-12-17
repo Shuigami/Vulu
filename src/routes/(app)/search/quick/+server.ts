@@ -3,7 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
 import { libraryEntries, media } from '#lib/server/db/schema.ts';
 import { searchMedia, searchProviders } from '#lib/server/search.ts';
-import { isMediaType } from '#lib/labels.ts';
+import { entryTotal, isMediaType } from '#lib/labels.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -52,7 +52,8 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 						mediaId: libraryEntries.mediaId,
 						status: libraryEntries.status,
 						progress: libraryEntries.progress,
-						totalUnitsOverride: libraryEntries.totalUnitsOverride
+						totalUnitsOverride: libraryEntries.totalUnitsOverride,
+						bookUnit: libraryEntries.bookUnit
 					})
 					.from(libraryEntries)
 					.where(
@@ -70,7 +71,9 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 			posterUrl,
 			year,
 			overview: detail.get(id)?.overview ?? null,
-			totalUnits: entry.get(id)?.totalUnitsOverride ?? detail.get(id)?.totalUnits ?? null,
+			totalUnits: entry.has(id)
+				? entryTotal(entry.get(id)!, detail.get(id)?.totalUnits ?? null)
+				: (detail.get(id)?.totalUnits ?? null),
 			entry: entry.get(id) ?? null
 		}))
 	);

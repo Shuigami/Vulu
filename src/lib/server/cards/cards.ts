@@ -1,7 +1,7 @@
 // Link preview cards (1200x630) for profiles, lists and works. Data must already be filtered
 // for a signed-out viewer: crawlers have no session.
 import type { Messages } from '../../i18n';
-import type { MediaType } from '../../labels';
+import { unitType, type MediaType } from '../../labels';
 import { C, h, img, OG, type El } from './render';
 
 const NBSP = String.fromCharCode(160);
@@ -343,10 +343,12 @@ export function nowCard(n: {
 		poster: string | null;
 		progress: number;
 		total: number | null;
+		/** Books by chapter (#167). */
+		bookUnit?: string | null;
 	}[];
 }) {
 	const item = (i: (typeof n.items)[number]) => {
-		const unit = n.t.unit[i.type];
+		const unit = n.t.unit[unitType(i.type, i.bookUnit)];
 		const share = i.total ? Math.min(1, i.progress / i.total) : null;
 		return h(
 			{ width: 336, gap: 18 },

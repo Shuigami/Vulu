@@ -1,7 +1,7 @@
 // Library entries: current state in library_entries, history in activity_events (docs/v1-spec.md).
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gt, gte, inArray, like, notLike, or, isNull, sql } from 'drizzle-orm';
-import type { MediaType } from '../labels';
+import { entryTotal, type MediaType } from '../labels';
 import { dayKey } from './calendar';
 import type { Db } from './db';
 import {
@@ -10,7 +10,8 @@ import {
 	episodes,
 	libraryEntries,
 	media,
-	mediaTitles
+	mediaTitles,
+	users
 } from './db/schema';
 
 type Entry = typeof libraryEntries.$inferSelect;
@@ -35,8 +36,16 @@ export type EntryPatch = Partial<
 		| 'isFavorite'
 		| 'isPrivate'
 		| 'notInterested'
+		| 'bookUnit'
+		| 'edition'
+		| 'coverUrl'
 	>
 > & {
+	/**
+	 * The progress was carried to another total (book unit #167, edition #168): no progress event,
+	 * the status stays.
+	 */
+	rescaled?: true;
 	/** Rewatch / reread a completed work: +1 repeat, progress starts over (a movie is logged again). */
 	rewatch?: true;
 	/** A viewing finished before this one (#102): +1 repeat and a dated completion, nothing else. */
@@ -118,7 +127,7 @@ const progressKind = { tv: 'episode', anime: 'episode', manga: 'chapter', book: 
  */
 export function applyChange(
 	current: Entry,
-	{ rewatch, pastView, rewatched, ...patch }: EntryPatch,
+	{ rewatch, pastView, rewatched, rescaled, ...patch }: EntryPatch,
 	m: MediaInfo,
 	today: string
 ): { next: Entry; events: Event[]; moved?: Dated } {
@@ -141,9 +150,11 @@ export function applyChange(
 		}
 	}
 	const next = { ...current, ...patch };
-	// The user's edition may have another page count than the catalogue (#85)
-	const total = next.totalUnitsOverride ?? m.totalUnits ?? null;
-	const totalChanged = next.totalUnitsOverride !== current.totalUnitsOverride;
+	// The user's edition may have another page count than the catalogue (#85); a book by chapter
+	// only has the reader's count (#167)
+	const total = entryTotal(next, m.totalUnits) ?? null;
+	const totalChanged =
+		next.totalUnitsOverride !== current.totalUnitsOverride || next.bookUnit !== current.bookUnit;
 
 	next.progress = Math.max(0, total ? Math.min(next.progress, total) : next.progress);
 	next.progressSecondary = Math.max(0, next.progressSecondary);
@@ -152,7 +163,7 @@ export function applyChange(
 	// Status follows progress unless the user changed the status in the same edit.
 	// A new total completes an entry it reaches, but never reopens a completed one.
 	const moved = next.progress !== current.progress;
-	if (patch.status === undefined && (moved || totalChanged)) {
+	if (patch.status === undefined && (moved || totalChanged) && !rescaled) {
 		if (total && next.progress === total) next.status = 'completed';
 		else if (moved && next.progress > 0 && ['planned', 'completed'].includes(next.status))
 			next.status = 'in_progress';
@@ -171,10 +182,10 @@ export function applyChange(
 
 	const events: Event[] = [];
 	const delta = next.progress - current.progress;
-	if (delta > 0 && m.type !== 'movie') {
+	if (delta > 0 && m.type !== 'movie' && !rescaled) {
 		const perUnit = m.type === 'tv' || m.type === 'anime' ? m.runtimeMinutes : null;
 		events.push({
-			kind: progressKind[m.type],
+			kind: m.type === 'book' && next.bookUnit === 'chapters' ? 'chapter' : progressKind[m.type],
 			amount: delta,
 			progressAfter: next.progress,
 			minutes: perUnit ? perUnit * delta : null
@@ -226,11 +237,21 @@ export function applyChange(
 	return { next, events, moved: redated ? when : undefined };
 }
 
-/** Adds a media to the user's library (status "planned"); returns the entry id, existing or new. */
+/**
+ * Adds a media to the user's library (status "planned"); returns the entry id, existing or new.
+ * A book takes the member's unit (#167), frozen there: changing the setting later never
+ * reinterprets its progress.
+ */
 export async function addToLibrary(db: Db, userId: string, mediaId: number): Promise<number> {
 	const [created] = await db
 		.insert(libraryEntries)
-		.values({ userId, mediaId })
+		.values({
+			userId,
+			mediaId,
+			bookUnit: sql`(select ${users.bookUnit} from ${users}
+				where ${users.id} = ${userId}
+				and (select ${media.type} from ${media} where ${media.id} = ${mediaId}) = 'book')`
+		})
 		.onConflictDoNothing()
 		.returning({ id: libraryEntries.id });
 	if (created) return created.id;
@@ -321,10 +342,14 @@ export async function updateEntry(
 			next;
 		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId, totalUnitsOverride } =
 			next;
-		const { completedPrecision, completedAtRelease, notInterested } = next;
+		const { completedPrecision, completedAtRelease, notInterested, bookUnit, edition, coverUrl } =
+			next;
 		await tx
 			.update(libraryEntries)
 			.set({
+				bookUnit,
+				edition,
+				coverUrl,
 				status,
 				progress,
 				progressSecondary,
@@ -600,6 +625,18 @@ export async function countNotInterested(db: Db, userId: string) {
 }
 
 /**
+ * The cover the reader sees for their entry: their own photo of a book, else the edition read
+ * (#168), else the work's. Joined with `media` and (left joined) `library_entries`.
+ */
+export const entryPosterSql = sql<string | null>`coalesce(${libraryEntries.coverUrl},
+	${libraryEntries.edition} ->> 'cover', ${media.posterUrl})`;
+
+/** An entry's total in its unit (`entryTotal` in SQL): a book by chapter has only the reader's. */
+export const entryTotalSql = sql<number | null>`case when ${libraryEntries.bookUnit} = 'chapters'
+	then ${libraryEntries.totalUnitsOverride}
+	else coalesce(${libraryEntries.totalUnitsOverride}, ${media.totalUnits}) end`;
+
+/**
  * The user's entries with their media, most recently updated first by default.
  * `q` matches any title of the work (accents and case ignored); `total` is the count before paging.
  */
@@ -631,11 +668,11 @@ export function listEntries(
 			updatedAt: libraryEntries.updatedAt,
 			mediaId: media.id,
 			type: media.type,
-			title: media.title,
-			posterUrl: media.posterUrl,
-			totalUnits: sql<
-				number | null
-			>`coalesce(${libraryEntries.totalUnitsOverride}, ${media.totalUnits})`,
+			// The edition read (#168): its title and cover are the reader's (or their own photo)
+			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${media.title})`,
+			posterUrl: entryPosterSql,
+			bookUnit: libraryEntries.bookUnit,
+			totalUnits: entryTotalSql,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
 			total: sql<number>`(count(*) over ())::int`
 		})

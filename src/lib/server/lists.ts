@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gt, lt, max, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import type { Db } from './db';
 import { libraryEntries, listItems, listLikes, lists, media, users } from './db/schema';
+import { entryPosterSql } from './library';
 
 export const LIST_NAME_MAX = 80;
 export const LIST_DESCRIPTION_MAX = 500;
@@ -275,7 +276,8 @@ export async function getList(
 			mediaId: media.id,
 			type: media.type,
 			title: media.title,
-			posterUrl: media.posterUrl,
+			// The viewer's own cover of a book they have (their photo, their edition)
+			posterUrl: entryPosterSql,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
 			score: libraryEntries.score
 		})

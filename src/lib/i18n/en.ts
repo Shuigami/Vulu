@@ -101,6 +101,42 @@ export default {
 		language: 'Language'
 	},
 	// When a work was watched or read (#102); `read`: manga and books
+	books: {
+		noChapters: 'How many chapters?',
+		setChapters: 'Set the number of chapters',
+		suggested: (n: number, from: 'members' | 'edition') =>
+			from === 'members' ? `${n}, like most readers` : `${n}, from your edition`,
+		byChapter: 'Track by chapter',
+		byPage: 'Track by page',
+		chaptersField: 'Chapters in this book',
+		chaptersHelp: 'Leave it empty if you do not know yet.',
+		switch: 'Switch',
+		becomes: (unit: 'pages' | 'chapters', n: number) =>
+			`Your progress becomes ${unit === 'chapters' ? 'chapter' : 'page'} ${n}.`,
+		restarts: 'Your progress starts over at 0.',
+		edition: (title: string) => `Edition: ${title}`,
+		chooseEdition: 'Choose my edition',
+		editionsTitle: 'Which edition are you reading?',
+		editionsFilter: (n: number) => (n === 1 ? 'Search the edition' : `Search ${n} editions`),
+		yourEdition: 'Your edition',
+		noEdition: 'No particular edition',
+		unknownLanguage: 'Language unknown',
+		editionCount: (n: number) => (n === 1 ? '1 edition' : `${n} editions`),
+		chapters: (n: number) => (n === 1 ? '1 chapter' : `${n} chapters`),
+		anyEdition: 'Any edition',
+		anyEditionHelp: 'The work’s cover and page count',
+		pages: (n: number) => `${n} p.`,
+		loading: 'Loading the editions…',
+		noEditions: 'Open Library lists no edition of this book.',
+		editionsFailed: 'The editions could not be loaded, try again later.',
+		progressMoves: (from: number, to: number) =>
+			`Your progress moves from page ${from} to page ${to}.`,
+		confirm: 'Choose it',
+		addPhoto: 'Use my photo',
+		changePhoto: 'Change my photo',
+		removePhoto: 'Remove it',
+		failed: 'That did not work, try again'
+	},
 	progressSheet: {
 		title: (type: string) =>
 			({ book: 'Page reached', manga: 'Chapter reached' })[type] ?? 'Episode reached',
@@ -904,6 +940,17 @@ export default {
 		},
 		spoilersHelp: 'Only for works in your library.',
 		badSpoilers: 'Unknown spoiler setting.',
+		bookUnit: 'Books',
+		bookUnits: {
+			pages: { label: 'Track by page', help: 'Page 120 / 352.' },
+			chapters: {
+				label: 'Track by chapter',
+				help: 'Chapter 4 / 13: handy on e-readers, where page numbers mean little.'
+			}
+		},
+		bookUnitHelp:
+			'For books you add from now on. Each book can switch from its page, and keeps its progress.',
+		badBookUnit: 'Unknown book unit.',
 		notifications: 'Release notifications',
 		notificationsHelp:
 			'Every morning, the day’s episodes of the shows and anime you follow (planned, in progress or paused).',
