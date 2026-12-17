@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
@@ -41,49 +42,56 @@
 	<div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
 		<div>
 			<h1 class="sr-only">{m.nav.calendar}</h1>
-			<p class="text-muted">{m.calendar.intro}</p>
+			<p class="text-muted">{data.signedOut ? m.calendar.publicIntro : m.calendar.intro}</p>
 		</div>
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- built on resolve('calendar') -->
-		<nav aria-label={m.calendar.view} class="flex gap-1 card rounded-[14px] p-1">
-			<a
-				href={base}
-				class={seg(data.view === 'list')}
-				aria-current={data.view === 'list' ? 'page' : undefined}
+		{#if !data.signedOut}<nav
+				aria-label={m.calendar.view}
+				class="flex gap-1 card rounded-[14px] p-1"
 			>
-				<svg
-					aria-hidden="true"
-					width="18"
-					height="18"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg
+				<a
+					href={base}
+					class={seg(data.view === 'list')}
+					aria-current={data.view === 'list' ? 'page' : undefined}
 				>
-				{m.calendar.list}
-			</a>
-			<a
-				href={monthHref()}
-				class={seg(data.view === 'month')}
-				aria-current={data.view === 'month' ? 'page' : undefined}
-			>
-				<svg
-					aria-hidden="true"
-					width="18"
-					height="18"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"
-					></path></svg
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg
+					>
+					{m.calendar.list}
+				</a>
+				<a
+					href={monthHref()}
+					class={seg(data.view === 'month')}
+					aria-current={data.view === 'month' ? 'page' : undefined}
 				>
-				{m.calendar.month}
-			</a>
-		</nav>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"
+						></path></svg
+					>
+					{m.calendar.month}
+				</a>
+			</nav>{/if}
 	</div>
+
+	{#if data.signedOut}
+		<SignUpPrompt title={m.prompt.calendar} text={m.prompt.calendarText} />
+	{/if}
 
 	{#if data.view === 'list'}
 		{#if data.days.length}
@@ -122,6 +130,8 @@
 					</li>
 				{/each}
 			</ol>
+		{:else if data.signedOut}
+			<p class="text-muted">{m.calendar.publicEmpty}</p>
 		{:else}
 			<EmptyState
 				kind="calendar"

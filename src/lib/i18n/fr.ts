@@ -501,6 +501,7 @@ const fr: Messages = {
 		progressFailed: 'La progression n’a pas pu être enregistrée.',
 		plusOne: (unit, title) => `+1 ${unit.toLowerCase()} pour ${title}`,
 		nothing: 'Rien en cours pour l’instant',
+		seePlanned: 'Choisir une œuvre prévue',
 		trending: 'Tendances de la semaine',
 		trendingType: 'Type de tendances',
 		trendingLoading: 'Chargement des tendances',
@@ -581,7 +582,10 @@ const fr: Messages = {
 		next: 'Mois suivant',
 		weekdays: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
 		day: (label, n) => `${label}, ${n ? `${n} ${s(n, 'épisode', 'épisodes')}` : 'aucun épisode'}`,
-		nothing: 'Rien de prévu ce jour-là.'
+		nothing: 'Rien de prévu ce jour-là.',
+		publicIntro:
+			'Cette semaine sur Vulu : prochains épisodes des séries et anime les plus suivis · heure de Paris',
+		publicEmpty: 'Aucun épisode des œuvres les plus suivies cette semaine.'
 	},
 	library: {
 		byType: 'Filtrer par type',
@@ -632,7 +636,16 @@ const fr: Messages = {
 			'Crée un compte gratuit pour la copier dans tes listes et suivre ce que tu regardes et lis.',
 		compat: (name) => `Et toi, à quel point es-tu proche de ${name} ?`,
 		compatText: 'Crée un compte gratuit, note quelques œuvres et découvre-le.',
-		signIn: 'J’ai déjà un compte'
+		signIn: 'J’ai déjà un compte',
+		library: 'Toute ta bibliothèque au même endroit',
+		libraryText:
+			'Films, séries, anime, mangas et livres : suis ta progression, note ce que tu termines et vois ce qui arrive. Ramène ton historique de Letterboxd, MyAnimeList, Goodreads ou Trakt.',
+		lists: 'Crée tes propres listes',
+		listsText:
+			'Rassemble des œuvres par thème, humeur ou classement, partage-les et copie celles qui te plaisent.',
+		calendar: 'Ton propre calendrier',
+		calendarText:
+			'Suis des séries et des anime : leurs prochains épisodes arrivent ici, avec un rappel le jour de la sortie.'
 	},
 	lists: {
 		ranked: 'Classée',
@@ -644,6 +657,7 @@ const fr: Messages = {
 		liked: 'Aimée',
 		likes: (n) => `${n} ${s(n, 'j’aime', 'j’aime')}`,
 		popular: 'Listes populaires',
+		recent: 'Listes récentes',
 		nameRequired: 'Donne un nom à la liste.',
 		nameTooLong: (n) => `Le nom fait au plus ${n} caractères.`,
 		descriptionTooLong: (n) => `La description fait au plus ${n} caractères.`,

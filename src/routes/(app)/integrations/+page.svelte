@@ -39,7 +39,7 @@
 
 <h1 class="sr-only">{m.nav.integrations}</h1>
 
-<section class="max-w-3xl card p-6" aria-labelledby="jellyfin-title">
+<section class="max-w-3xl card p-4 sm:p-6" aria-labelledby="jellyfin-title">
 	<h2 id="jellyfin-title" class="h2">Jellyfin</h2>
 	<p class="mt-2.5 text-muted">
 		{m.integrations.intro}

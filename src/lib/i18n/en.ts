@@ -521,6 +521,7 @@ export default {
 		progressFailed: 'The progress could not be saved.',
 		plusOne: (unit: string, title: string) => `+1 ${unit.toLowerCase()} for ${title}`,
 		nothing: 'Nothing in progress yet',
+		seePlanned: 'Pick a planned work',
 		trending: 'Trending this week',
 		trendingType: 'Trending type',
 		trendingLoading: 'Loading trends',
@@ -604,7 +605,11 @@ export default {
 		weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 		day: (label: string, n: number) =>
 			`${label}, ${n ? `${n} ${n === 1 ? 'episode' : 'episodes'}` : 'no episode'}`,
-		nothing: 'Nothing planned that day.'
+		nothing: 'Nothing planned that day.',
+		/** Signed out (#182) */
+		publicIntro:
+			'This week on Vulu: next episodes of the most followed shows and anime · Paris time',
+		publicEmpty: 'No episode of the most followed works this week.'
 	},
 	library: {
 		byType: 'Filter by type',
@@ -654,7 +659,16 @@ export default {
 		listText: 'Create a free account to copy it into your lists and track what you watch and read.',
 		compat: (name: string) => `And you, how close are you to ${name}?`,
 		compatText: 'Create a free account, rate a few works and find out.',
-		signIn: 'I have an account'
+		signIn: 'I have an account',
+		/** Signed-out tabs (#182) */
+		library: 'Your library, all in one place',
+		libraryText:
+			'Movies, TV shows, anime, manga and books: track your progress, rate what you finish and see what comes next. Bring your history from Letterboxd, MyAnimeList, Goodreads or Trakt.',
+		lists: 'Make your own lists',
+		listsText: 'Gather works by theme, mood or ranking, share them, and copy the ones you like.',
+		calendar: 'Your own calendar',
+		calendarText:
+			'Follow shows and anime: their next episodes land here, with a reminder on release day.'
 	},
 	lists: {
 		ranked: 'Ranked',
@@ -666,6 +680,7 @@ export default {
 		liked: 'Liked',
 		likes: (n: number) => `${n} ${n === 1 ? 'like' : 'likes'}`,
 		popular: 'Popular lists',
+		recent: 'Recent lists',
 		nameRequired: 'Give the list a name.',
 		nameTooLong: (n: number) => `The name is at most ${n} characters.`,
 		descriptionTooLong: (n: number) => `The description is at most ${n} characters.`,

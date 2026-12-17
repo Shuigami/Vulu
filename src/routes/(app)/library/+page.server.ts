@@ -1,6 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { db } from '#lib/server/app.ts';
-import { requireUser } from '#lib/server/guard.ts';
+import { ANONYMOUS_ID, requireUser } from '#lib/server/guard.ts';
 import {
 	bulkStatus,
 	countByStatus,
@@ -51,6 +51,25 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	const muted = url.searchParams.has('muted');
 	const q = url.searchParams.get('q')?.trim().slice(0, 100) || undefined;
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
+	// Signed out (#182): the page explains itself and asks to sign up, nothing to read
+	if (!locals.user)
+		return {
+			signedOut: true,
+			counts: await countByStatus(db, ANONYMOUS_ID, {}),
+			type,
+			status,
+			favorite,
+			muted,
+			mutedCount: 0,
+			view,
+			lists: [],
+			sort,
+			q,
+			page: 1,
+			pages: 0,
+			total: 0,
+			entries: []
+		};
 	const userId = requireUser(locals, url).id;
 	const [entries, counts, mutedCount, lists] = await Promise.all([
 		listEntries(db, requireUser(locals, url).id, {
@@ -71,6 +90,7 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	// Past the last page no row carries the count: the page then shows its empty state
 	const total = entries[0]?.total ?? 0;
 	return {
+		signedOut: false,
 		counts,
 		type,
 		status,

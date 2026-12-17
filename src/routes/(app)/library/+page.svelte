@@ -7,6 +7,8 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { done, toastError } from '#lib/toast.svelte.ts';
 	import { resolve } from '$app/paths';
+	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
+	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import StartHere from '#lib/components/StartHere.svelte';
@@ -148,447 +150,461 @@
 
 <svelte:head><title>{m.nav.library} · Vulu</title></svelte:head>
 
-<div class="flex flex-col gap-7">
-	<h1 class="sr-only">{m.nav.library}</h1>
+{#if data.signedOut}
+	<!-- Signed out (#182): what the library is for, and a way in -->
+	<div class="flex flex-col gap-5">
+		<h1 class="sr-only">{m.nav.library}</h1>
+		<SignUpPrompt title={m.prompt.library} text={m.prompt.libraryText} />
+		<div class="flex flex-wrap gap-2">
+			<button type="button" class="btn-ghost" onclick={openSearch}>{m.startHere.search}</button>
+			<a href="{resolve('/(app)')}#trending" class="btn-ghost">{m.startHere.trending}</a>
+		</div>
+	</div>
+{:else}
+	<div class="flex flex-col gap-7">
+		<h1 class="sr-only">{m.nav.library}</h1>
 
-	<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
-	<div class="flex flex-col gap-3">
-		<div class="scroll-row items-center justify-between" use:edgefade>
-			<nav class="flex gap-2 md:flex-wrap" aria-label={m.library.byType}>
-				<a
-					href={href({ type: null })}
-					class={!data.type ? 'chip-on' : 'chip'}
-					aria-current={!data.type ? 'page' : undefined}>{m.library.all}</a
-				>
-				{#each MEDIA_TYPES as t (t)}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
+		<div class="flex flex-col gap-3">
+			<div class="scroll-row items-center justify-between" use:edgefade>
+				<nav class="flex gap-2 md:flex-wrap" aria-label={m.library.byType}>
 					<a
-						href={href({ type: t })}
-						class={data.type === t ? 'chip-on' : 'chip'}
-						aria-current={data.type === t ? 'page' : undefined}>{m.typePlural[t]}</a
+						href={href({ type: null })}
+						class={!data.type ? 'chip-on' : 'chip'}
+						aria-current={!data.type ? 'page' : undefined}>{m.library.all}</a
 					>
-				{/each}
-			</nav>
-			<div class="flex shrink-0 gap-2">
-				<a
-					href={href({ favorite: !data.favorite })}
-					class={data.favorite ? 'chip-on' : 'chip'}
-					aria-current={data.favorite ? 'page' : undefined}
-					><svg
-						aria-hidden="true"
-						width="15"
-						height="15"
-						viewBox="0 0 24 24"
-						stroke="currentColor"
-						stroke-width="2"
-						class={data.favorite ? 'fill-current text-anime' : 'fill-none'}
-						><path
-							d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
-						></path></svg
-					>{m.library.favorites}</a
-				>
-				{#if data.mutedCount || data.muted}
+					{#each MEDIA_TYPES as t (t)}
+						<a
+							href={href({ type: t })}
+							class={data.type === t ? 'chip-on' : 'chip'}
+							aria-current={data.type === t ? 'page' : undefined}>{m.typePlural[t]}</a
+						>
+					{/each}
+				</nav>
+				<div class="flex shrink-0 gap-2">
 					<a
-						href={href({ muted: !data.muted })}
-						class={data.muted ? 'chip-on' : 'chip'}
-						aria-current={data.muted ? 'page' : undefined}
-						title={m.library.notInterestedHint}
+						href={href({ favorite: !data.favorite })}
+						class={data.favorite ? 'chip-on' : 'chip'}
+						aria-current={data.favorite ? 'page' : undefined}
 						><svg
 							aria-hidden="true"
 							width="15"
 							height="15"
 							viewBox="0 0 24 24"
-							fill="none"
 							stroke="currentColor"
 							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"><path d={BELL_OFF} /></svg
-						>{m.library.notInterested}</a
+							class={data.favorite ? 'fill-current text-anime' : 'fill-none'}
+							><path
+								d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
+							></path></svg
+						>{m.library.favorites}</a
 					>
-				{/if}
-				<a href={resolve('history')} class="chip">{m.nav.history}</a>
-			</div>
-			<button
-				type="button"
-				class="{toolsOpen ? 'chip-on' : 'chip'} shrink-0 px-3 md:hidden"
-				aria-label={m.library.tools}
-				aria-expanded={toolsOpen}
-				aria-controls="library-tools"
-				onclick={() => (tools = !toolsOpen)}
-				><svg
-					aria-hidden="true"
-					width="17"
-					height="17"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg
-				></button
-			>
-		</div>
-		<!-- Inset line rather than a border: the scrolling row would clip tabs overlapping it -->
-		<nav
-			class="scroll-row gap-1 shadow-[inset_0_-1px_0_var(--c-line)]"
-			use:edgefade
-			aria-label={m.library.byStatus}
-		>
-			<a
-				href={href({ status: null })}
-				class={tab(!data.status)}
-				aria-current={!data.status ? 'page' : undefined}
-				>{m.library.allStatuses} <span class="ml-1 text-muted tabular-nums">{allCount}</span></a
-			>
-			{#each ENTRY_STATUSES as s (s)}
-				<a
-					href={href({ status: s })}
-					class={tab(data.status === s)}
-					aria-current={data.status === s ? 'page' : undefined}
-					>{statusName(m, s, data.type)}
-					<span class="ml-1 text-muted tabular-nums">{data.counts[s] ?? 0}</span></a
-				>
-			{/each}
-		</nav>
-		<!-- No submit button: Enter searches, the sort applies on change -->
-		<form
-			id="library-tools"
-			method="get"
-			role="search"
-			class="flex-wrap items-center gap-3 {toolsOpen ? 'flex' : 'hidden md:flex'}"
-			data-sveltekit-reset="false"
-		>
-			{#if data.type}<input type="hidden" name="type" value={data.type} />{/if}
-			{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
-			{#if data.favorite}<input type="hidden" name="fav" />{/if}
-			{#if data.muted}<input type="hidden" name="muted" />{/if}
-			<input
-				type="search"
-				name="q"
-				value={data.q ?? ''}
-				placeholder={m.library.search}
-				aria-label={m.library.search}
-				class="h-10 min-w-0 flex-[1_1_220px] rounded-xl border border-line bg-surface px-3.5 text-sm text-ink outline-none placeholder:text-muted focus:border-accent"
-			/>
-			<label class="flex items-center gap-2 text-sm text-muted">
-				{m.library.sortBy}
-				<select
-					name="sort"
-					class="h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-accent"
-					onchange={(e) => e.currentTarget.form?.requestSubmit()}
-				>
-					{#each sorts as o (o)}
-						<option value={o} selected={data.sort === o}>{m.library.sorts[o]}</option>
-					{/each}
-				</select>
-			</label>
-		</form>
-	</div>
-	<!-- eslint-enable svelte/no-navigation-without-resolve -->
-
-	{#if data.entries.length}
-		<div class="-mt-3 flex items-center justify-between gap-3">
-			{#if selecting}
-				<label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-semibold">
-					<input
-						type="checkbox"
-						class="size-4 accent-accent"
-						checked={selected.size === data.entries.length}
-						onchange={(ev) => {
-							selected.clear();
-							if (ev.currentTarget.checked) for (const e of data.entries) selected.add(e.id);
-						}}
-					/>{m.library.selectAll}
-				</label>
-			{:else}
-				<span class="text-sm text-muted tabular-nums">{data.total}</span>
-			{/if}
-			<div class="flex items-center gap-2">
-				<button
-					type="button"
-					class="{selecting ? 'chip-on' : 'chip'} min-h-9"
-					aria-pressed={selecting}
-					onclick={() => {
-						selecting = !selecting;
-						selected.clear();
-					}}>{selecting ? m.common.cancel : m.library.select}</button
-				>
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
-				<nav class="flex rounded-full border border-line p-0.5" aria-label={m.library.view}>
-					{#each [['grid', GRID_ICON], ['list', LIST_ICON]] as const as [v, icon] (v)}
+					{#if data.mutedCount || data.muted}
 						<a
-							href={href({ view: v })}
-							data-sveltekit-reset="false"
-							title={m.library[v]}
-							aria-current={data.view === v ? 'page' : undefined}
-							class="grid size-8 place-items-center rounded-full {data.view === v
-								? 'bg-ink text-bg'
-								: 'text-muted hover:text-ink'}"
-							><span class="sr-only">{m.library[v]}</span><svg
+							href={href({ muted: !data.muted })}
+							class={data.muted ? 'chip-on' : 'chip'}
+							aria-current={data.muted ? 'page' : undefined}
+							title={m.library.notInterestedHint}
+							><svg
 								aria-hidden="true"
-								width="16"
-								height="16"
+								width="15"
+								height="15"
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
 								stroke-width="2"
 								stroke-linecap="round"
-								stroke-linejoin="round"><path d={icon} /></svg
-							></a
+								stroke-linejoin="round"><path d={BELL_OFF} /></svg
+							>{m.library.notInterested}</a
 						>
-					{/each}
-				</nav>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{/if}
+					<a href={resolve('history')} class="chip">{m.nav.history}</a>
+				</div>
+				<button
+					type="button"
+					class="{toolsOpen ? 'chip-on' : 'chip'} shrink-0 px-3 md:hidden"
+					aria-label={m.library.tools}
+					aria-expanded={toolsOpen}
+					aria-controls="library-tools"
+					onclick={() => (tools = !toolsOpen)}
+					><svg
+						aria-hidden="true"
+						width="17"
+						height="17"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg
+					></button
+				>
 			</div>
+			<!-- Inset line rather than a border: the scrolling row would clip tabs overlapping it -->
+			<nav
+				class="scroll-row gap-1 shadow-[inset_0_-1px_0_var(--c-line)]"
+				use:edgefade
+				aria-label={m.library.byStatus}
+			>
+				<a
+					href={href({ status: null })}
+					class={tab(!data.status)}
+					aria-current={!data.status ? 'page' : undefined}
+					>{m.library.allStatuses} <span class="ml-1 text-muted tabular-nums">{allCount}</span></a
+				>
+				{#each ENTRY_STATUSES as s (s)}
+					<a
+						href={href({ status: s })}
+						class={tab(data.status === s)}
+						aria-current={data.status === s ? 'page' : undefined}
+						>{statusName(m, s, data.type)}
+						<span class="ml-1 text-muted tabular-nums">{data.counts[s] ?? 0}</span></a
+					>
+				{/each}
+			</nav>
+			<!-- No submit button: Enter searches, the sort applies on change -->
+			<form
+				id="library-tools"
+				method="get"
+				role="search"
+				class="flex-wrap items-center gap-3 {toolsOpen ? 'flex' : 'hidden md:flex'}"
+				data-sveltekit-reset="false"
+			>
+				{#if data.type}<input type="hidden" name="type" value={data.type} />{/if}
+				{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
+				{#if data.favorite}<input type="hidden" name="fav" />{/if}
+				{#if data.muted}<input type="hidden" name="muted" />{/if}
+				<input
+					type="search"
+					name="q"
+					value={data.q ?? ''}
+					placeholder={m.library.search}
+					aria-label={m.library.search}
+					class="h-10 min-w-0 flex-[1_1_220px] rounded-xl border border-line bg-surface px-3.5 text-sm text-ink outline-none placeholder:text-muted focus:border-accent"
+				/>
+				<label class="flex items-center gap-2 text-sm text-muted">
+					{m.library.sortBy}
+					<select
+						name="sort"
+						class="h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-accent"
+						onchange={(e) => e.currentTarget.form?.requestSubmit()}
+					>
+						{#each sorts as o (o)}
+							<option value={o} selected={data.sort === o}>{m.library.sorts[o]}</option>
+						{/each}
+					</select>
+				</label>
+			</form>
 		</div>
-		{#if data.view === 'list'}
-			<ul class="-mt-3 flex flex-col divide-y divide-line">
-				{#each data.entries as e, index (e.id)}
-					{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
-					{@const progress = bumped[e.id] ?? e.progress}
-					{@const position = seasonPosition(e.seasons, progress)}
-					{@const canBump =
-						!!unit && e.status === 'in_progress' && (!e.totalUnits || progress < e.totalUnits)}
-					<li class="flex items-center gap-3 py-2.5">
-						{#if selecting}
-							<input
-								type="checkbox"
-								class="size-5 shrink-0 accent-accent"
-								aria-label={m.library.selectWork(e.title)}
-								checked={selected.has(e.id)}
-								onchange={() => toggle(e.id)}
-							/>
-						{/if}
-						<a
-							href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
-							class="group flex min-w-0 flex-1 items-center gap-3 text-ink no-underline"
-							onclick={(ev) => open(ev, e.id, index)}
-							use:workmenu={{ work: workOf(e), disabled: selecting }}
-						>
-							<Poster
-								src={e.posterUrl}
-								title={e.title}
-								type={e.type}
-								class="w-11 shrink-0 rounded-md"
-							/>
-							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span class="flex min-w-0 items-center gap-2">
-									<span class="truncate font-semibold group-hover:underline">{e.title}</span>
-									{#if e.status === 'in_progress'}<NewEpisodes
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+
+		{#if data.entries.length}
+			<div class="-mt-3 flex items-center justify-between gap-3">
+				{#if selecting}
+					<label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-semibold">
+						<input
+							type="checkbox"
+							class="size-4 accent-accent"
+							checked={selected.size === data.entries.length}
+							onchange={(ev) => {
+								selected.clear();
+								if (ev.currentTarget.checked) for (const e of data.entries) selected.add(e.id);
+							}}
+						/>{m.library.selectAll}
+					</label>
+				{:else}
+					<span class="text-sm text-muted tabular-nums">{data.total}</span>
+				{/if}
+				<div class="flex items-center gap-2">
+					<button
+						type="button"
+						class="{selecting ? 'chip-on' : 'chip'} min-h-9"
+						aria-pressed={selecting}
+						onclick={() => {
+							selecting = !selecting;
+							selected.clear();
+						}}>{selecting ? m.common.cancel : m.library.select}</button
+					>
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
+					<nav class="flex rounded-full border border-line p-0.5" aria-label={m.library.view}>
+						{#each [['grid', GRID_ICON], ['list', LIST_ICON]] as const as [v, icon] (v)}
+							<a
+								href={href({ view: v })}
+								data-sveltekit-reset="false"
+								title={m.library[v]}
+								aria-current={data.view === v ? 'page' : undefined}
+								class="grid size-8 place-items-center rounded-full {data.view === v
+									? 'bg-ink text-bg'
+									: 'text-muted hover:text-ink'}"
+								><span class="sr-only">{m.library[v]}</span><svg
+									aria-hidden="true"
+									width="16"
+									height="16"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"><path d={icon} /></svg
+								></a
+							>
+						{/each}
+					</nav>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</div>
+			</div>
+			{#if data.view === 'list'}
+				<ul class="-mt-3 flex flex-col divide-y divide-line">
+					{#each data.entries as e, index (e.id)}
+						{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
+						{@const progress = bumped[e.id] ?? e.progress}
+						{@const position = seasonPosition(e.seasons, progress)}
+						{@const canBump =
+							!!unit && e.status === 'in_progress' && (!e.totalUnits || progress < e.totalUnits)}
+						<li class="flex items-center gap-3 py-2.5">
+							{#if selecting}
+								<input
+									type="checkbox"
+									class="size-5 shrink-0 accent-accent"
+									aria-label={m.library.selectWork(e.title)}
+									checked={selected.has(e.id)}
+									onchange={() => toggle(e.id)}
+								/>
+							{/if}
+							<a
+								href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
+								class="group flex min-w-0 flex-1 items-center gap-3 text-ink no-underline"
+								onclick={(ev) => open(ev, e.id, index)}
+								use:workmenu={{ work: workOf(e), disabled: selecting }}
+							>
+								<Poster
+									src={e.posterUrl}
+									title={e.title}
+									type={e.type}
+									class="w-11 shrink-0 rounded-md"
+								/>
+								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span class="flex min-w-0 items-center gap-2">
+										<span class="truncate font-semibold group-hover:underline">{e.title}</span>
+										{#if e.status === 'in_progress'}<NewEpisodes
+												count={e.aired - progress}
+												next={e.nextSeason}
+											/>{/if}
+									</span>
+									<span class="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+										<span class="size-2 shrink-0 rounded-full {typeDot[e.type]}" aria-hidden="true"
+										></span>
+										<span class="truncate"
+											>{[
+												m.type[e.type],
+												statusName(m, e.status, e.type),
+												position && progress
+													? seasonLabel(position, m.home.ep)
+													: unit && progress
+														? `${progress}${e.totalUnits ? `/${e.totalUnits}` : ''} ${unit}`
+														: null
+											]
+												.filter(Boolean)
+												.join(' · ')}</span
+										>
+									</span>
+								</span>
+								<span
+									class="hidden w-40 shrink-0 text-right text-[13px] text-muted md:block"
+									title={m.library.lastActivity(e.activity)}>{e.activity}</span
+								>
+								<span class="w-10 shrink-0 text-right text-sm text-muted tabular-nums"
+									>{e.score !== null ? `★ ${toScale(e.score, scale)}` : ''}</span
+								>
+							</a>
+							<div class="w-14 shrink-0">
+								{#if canBump && !selecting}
+									<form method="post" action="?/increment" use:enhance={bump(e, progress)}>
+										<input type="hidden" name="entryId" value={e.id} />
+										<button
+											disabled={pending === e.id}
+											aria-busy={pending === e.id}
+											aria-label={m.library.plusOne(e.title)}
+											class="btn-accent min-h-9 w-full rounded-lg px-3 text-sm">+1</button
+										>
+									</form>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<ul
+					class="grid [grid-template-columns:repeat(auto-fill,minmax(100px,1fr))] gap-x-3 gap-y-5 sm:[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))] sm:gap-x-5 sm:gap-y-7"
+				>
+					{#each data.entries as e, index (e.id)}
+						{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
+						{@const progress = bumped[e.id] ?? e.progress}
+						{@const position = seasonPosition(e.seasons, progress)}
+						{@const bar = position
+							? position.seen / position.count
+							: e.totalUnits && progress / e.totalUnits}
+						{@const canBump =
+							!!unit && e.status === 'in_progress' && (!e.totalUnits || progress < e.totalUnits)}
+						<li class="relative">
+							<a
+								href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
+								class="group flex flex-col gap-2.5 text-ink no-underline"
+								onclick={(ev) => open(ev, e.id, index)}
+								use:workmenu={{ work: workOf(e), disabled: selecting }}
+								aria-current={selecting && selected.has(e.id) ? 'true' : undefined}
+							>
+								<div
+									class="relative overflow-hidden rounded-xl tile-frame {selecting &&
+									selected.has(e.id)
+										? 'outline-3 outline-offset-2 outline-accent'
+										: ''}"
+								>
+									{#if selecting}
+										<span
+											class="absolute right-2 bottom-2 z-10 grid size-7 place-items-center rounded-full border-2 border-white shadow {selected.has(
+												e.id
+											)
+												? 'bg-accent text-on-accent'
+												: 'bg-black/40 text-transparent'}"
+											aria-hidden="true"
+											><svg
+												width="14"
+												height="14"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="3"
+												stroke-linecap="round"
+												stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
+											></span
+										>
+									{/if}
+									<Poster src={e.posterUrl} title={e.title} type={e.type} class="w-full" />
+									<!-- One badge to keep small posters visible: the type is the dot's colour -->
+									<span
+										class="absolute top-2 left-2 flex max-w-[calc(100%-2.75rem)] items-center gap-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold text-white sm:text-xs"
+										title={m.type[e.type]}
+										><span class="size-2 shrink-0 rounded-full {typeDot[e.type]}" aria-hidden="true"
+										></span><span class="sr-only">{m.type[e.type]} ·</span><span class="truncate"
+											>{statusName(m, e.status, e.type)}</span
+										></span
+									>
+									{#if e.notInterested}
+										<span
+											class="absolute top-2 grid size-6 place-items-center rounded-full bg-black/75 text-white {e.isFavorite
+												? 'right-9'
+												: 'right-2'}"
+											title={m.library.notInterested}
+											><svg
+												width="14"
+												height="14"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												role="img"
+												aria-label={m.library.notInterested}><path d={BELL_OFF} /></svg
+											></span
+										>
+									{/if}
+									{#if e.isFavorite}
+										<span
+											class="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/75 text-[#f59ac0]"
+											title={m.library.favorite}
+											><svg
+												width="15"
+												height="15"
+												viewBox="0 0 24 24"
+												fill="currentColor"
+												role="img"
+												aria-label={m.library.favorite}
+												><path
+													d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
+												></path></svg
+											></span
+										>
+									{/if}
+									{#if e.status === 'in_progress'}
+										<NewEpisodes
 											count={e.aired - progress}
 											next={e.nextSeason}
-										/>{/if}
-								</span>
-								<span class="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
-									<span class="size-2 shrink-0 rounded-full {typeDot[e.type]}" aria-hidden="true"
-									></span>
-									<span class="truncate"
-										>{[
-											m.type[e.type],
-											statusName(m, e.status, e.type),
+											class="absolute top-9 left-2"
+										/>
+									{/if}
+									{#if unit && bar && e.status !== 'completed'}
+										<span class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+											<span
+												class="block h-full bg-accent"
+												style:width="{Math.min(100, Math.round(bar * 100))}%"
+											></span>
+										</span>
+									{/if}
+								</div>
+								<div>
+									<p class="leading-snug font-semibold group-hover:underline">{e.title}</p>
+									<!-- Series: the season being watched ("S3 · Ép. 5/12"), not the whole show -->
+									<p class="mt-0.5 text-[13px] text-muted">
+										{[
 											position && progress
 												? seasonLabel(position, m.home.ep)
 												: unit && progress
 													? `${progress}${e.totalUnits ? `/${e.totalUnits}` : ''} ${unit}`
-													: null
+													: e.year,
+											e.score !== null && `★ ${toScale(e.score, scale)}`
 										]
 											.filter(Boolean)
-											.join(' · ')}</span
-									>
-								</span>
-							</span>
-							<span
-								class="hidden w-40 shrink-0 text-right text-[13px] text-muted md:block"
-								title={m.library.lastActivity(e.activity)}>{e.activity}</span
-							>
-							<span class="w-10 shrink-0 text-right text-sm text-muted tabular-nums"
-								>{e.score !== null ? `★ ${toScale(e.score, scale)}` : ''}</span
-							>
-						</a>
-						<div class="w-14 shrink-0">
+											.join(' · ')}
+									</p>
+								</div>
+							</a>
 							{#if canBump && !selecting}
-								<form method="post" action="?/increment" use:enhance={bump(e, progress)}>
-									<input type="hidden" name="entryId" value={e.id} />
-									<button
-										disabled={pending === e.id}
-										aria-busy={pending === e.id}
-										aria-label={m.library.plusOne(e.title)}
-										class="btn-accent min-h-9 w-full rounded-lg px-3 text-sm">+1</button
+								<!-- Same box as the poster (full width, 2:3), so the button sits on its corner -->
+								<div class="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
+									<form
+										method="post"
+										action="?/increment"
+										class="pointer-events-auto absolute right-2 bottom-3"
+										use:enhance={bump(e, progress)}
 									>
-								</form>
+										<input type="hidden" name="entryId" value={e.id} />
+										<button
+											disabled={pending === e.id}
+											aria-busy={pending === e.id}
+											aria-label={m.library.plusOne(e.title)}
+											class="btn-accent min-h-9 rounded-lg px-3 text-sm shadow-lg">+1</button
+										>
+									</form>
+								</div>
 							{/if}
-						</div>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<ul
-				class="grid [grid-template-columns:repeat(auto-fill,minmax(100px,1fr))] gap-x-3 gap-y-5 sm:[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))] sm:gap-x-5 sm:gap-y-7"
-			>
-				{#each data.entries as e, index (e.id)}
-					{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
-					{@const progress = bumped[e.id] ?? e.progress}
-					{@const position = seasonPosition(e.seasons, progress)}
-					{@const bar = position
-						? position.seen / position.count
-						: e.totalUnits && progress / e.totalUnits}
-					{@const canBump =
-						!!unit && e.status === 'in_progress' && (!e.totalUnits || progress < e.totalUnits)}
-					<li class="relative">
-						<a
-							href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
-							class="group flex flex-col gap-2.5 text-ink no-underline"
-							onclick={(ev) => open(ev, e.id, index)}
-							use:workmenu={{ work: workOf(e), disabled: selecting }}
-							aria-current={selecting && selected.has(e.id) ? 'true' : undefined}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if data.pages > 1}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
+				<nav class="flex items-center justify-center gap-4 text-sm" aria-label={m.library.pages}>
+					{#if data.page > 1}
+						<a href={href({ page: data.page - 1 })} class="btn-ghost" rel="prev">{m.library.prev}</a
 						>
-							<div
-								class="relative overflow-hidden rounded-xl tile-frame {selecting &&
-								selected.has(e.id)
-									? 'outline-3 outline-offset-2 outline-accent'
-									: ''}"
-							>
-								{#if selecting}
-									<span
-										class="absolute right-2 bottom-2 z-10 grid size-7 place-items-center rounded-full border-2 border-white shadow {selected.has(
-											e.id
-										)
-											? 'bg-accent text-on-accent'
-											: 'bg-black/40 text-transparent'}"
-										aria-hidden="true"
-										><svg
-											width="14"
-											height="14"
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="3"
-											stroke-linecap="round"
-											stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
-										></span
-									>
-								{/if}
-								<Poster src={e.posterUrl} title={e.title} type={e.type} class="w-full" />
-								<!-- One badge to keep small posters visible: the type is the dot's colour -->
-								<span
-									class="absolute top-2 left-2 flex max-w-[calc(100%-2.75rem)] items-center gap-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold text-white sm:text-xs"
-									title={m.type[e.type]}
-									><span class="size-2 shrink-0 rounded-full {typeDot[e.type]}" aria-hidden="true"
-									></span><span class="sr-only">{m.type[e.type]} ·</span><span class="truncate"
-										>{statusName(m, e.status, e.type)}</span
-									></span
-								>
-								{#if e.notInterested}
-									<span
-										class="absolute top-2 grid size-6 place-items-center rounded-full bg-black/75 text-white {e.isFavorite
-											? 'right-9'
-											: 'right-2'}"
-										title={m.library.notInterested}
-										><svg
-											width="14"
-											height="14"
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											role="img"
-											aria-label={m.library.notInterested}><path d={BELL_OFF} /></svg
-										></span
-									>
-								{/if}
-								{#if e.isFavorite}
-									<span
-										class="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/75 text-[#f59ac0]"
-										title={m.library.favorite}
-										><svg
-											width="15"
-											height="15"
-											viewBox="0 0 24 24"
-											fill="currentColor"
-											role="img"
-											aria-label={m.library.favorite}
-											><path
-												d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
-											></path></svg
-										></span
-									>
-								{/if}
-								{#if e.status === 'in_progress'}
-									<NewEpisodes
-										count={e.aired - progress}
-										next={e.nextSeason}
-										class="absolute top-9 left-2"
-									/>
-								{/if}
-								{#if unit && bar && e.status !== 'completed'}
-									<span class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-										<span
-											class="block h-full bg-accent"
-											style:width="{Math.min(100, Math.round(bar * 100))}%"
-										></span>
-									</span>
-								{/if}
-							</div>
-							<div>
-								<p class="leading-snug font-semibold group-hover:underline">{e.title}</p>
-								<!-- Series: the season being watched ("S3 · Ép. 5/12"), not the whole show -->
-								<p class="mt-0.5 text-[13px] text-muted">
-									{[
-										position && progress
-											? seasonLabel(position, m.home.ep)
-											: unit && progress
-												? `${progress}${e.totalUnits ? `/${e.totalUnits}` : ''} ${unit}`
-												: e.year,
-										e.score !== null && `★ ${toScale(e.score, scale)}`
-									]
-										.filter(Boolean)
-										.join(' · ')}
-								</p>
-							</div>
-						</a>
-						{#if canBump && !selecting}
-							<!-- Same box as the poster (full width, 2:3), so the button sits on its corner -->
-							<div class="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
-								<form
-									method="post"
-									action="?/increment"
-									class="pointer-events-auto absolute right-2 bottom-3"
-									use:enhance={bump(e, progress)}
-								>
-									<input type="hidden" name="entryId" value={e.id} />
-									<button
-										disabled={pending === e.id}
-										aria-busy={pending === e.id}
-										aria-label={m.library.plusOne(e.title)}
-										class="btn-accent min-h-9 rounded-lg px-3 text-sm shadow-lg">+1</button
-									>
-								</form>
-							</div>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+					{/if}
+					<span class="text-muted">{m.library.page(data.page, data.pages)}</span>
+					{#if data.page < data.pages}
+						<a href={href({ page: data.page + 1 })} class="btn-ghost" rel="next">{m.library.next}</a
+						>
+					{/if}
+				</nav>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/if}
+		{:else if data.q || data.type || data.status || data.favorite || data.muted || data.page > 1}
+			<p class="text-muted">{m.library.noMatch}</p>
+		{:else}
+			<StartHere title={m.library.empty} />
 		{/if}
-		{#if data.pages > 1}
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
-			<nav class="flex items-center justify-center gap-4 text-sm" aria-label={m.library.pages}>
-				{#if data.page > 1}
-					<a href={href({ page: data.page - 1 })} class="btn-ghost" rel="prev">{m.library.prev}</a>
-				{/if}
-				<span class="text-muted">{m.library.page(data.page, data.pages)}</span>
-				{#if data.page < data.pages}
-					<a href={href({ page: data.page + 1 })} class="btn-ghost" rel="next">{m.library.next}</a>
-				{/if}
-			</nav>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{/if}
-	{:else if data.q || data.type || data.status || data.favorite || data.muted || data.page > 1}
-		<p class="text-muted">{m.library.noMatch}</p>
-	{:else}
-		<StartHere title={m.library.empty} />
-	{/if}
-</div>
+	</div>
+{/if}
 
 {#if selecting}
 	<!-- Multi-select (#129): above the tab bar on phones, floating at the bottom on wide screens -->

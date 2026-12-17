@@ -6,6 +6,7 @@
 	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import EntryMenu from '#lib/components/EntryMenu.svelte';
@@ -475,6 +476,18 @@
 						</li>
 					{/each}
 				</ul>
+			{:else if data.libraryCount}
+				<!-- Phones (#177): a library already, nothing in progress: one line, not the welcome card -->
+				<p class="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
+					{m.home.nothing}
+					{#if data.plannedCount}
+						<a href="{resolve('library')}?status=planned" class="btn-ghost">{m.home.seePlanned}</a>
+					{:else}
+						<button type="button" class="btn-ghost" onclick={openSearch}
+							>{m.startHere.search}</button
+						>
+					{/if}
+				</p>
 			{:else}
 				<StartHere title={m.home.nothing} />
 			{/if}
