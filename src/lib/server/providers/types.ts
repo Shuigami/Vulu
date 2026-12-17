@@ -73,11 +73,15 @@ export function mergeCrew(
  * AniList members with it in a list, Open Library ratings.
  */
 export type ProviderRating = {
-	source: 'tmdb' | 'anilist' | 'openlibrary';
+	/** The type's provider (#165), or a source that only rates (#172, `extra.moreRatings`). */
+	source: 'tmdb' | 'anilist' | 'openlibrary' | RatingSource;
 	score: number;
 	votes: number | null;
 	url: string;
 };
+/** Sources that own no type, only rate works (#172): fetched after the import, from its ids. */
+export const RATING_SOURCES = ['imdb', 'trakt', 'mal', 'google_books'] as const;
+export type RatingSource = (typeof RATING_SOURCES)[number];
 /** Fewer votes than this say nothing: left out. */
 export const RATING_MIN_VOTES = 10;
 

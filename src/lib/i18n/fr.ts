@@ -1211,7 +1211,15 @@ const fr: Messages = {
 		journalRewoundPlanned: 'Supprimé, retour à Prévu',
 		journalFailed: 'Le journal n’a pas pu être modifié, réessaie',
 		providerRatings: 'Notes sur d’autres sites',
-		providerName: { tmdb: 'TMDB', anilist: 'AniList', openlibrary: 'Open Library' },
+		providerName: {
+			tmdb: 'TMDB',
+			anilist: 'AniList',
+			openlibrary: 'Open Library',
+			imdb: 'IMDb',
+			trakt: 'Trakt',
+			mal: 'MyAnimeList',
+			google_books: 'Google Books'
+		},
 		providerRatingTitle: (site) => `L’avis des membres de ${site}, sur ${site}`,
 		providerVotes: (source, n, count) =>
 			source === 'anilist'

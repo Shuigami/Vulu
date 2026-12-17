@@ -1234,12 +1234,20 @@ export default {
 		journalRewoundPlanned: 'Deleted, back to Planned',
 		journalFailed: 'The journal could not be changed, try again',
 		providerRatings: 'Ratings on other sites',
-		providerName: { tmdb: 'TMDB', anilist: 'AniList', openlibrary: 'Open Library' },
+		providerName: {
+			tmdb: 'TMDB',
+			anilist: 'AniList',
+			openlibrary: 'Open Library',
+			imdb: 'IMDb',
+			trakt: 'Trakt',
+			mal: 'MyAnimeList',
+			google_books: 'Google Books'
+		},
 		providerRatingTitle: (site: string) => `What ${site} users think, on ${site}`,
 		providerVotes: (source: string, n: number, count: string): string =>
 			source === 'anilist'
 				? `${count} ${n === 1 ? 'member' : 'members'}`
-				: `${count} ${n === 1 ? (source === 'tmdb' ? 'vote' : 'rating') : source === 'tmdb' ? 'votes' : 'ratings'}`,
+				: `${count} ${n === 1 ? (source === 'openlibrary' || source === 'google_books' ? 'rating' : 'vote') : source === 'openlibrary' || source === 'google_books' ? 'ratings' : 'votes'}`,
 		credits: (type: string): string =>
 			type === 'book' || type === 'manga'
 				? 'Authors'

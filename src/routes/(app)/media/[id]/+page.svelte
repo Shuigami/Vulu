@@ -74,8 +74,8 @@
 			ratings?: ProviderRating[];
 		}
 	);
-	// What TMDB, AniList and Open Library users think (#165), in the viewer's scale
-	const providerRatings = $derived(Array.isArray(extra.ratings) ? extra.ratings : []);
+	// What other sites' users think (#165, #172), in the viewer's scale
+	const providerRatings = $derived(data.providerRatings);
 	const compact = $derived(
 		new Intl.NumberFormat(intlLocale[i18n.locale], {
 			notation: 'compact',

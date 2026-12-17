@@ -18,6 +18,12 @@ import {
 import { createDb } from '../lib/server/db';
 import { mediaWithoutColor, updateColor } from '../lib/server/color';
 import {
+	createRatingSources,
+	importImdbRatings,
+	mediaWithoutMoreRatings,
+	updateRatings
+} from '../lib/server/ratings';
+import {
 	QUEUES,
 	type DiscoverJob,
 	type ColorJob,
@@ -34,6 +40,7 @@ import {
 	type EditionsOutput,
 	type PersonOutput,
 	type PushTestJob,
+	type RatingsJob,
 	type SearchJob,
 	type SearchOutput
 } from '../lib/server/jobs';
@@ -59,6 +66,8 @@ if (!process.env.TMDB_API_KEY)
 
 const db = createDb(url);
 const providers = createProviders(process.env);
+// Ratings from IMDb, Trakt, MyAnimeList and Google Books (#172); sources without a key are skipped
+const ratingSources = createRatingSources(process.env);
 const trakt = process.env.TRAKT_CLIENT_ID
 	? createTraktClient({ clientId: process.env.TRAKT_CLIENT_ID })
 	: null;
@@ -140,6 +149,8 @@ await boss.work<ImportJob, ImportOutput>(
 		if (mediaId && hasEpisodes(type)) await boss.send(QUEUES.syncEpisodes, { mediaId });
 		// The poster's colour too (#132), after the answer the user waits for
 		if (mediaId) await boss.send(QUEUES.mediaColor, { mediaId });
+		// And what other sites think of it (#172), refreshed with every re-import
+		if (mediaId) await boss.send(QUEUES.mediaRatings, { mediaId });
 		return { mediaId };
 	}
 );
@@ -214,6 +225,34 @@ await boss.work<CreditsJob>(QUEUES.mediaCredits, async ([job]) => {
 });
 // shortcut: walked again at every start; works no provider knows any more are re-tried each time
 await boss.send(QUEUES.mediaCredits, { after: 0 }, { singletonKey: 'credits:all' });
+
+// Other sites' ratings (#172): one work after its import; without one, works never asked, 20 at
+// a time, one every 3 s (Google Books allows 1000 requests a day without a key).
+await boss.work<RatingsJob>(QUEUES.mediaRatings, { localConcurrency: 2 }, async ([job]) => {
+	const { mediaId, after = 0 } = job.data ?? {};
+	if (mediaId) return void (await updateRatings(db, ratingSources, mediaId));
+	const ids = await mediaWithoutMoreRatings(db, after, 20);
+	for (const id of ids) {
+		await updateRatings(db, ratingSources, id).catch((err) =>
+			console.warn(`[worker] ratings of media ${id} failed`, err)
+		);
+		await new Promise((done) => setTimeout(done, 3000));
+	}
+	console.log(`[worker] ratings: ${ids.length} works after ${after}`);
+	if (ids.length === 20) await boss.send(QUEUES.mediaRatings, { after: ids.at(-1)! });
+});
+await boss.send(QUEUES.mediaRatings, { after: 0 }, { singletonKey: 'ratings:all' });
+
+// IMDb ratings (#172): IMDb's daily dataset, read once a day (and at start, at most daily)
+await boss.work(QUEUES.imdbRatings, async () => {
+	console.log(`[worker] IMDb ratings: ${await importImdbRatings(db)} works`);
+});
+await boss.schedule(QUEUES.imdbRatings, '0 5 * * *'); // daily, 05:00 UTC
+await boss.send(
+	QUEUES.imdbRatings,
+	{},
+	{ singletonKey: 'imdb:start', singletonSeconds: 20 * 3600 }
+);
 
 // Daily: re-import airing media that users follow (status, totals), which re-syncs episodes.
 await boss.work(QUEUES.refreshAiring, async () => {
