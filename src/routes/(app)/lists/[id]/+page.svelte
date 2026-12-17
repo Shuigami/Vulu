@@ -138,7 +138,7 @@
 					await update({ reset: false });
 					if (result.type === 'success') editing = false;
 				}}
-			class="flex max-w-xl flex-col gap-3 card p-5"
+			class="flex max-w-xl flex-col gap-3 card p-5 max-sm:p-4"
 		>
 			<input
 				name="name"

@@ -252,7 +252,7 @@
 <div class="flex flex-col gap-9">
 	<h1 class="sr-only">{m.nav.stats}</h1>
 
-	<section class="flex flex-col gap-4 card p-5" aria-labelledby="challenge-title">
+	<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="challenge-title">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<h2 id="challenge-title" class="h2">{m.challenge.title(year)}</h2>
 			{#if data.challengeYears.length > 1}
@@ -274,14 +274,24 @@
 		{:else}
 			<p class="text-sm text-muted">{m.challenge.intro}</p>
 		{/if}
-		{#if editing || !data.challenge.length}
+		{#if editing}
 			<ChallengeForm
 				{year}
 				goals={data.challenge}
 				error={form?.challengeError}
 				onsaved={() => (editing = false)}
-				oncancel={editing ? () => (editing = false) : undefined}
+				oncancel={() => (editing = false)}
 			/>
+		{:else if !data.challenge.length}
+			<!-- No goal yet: folded, so the stats come first on phones (#177); works without JS -->
+			<details class="group" open={!!form?.challengeError}>
+				<summary class="btn-ghost w-fit cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+					>{m.challenge.set}</summary
+				>
+				<div class="pt-4">
+					<ChallengeForm {year} goals={data.challenge} error={form?.challengeError} />
+				</div>
+			</details>
 		{:else}
 			<div class="flex flex-wrap gap-3">
 				<button type="button" class="btn-ghost" onclick={() => (editing = true)}
@@ -336,7 +346,7 @@
 	{:else}
 		<ul class="grid grid-cols-2 gap-4 lg:grid-cols-3">
 			{#each tiles as t (t.label)}
-				<li class="flex flex-col gap-1 card p-5">
+				<li class="flex flex-col gap-1 card p-5 max-sm:p-4">
 					<span
 						class="font-display text-[28px] leading-none font-extrabold tabular-nums sm:text-[34px]"
 						>{t.value}</span
@@ -347,7 +357,7 @@
 			{/each}
 		</ul>
 
-		<section class="flex flex-col gap-4 card p-5" aria-labelledby="activity-title">
+		<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="activity-title">
 			<h2 id="activity-title" class="h2">{m.stats.activity}</h2>
 			<div
 				class="-mx-5 [scrollbar-width:thin] overflow-x-auto px-5 pb-1"
@@ -391,7 +401,7 @@
 		</section>
 
 		<section
-			class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 card p-5 lg:grid-cols-[minmax(0,26rem)_1fr]"
+			class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 card p-5 max-sm:p-4 lg:grid-cols-[minmax(0,26rem)_1fr]"
 			aria-labelledby="calendar-title"
 		>
 			<div class="flex flex-col gap-4">
@@ -495,7 +505,7 @@
 		</section>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
-		<section class="flex flex-col gap-4 card p-5" aria-labelledby="weeks-title">
+		<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="weeks-title">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<h2 id="weeks-title" class="h2">{m.stats.perWeek}</h2>
 				{@render toggle(
@@ -516,7 +526,7 @@
 			/>
 		</section>
 
-		<section class="flex flex-col gap-4 card p-5" aria-labelledby="months-title">
+		<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="months-title">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<h2 id="months-title" class="h2">{m.stats.perMonth}</h2>
 				{@render toggle(
@@ -537,7 +547,7 @@
 			/>
 		</section>
 
-		<section class="flex flex-col gap-4 card p-5" aria-labelledby="types-title">
+		<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="types-title">
 			<h2 id="types-title" class="h2">{m.stats.byType}</h2>
 			{#each [{ label: m.stats.shareTime, values: s.totals.minutes, total: totalMinutes }, { label: m.stats.shareCompleted, values: s.totals.completed, total: totalCompleted }] as share (share.label)}
 				<div class="flex flex-col gap-1.5">
@@ -585,7 +595,7 @@
 		</section>
 
 		<div class="grid grid-cols-1 gap-9 lg:grid-cols-2">
-			<section class="flex flex-col gap-4 card p-5" aria-labelledby="scores-title">
+			<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="scores-title">
 				<h2 id="scores-title" class="h2">{m.stats.scores}</h2>
 				{#if ratings.count}
 					<RatingHistogram {...ratings} {scale} />
@@ -594,7 +604,7 @@
 				{/if}
 			</section>
 
-			<section class="flex flex-col gap-4 card p-5" aria-labelledby="genres-title">
+			<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="genres-title">
 				<h2 id="genres-title" class="h2">{m.stats.genres}</h2>
 				{#if s.genres.length}
 					<ol class="flex flex-col gap-2">
@@ -616,12 +626,12 @@
 				{/if}
 			</section>
 
-			<section class="flex flex-col gap-4 card p-5" aria-labelledby="dow-title">
+			<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="dow-title">
 				<h2 id="dow-title" class="h2">{m.stats.weekdays}</h2>
 				<Bars bars={dowBars} series={one} format={nf.format} height="h-32" />
 			</section>
 
-			<section class="flex flex-col gap-4 card p-5" aria-labelledby="hours-title">
+			<section class="flex flex-col gap-4 card p-5 max-sm:p-4" aria-labelledby="hours-title">
 				<h2 id="hours-title" class="h2">{m.stats.hours}</h2>
 				<Bars bars={hourBars} series={one} format={nf.format} height="h-32" />
 			</section>

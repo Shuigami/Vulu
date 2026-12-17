@@ -246,7 +246,7 @@
 				<aside
 					aria-labelledby="day-title"
 					aria-live="polite"
-					class="flex flex-[1_1_280px] flex-col gap-3.5 card rounded-[20px] p-5"
+					class="flex flex-[1_1_280px] flex-col gap-3.5 card rounded-[20px] p-5 max-sm:p-4"
 				>
 					<h2 id="day-title" class="font-display text-[26px] font-bold first-letter:uppercase">
 						{selected.label}

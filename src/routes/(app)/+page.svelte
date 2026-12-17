@@ -269,7 +269,7 @@
 			</div>
 			<ul class="grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
 				{#each m.home.pitches as p (p.title)}
-					<li class="flex flex-col gap-1.5 card p-5">
+					<li class="flex flex-col gap-1.5 card p-5 max-sm:p-4">
 						<h2 class="font-display text-lg font-bold">{p.title}</h2>
 						<p class="text-muted">{p.text}</p>
 					</li>
