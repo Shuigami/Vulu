@@ -84,9 +84,17 @@ describe('picked for you (#176)', () => {
 			lastSeen: at(d),
 			weight: 1
 		}));
-		const seeds = pickSeeds(works, 'u:2026-12-17').map((w) => w.id);
-		expect(seeds.slice(0, 3)).toEqual(['17', '15', '10']);
-		expect(new Set(seeds).size).toBe(5);
+		const many = Array.from({ length: 30 }, (_, i) => ({
+			id: String(i),
+			lastSeen: new Date(Date.UTC(2026, 11, 1 + (i % 28), i)),
+			weight: 1
+		}));
+		const seeds = pickSeeds(many, 'u:2026-12-17');
+		const latest = [...many].sort((a, b) => b.lastSeen.getTime() - a.lastSeen.getTime());
+		expect(seeds.slice(0, 10)).toEqual(latest.slice(0, 10));
+		expect(new Set(seeds).size).toBe(20);
+		// Fewer works than seeds: every one, the latest first
+		expect(pickSeeds(works, 'x').map((w) => w.id)).toEqual(['17', '15', '10', '05', '01']);
 	});
 
 	it('ranks by the weight of the seeds, named after the heaviest', () => {

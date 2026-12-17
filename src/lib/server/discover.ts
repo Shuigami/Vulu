@@ -220,9 +220,10 @@ export function seedWeight(
 					: 0.8;
 	return liked * 0.5 ** (days / HALF_LIFE_DAYS);
 }
-const SEEDS = 6;
+// Each seed is one provider request, cached a day: 20 a day at most per member
+const SEEDS = 20;
 /** Of them, the works watched last, always in. */
-const RECENT_SEEDS = 3;
+const RECENT_SEEDS = 10;
 
 /**
  * The seeds of the day (#176): the works watched last, then others drawn by weight (recent
