@@ -132,6 +132,8 @@ function credits(m: AniMedia): Credits {
 
 const FIELDS = `id idMal type format status title { romaji english native } synonyms
   startDate { year month day } coverImage { extraLarge large } isAdult`;
+// Search (#179): the relations that say whether a result is a later season or a special
+const SEARCH_FIELDS = `${FIELDS} relations { edges { relationType node { id format } } }`;
 const DETAIL_FIELDS = `${FIELDS} description(asHtml: false) endDate { year month day }
   episodes duration chapters volumes bannerImage genres studios(isMain: true) { nodes { name } }
   averageScore meanScore popularity siteUrl trailer { id site }
@@ -257,7 +259,24 @@ export function relationOf(
 	return kind;
 }
 
+/**
+ * Where a search result stands in its franchise (#179), from its relations when the query asked
+ * for them: the main work of a special or spin-off, else the previous season of a series.
+ */
+function placeOf(m: AniMedia): Pick<SearchResult, 'seasonOf' | 'sideOf'> {
+	const edges = m.relations?.edges ?? [];
+	const parent = edges.find((e) => e.relationType === 'PARENT');
+	if (parent) return { sideOf: String(parent.node.id) };
+	const prequel = SERIES_FORMATS.includes(m.format ?? '')
+		? edges.find(
+				(e) => e.relationType === 'PREQUEL' && SERIES_FORMATS.includes(e.node.format ?? '')
+			)
+		: undefined;
+	return prequel ? { seasonOf: String(prequel.node.id) } : {};
+}
+
 const toSearchResult = (m: AniMedia): SearchResult => ({
+	...placeOf(m),
 	provider: 'anilist',
 	externalId: String(m.id),
 	type: m.type === 'ANIME' ? 'anime' : 'manga',
@@ -472,8 +491,8 @@ export function createAniListClient(
 			if (!both) {
 				both = query<Record<'anime' | 'manga', { media: AniMedia[] }>>(
 					`query ($q: String) {
-						anime: Page(perPage: 20) { media(search: $q, type: ANIME, sort: SEARCH_MATCH) { ${FIELDS} } }
-						manga: Page(perPage: 20) { media(search: $q, type: MANGA, sort: SEARCH_MATCH) { ${FIELDS} } }
+						anime: Page(perPage: 20) { media(search: $q, type: ANIME, sort: SEARCH_MATCH) { ${SEARCH_FIELDS} } }
+						manga: Page(perPage: 20) { media(search: $q, type: MANGA, sort: SEARCH_MATCH) { ${SEARCH_FIELDS} } }
 					}`,
 					{ q }
 				);
