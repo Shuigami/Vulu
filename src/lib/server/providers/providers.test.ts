@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createAniListClient } from './anilist';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch } from './http';
 import { createOpenLibraryClient } from './openlibrary';
-import { createTmdbClient } from './tmdb';
+import { createTmdbClient, isSelf } from './tmdb';
 import { createWikidataClient } from './wikidata';
-import { providerRating, RATING_MIN_VOTES } from './types';
+import { providerRating, RATING_MIN_VOTES, type Credits } from './types';
 
 const noWait = async () => {};
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -335,10 +335,13 @@ describe('Open Library client', () => {
 						type: { key: '/type/work' },
 						title: 'Dune',
 						description: { type: '/type/text', value: 'Arrakis.' },
-						covers: [-1, 11481354], // -1: a deleted cover
+						// -1: a deleted cover; 999 has no image (#185)
+						covers: [-1, 999, 11481354],
 						subjects: ['Science fiction']
 					})
 			],
+			['/b/id/999-', () => new Response(null, { status: 404 })],
+			['/b/id/11481354-', () => new Response(null, { status: 302 })],
 			[
 				'/search.json',
 				() =>
@@ -361,7 +364,10 @@ describe('Open Library client', () => {
 			'book'
 		);
 
-		expect(calls.at(-1)?.url).toContain('q=key%3A%2Fworks%2FOL893414W');
+		expect(calls.find((c) => c.url.includes('/search.json'))?.url).toContain(
+			'q=key%3A%2Fworks%2FOL893414W'
+		);
+		expect(calls.filter((c) => c.init?.method === 'HEAD')).toHaveLength(2);
 		expect((calls[0].init?.headers as Record<string, string>)['User-Agent']).toContain(
 			'github.com/Shuigami/Vulu'
 		);
@@ -372,7 +378,7 @@ describe('Open Library client', () => {
 			overview: 'Arrakis.',
 			startDate: '1965-01-01',
 			totalUnits: 608,
-			posterUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg',
+			posterUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg?default=false',
 			extra: {
 				authors: ['Frank Herbert'],
 				credits: {
@@ -1033,7 +1039,8 @@ describe('person pages (#159) and episode credits (#160)', () => {
 			['Show', 'tv', 'creator', 2015, null],
 			['Inception', 'movie', 'director', 2010, null],
 			['Inception', 'movie', 'writer', 2010, null],
-			['Cameo', 'movie', 'cast', 2005, 'Himself']
+			// Playing himself: an appearance, not a role (#181)
+			['Cameo', 'movie', 'self', 2005, null]
 		]);
 	});
 
@@ -1164,6 +1171,105 @@ describe('provider ratings (#165)', () => {
 		expect(providerRating('tmdb', 0, 10, 0, 'u')).toEqual([]);
 		expect(providerRating('anilist', null, 100, 5000, 'u')).toEqual([]);
 		expect(providerRating('openlibrary', 5, 5, RATING_MIN_VOTES - 1, 'u')).toEqual([]);
+	});
+
+	it('TMDB: a movie follows its French release, not "Released" after a premiere (#178)', async () => {
+		const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+		const movie = (release_dates: object[]) => ({
+			id: 1,
+			title: 'Avengers : Doomsday',
+			status: 'Released',
+			release_date: '2026-12-15',
+			poster_path: null,
+			backdrop_path: null,
+			release_dates: { results: release_dates }
+		});
+		const fr = (...dates: [number, string][]) => ({
+			iso_3166_1: 'FR',
+			release_dates: dates.map(([type, d]) => ({ type, release_date: `${d}T00:00:00.000Z` }))
+		});
+		const get = async (body: object) => {
+			const { fetch, calls } = fakeFetch([['/movie/1', () => json(body)]]);
+			const r = await createTmdbClient({ apiKey: 'k', fetch, limiter: noWait }).get('1', 'movie');
+			expect(new URL(calls[0].url).searchParams.get('append_to_response')).toContain(
+				'release_dates'
+			);
+			return r?.media;
+		};
+		// A premiere abroad, in theatres here tomorrow: not out yet
+		const soon = await get(
+			movie([
+				{ iso_3166_1: 'US', release_dates: [] },
+				fr([1, '2026-12-10'], [3, tomorrow], [4, '2027-03-01'])
+			])
+		);
+		expect([soon?.status, soon?.startDate, soon?.extra?.primaryRelease]).toEqual([
+			'announced',
+			tomorrow,
+			'2026-12-15'
+		]);
+		// Only digital here, already out
+		expect((await get(movie([fr([4, '2026-12-16'])])))?.status).toBe('finished');
+		// Nothing for France: the primary date
+		const none = await get(movie([]));
+		expect([none?.status, none?.startDate]).toEqual(['finished', '2026-12-15']);
+		expect((await get({ ...movie([fr([3, tomorrow])]), status: 'Canceled' }))?.status).toBe(
+			'cancelled'
+		);
+	});
+
+	it('TMDB: people playing themselves are appearances, not acting roles (#181)', async () => {
+		expect(
+			['Self', 'Self – Director', 'Himself (archive footage)', 'herself - Host', 'Lui-même'].every(
+				isSelf
+			)
+		).toBe(true);
+		expect(['Selfie Girl', 'Tony Stark', '', null].some(isSelf)).toBe(false);
+		const { fetch } = fakeFetch([
+			[
+				'/person/19271',
+				() =>
+					json({
+						id: 19271,
+						name: 'Anthony Russo',
+						profile_path: null,
+						combined_credits: {
+							cast: [
+								{ id: 1, media_type: 'movie', title: 'Premiere', character: 'Self – Director' },
+								{
+									id: 2,
+									media_type: 'tv',
+									name: 'Talk show',
+									character: 'Guest',
+									genre_ids: [10767]
+								},
+								{ id: 3, media_type: 'movie', title: 'Short', character: 'Waiter' }
+							]
+						}
+					})
+			],
+			[
+				'/movie/5',
+				() =>
+					json({
+						id: 5,
+						title: 'Making of',
+						poster_path: null,
+						backdrop_path: null,
+						credits: { cast: [{ id: 9, name: 'A', profile_path: null, character: 'Himself' }] }
+					})
+			]
+		]);
+		const tmdb = createTmdbClient({ apiKey: 'k', fetch, limiter: noWait });
+		const person = await tmdb.person!('19271');
+		expect(person?.works.map((w) => [w.title, w.role, w.character])).toEqual([
+			['Premiere', 'self', null],
+			['Talk show', 'self', null],
+			['Short', 'cast', 'Waiter']
+		]);
+		const making = await tmdb.get('5', 'movie');
+		const cast = (making?.media.extra?.credits as Credits | undefined)?.cast;
+		expect(cast?.map((c) => c.role)).toEqual([null]);
 	});
 
 	it('TMDB: vote average and count from the details request', async () => {

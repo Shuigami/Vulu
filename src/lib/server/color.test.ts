@@ -22,6 +22,9 @@ describe('poster colour', () => {
 		expect(
 			thumbnailUrl('https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx1-x.jpg')
 		).toBe('https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx1-x.jpg');
+		expect(thumbnailUrl('https://covers.openlibrary.org/b/id/123-L.jpg?default=false')).toBe(
+			'https://covers.openlibrary.org/b/id/123-S.jpg?default=false'
+		);
 		expect(thumbnailUrl('https://covers.openlibrary.org/b/id/123-L.jpg')).toBe(
 			'https://covers.openlibrary.org/b/id/123-S.jpg'
 		);

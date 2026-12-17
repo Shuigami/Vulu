@@ -138,9 +138,15 @@
 			timeZone: 'UTC'
 		})
 	);
+	const dayMonthYear = $derived(
+		new Intl.DateTimeFormat(intlLocale[i18n.locale], { dateStyle: 'long', timeZone: 'UTC' })
+	);
 	const releaseDates = $derived.by(() => {
 		if (!work.startDate) return null;
-		const start = monthYear.format(new Date(work.startDate));
+		// A movie's day matters (#178): "18 December 2026"
+		const start = (work.type === 'movie' ? dayMonthYear : monthYear).format(
+			new Date(work.startDate)
+		);
 		return work.endDate && work.endDate !== work.startDate
 			? `${start} → ${monthYear.format(new Date(work.endDate))}`
 			: start;

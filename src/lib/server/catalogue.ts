@@ -697,11 +697,24 @@ export function staleAiringMedia(db: Db, limit = 1000) {
 		)
 		.where(
 			and(
-				inArray(media.status, ['releasing', 'announced']),
 				or(isNull(media.lastSyncedAt), lt(media.lastSyncedAt, sql`now() - interval '20 hours'`)),
-				// Followed by someone still interested (#140)
-				sql`exists (select 1 from ${libraryEntries} where ${libraryEntries.mediaId} = ${media.id}
-					and not ${libraryEntries.notInterested})`
+				or(
+					and(
+						inArray(media.status, ['releasing', 'announced']),
+						// Followed by someone still interested (#140)
+						sql`exists (select 1 from ${libraryEntries} where ${libraryEntries.mediaId} = ${media.id}
+							and not ${libraryEntries.notInterested})`
+					),
+					// Movies whose status disagrees with their release date (#178): out since, or stored
+					// as finished from TMDB's status before their release here
+					and(
+						eq(media.type, 'movie'),
+						or(
+							and(eq(media.status, 'announced'), sql`${media.startDate} <= current_date`),
+							and(eq(media.status, 'finished'), sql`${media.startDate} > current_date`)
+						)
+					)
+				)
 			)
 		)
 		.limit(limit);

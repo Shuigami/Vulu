@@ -17,6 +17,11 @@ import {
 const BASE = 'https://openlibrary.org';
 const cover = (id: number | null | undefined, size: 'M' | 'L') =>
 	id && id > 0 ? `https://covers.openlibrary.org/b/id/${id}-${size}.jpg` : null;
+/**
+ * A cover that 404s when Open Library has no image for it (#185), instead of a 1×1 GIF: the
+ * page then shows its fallback tile.
+ */
+const strictCover = (id: number) => `${cover(id, 'L')}?default=false`;
 
 type SearchDoc = {
 	key: string; // '/works/OL893414W'
@@ -177,6 +182,23 @@ export function createOpenLibraryClient(
 		return (await get<{ docs: SearchDoc[] }>(`/search.json?${params}`, timeoutMs))?.docs ?? [];
 	}
 
+	/**
+	 * The first of `ids` whose image exists (a HEAD request each, at most 3), as a strict URL;
+	 * when the check cannot be made, the first one.
+	 */
+	async function firstCover(ids: number[]) {
+		for (const id of ids.slice(0, 3)) {
+			try {
+				const res = await fetch(strictCover(id), { method: 'HEAD', redirect: 'manual' });
+				// 302 to the image on archive.org, or the image itself
+				if (res.status < 400 && res.status !== 0) return strictCover(id);
+			} catch {
+				return strictCover(ids[0]);
+			}
+		}
+		return null;
+	}
+
 	return {
 		types: ['book'],
 
@@ -271,6 +293,9 @@ export function createOpenLibraryClient(
 			const realId = workId(work.key);
 			// Authors and page count are only exposed by the search index
 			const [doc] = await searchDocs(`key:/works/${realId}`, 1);
+			// Deleted covers are listed as -1; some ids have no image (#185): the first that has one
+			const covers = [...new Set([...(work.covers ?? []), doc?.cover_i ?? 0])].filter((c) => c > 0);
+			const posterUrl = await firstCover(covers);
 
 			return {
 				media: {
@@ -282,8 +307,7 @@ export function createOpenLibraryClient(
 					),
 					status: 'finished',
 					startDate: doc?.first_publish_year ? `${doc.first_publish_year}-01-01` : null,
-					// Deleted covers are listed as -1
-					posterUrl: cover(work.covers?.find((c) => c > 0) ?? doc?.cover_i, 'L'),
+					posterUrl,
 					totalUnits: doc?.number_of_pages_median ?? null,
 					extra: {
 						authors: doc?.author_name ?? [],
