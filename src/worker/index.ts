@@ -98,7 +98,7 @@ await boss.work<DiscoverJob, SearchOutput>(
 	QUEUES.discover,
 	{ localConcurrency: 5 },
 	async ([job]) => ({
-		results: await discoverProvider(db, providers, job.data.type, job.data.externalId)
+		results: await discoverProvider(db, providers, job.data)
 	})
 );
 

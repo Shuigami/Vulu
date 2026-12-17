@@ -221,7 +221,13 @@ const toSearchResult = (m: AniMedia): SearchResult => ({
 	originalTitle: m.title.native,
 	year: yearOf(toDate(m.startDate)),
 	posterUrl: m.coverImage?.large ?? null,
-	isAdult: m.isAdult
+	isAdult: m.isAdult,
+	releaseDate: m.startDate?.year
+		? [m.startDate.year, m.startDate.month, m.startDate.month && m.startDate.day]
+				.filter(Boolean)
+				.map((n) => String(n).padStart(2, '0'))
+				.join('-')
+		: null
 });
 
 function toProviderMedia(m: AniMedia): ProviderMedia {
@@ -409,6 +415,31 @@ export function createAniListClient(
 				.map((n) => n.mediaRecommendation)
 				.filter((m): m is AniMedia => !!m)
 				.map(toSearchResult);
+		},
+
+		async upcoming(type) {
+			const data = await query<{ Page: { media: AniMedia[] } }>(
+				`query ($type: MediaType) {
+					Page(perPage: 30) { media(type: $type, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false) { ${FIELDS} } }
+				}`,
+				{ type: aniType(type) }
+			);
+			return (data?.Page.media ?? []).map(toSearchResult);
+		},
+
+		// Sequels, spin-offs and adaptations (a manga's anime): of any type, released or not
+		async sequels(id, type) {
+			const data = await query<{
+				Media: { relations: { edges: { relationType: string; node: AniMedia }[] } } | null;
+			}>(
+				`query ($id: Int, $type: MediaType) {
+					Media(id: $id, type: $type) { relations { edges { relationType node { ${FIELDS} } } } }
+				}`,
+				{ id: Number(id), type: aniType(type) }
+			);
+			return (data?.Media?.relations.edges ?? [])
+				.filter((e) => ['SEQUEL', 'SPIN_OFF', 'ADAPTATION'].includes(e.relationType))
+				.map((e) => toSearchResult(e.node));
 		},
 
 		async person(id) {

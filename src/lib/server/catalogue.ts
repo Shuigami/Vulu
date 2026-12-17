@@ -12,6 +12,7 @@ import {
 } from './db/schema';
 import { createAniListClient, type AniListClient } from './providers/anilist';
 import { cached, DAY } from './providers/cache';
+import type { DiscoverJob } from './jobs';
 import { createOpenLibraryClient } from './providers/openlibrary';
 import { createTmdbClient } from './providers/tmdb';
 import {
@@ -71,19 +72,29 @@ export async function searchProvider(
 	return (await cached(db, key, DAY, () => client.search(q, type, opts))) ?? [];
 }
 
-/** Trending works of a type, or recommendations for one work with `externalId` (cached a day). */
+/**
+ * Trending works of a type, or recommendations for one work with `externalId`; `upcoming` and
+ * `sequels` (#166) likewise. Cached a day.
+ */
 export async function discoverProvider(
 	db: Db,
 	providers: Providers,
-	type: MediaType,
-	externalId?: string
+	{ type, externalId, kind }: DiscoverJob
 ): Promise<SearchResult[]> {
 	const { name, client } = providers[type];
-	const compute = externalId
-		? client.recommendations && (() => client.recommendations!(externalId, type))
-		: client.trending && (() => client.trending!(type));
+	const id = externalId ?? '';
+	const [key, compute] =
+		kind === 'upcoming'
+			? [`${name}:upcoming:${type}`, client.upcoming && (() => client.upcoming!(type))]
+			: kind === 'sequels'
+				? [`${name}:sequels:${type}:${id}`, client.sequels && (() => client.sequels!(id, type))]
+				: externalId
+					? [
+							`${name}:recs:${type}:${id}`,
+							client.recommendations && (() => client.recommendations!(id, type))
+						]
+					: [`${name}:trending:${type}`, client.trending && (() => client.trending!(type))];
 	if (!compute) return [];
-	const key = externalId ? `${name}:recs:${type}:${externalId}` : `${name}:trending:${type}`;
 	return (await cached(db, key, DAY, compute)) ?? [];
 }
 

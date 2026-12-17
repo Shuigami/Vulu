@@ -16,6 +16,7 @@ import {
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { isEntryStatus, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
 import {
+	comingSoon,
 	popularOnVulu,
 	recommendations,
 	trending,
@@ -188,6 +189,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		discoveries: userId
 			? quiet(boss.then((b) => recommendations(db, b, userId)))
 			: Promise.resolve(null),
+		// #166: signed out, the providers' popular upcoming works only
+		comingSoon: quiet(boss.then((b) => comingSoon(db, b, userId ?? null, locals.locale))),
 
 		// Ready to watch first (#124): episodes out past the progress; the most recent after that
 		entries: entries

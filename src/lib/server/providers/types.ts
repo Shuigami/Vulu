@@ -18,6 +18,8 @@ export type SearchResult = {
 	votes?: number;
 	/** TMDB, with `keepAnime`: Japanese animation, which AniList owns (imports look it up there). */
 	anime?: boolean;
+	/** "2027-03-12", "2027-03" or "2027", as precise as the provider knows (#166). */
+	releaseDate?: string | null;
 };
 
 /** Crew roles shown on the media page (#156), translated there; provider jobs outside it are dropped. */
@@ -189,6 +191,10 @@ export interface ProviderClient {
 	trending?(type: MediaType): Promise<SearchResult[]>;
 	/** Works the provider's users liked along with this one. */
 	recommendations?(externalId: string, type: MediaType): Promise<SearchResult[]>;
+	/** Works not released yet, most popular first (#166). */
+	upcoming?(type: MediaType): Promise<SearchResult[]>;
+	/** Works that follow this one (#166): a film's collection, AniList sequels and adaptations. */
+	sequels?(externalId: string, type: MediaType): Promise<SearchResult[]>;
 	/** Someone's page (#159): who they are and their works. Null when the provider does not know them. */
 	person?(id: string): Promise<Person | null>;
 	/** TMDB: an episode's full credits, regulars included (#160). Null when unknown. */
