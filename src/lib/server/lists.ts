@@ -223,6 +223,23 @@ export function popularLists(db: Db, limit = 6) {
 		.limit(limit);
 }
 
+/** The latest public lists with works in them (signed-out lists page, #182). */
+export function recentLists(db: Db, limit = 12) {
+	return db
+		.select({ ...cardFields, username: users.username, displayName: users.displayName })
+		.from(lists)
+		.innerJoin(users, eq(users.id, lists.userId))
+		.where(
+			and(
+				eq(lists.visibility, 'public'),
+				ne(users.profileVisibility, 'private'),
+				sql`exists (select 1 from ${listItems} where ${listItems.listId} = ${lists.id})`
+			)
+		)
+		.orderBy(desc(lists.updatedAt), desc(lists.id))
+		.limit(limit);
+}
+
 /** Lists of `ownerId` that `viewerId` may see, most recently changed first, with a few covers. */
 export async function listsOf(db: Db, ownerId: string, viewerId: string) {
 	return db

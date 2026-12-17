@@ -7,6 +7,7 @@ import {
 	monthGrid,
 	monthLabel,
 	monthRange,
+	popularUpcoming,
 	shiftMonth,
 	startOfToday,
 	upcomingEpisodes
@@ -15,8 +16,9 @@ import type { Locale } from '#lib/i18n/index.ts';
 import type { PageServerLoad } from './$types';
 
 const DAYS = 30;
+const PUBLIC_DAYS = 7;
 
-type Row = Awaited<ReturnType<typeof upcomingEpisodes>>[number];
+type Row = Omit<Awaited<ReturnType<typeof upcomingEpisodes>>[number], 'progress'>;
 
 function toItem(r: Row, locale: Locale) {
 	const { dayKey, day, time } = describeAirDate(r.airDate!, locale);
@@ -38,6 +40,28 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const { locale } = locals;
 	const today = describeAirDate(new Date(), locale).dayKey;
 	const item = (r: Row) => toItem(r, locale);
+	const byDay = (items: ReturnType<typeof toItem>[]) => {
+		const days: { key: string; label: string; items: ReturnType<typeof toItem>[] }[] = [];
+		for (const i of items) {
+			if (days.at(-1)?.key !== i.dayKey) days.push({ key: i.dayKey, label: i.day, items: [] });
+			days.at(-1)!.items.push(i);
+		}
+		return days;
+	};
+
+	// Signed out (#182): this week's episodes of the works most followed on Vulu
+	if (!locals.user) {
+		const from = startOfToday();
+		const to = new Date(from.getTime() + PUBLIC_DAYS * 24 * 3600 * 1000);
+		const items = (await popularUpcoming(db, from, to)).map(item);
+		return {
+			view: 'list' as const,
+			signedOut: true,
+			today,
+			days: byDay(items),
+			horizon: PUBLIC_DAYS
+		};
+	}
 
 	if (url.searchParams.get('view') === 'month') {
 		const param = url.searchParams.get('month');
@@ -61,10 +85,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	const from = startOfToday();
 	const to = new Date(from.getTime() + DAYS * 24 * 3600 * 1000);
-	const days: { key: string; label: string; items: ReturnType<typeof toItem>[] }[] = [];
-	for (const i of (await upcomingEpisodes(db, requireUser(locals, url).id, from, to)).map(item)) {
-		if (days.at(-1)?.key !== i.dayKey) days.push({ key: i.dayKey, label: i.day, items: [] });
-		days.at(-1)!.items.push(i);
-	}
-	return { view: 'list' as const, today, days, horizon: DAYS };
+	const items = (await upcomingEpisodes(db, requireUser(locals, url).id, from, to)).map(item);
+	return { view: 'list' as const, signedOut: false, today, days: byDay(items), horizon: DAYS };
 };

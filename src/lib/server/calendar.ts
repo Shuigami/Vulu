@@ -1,7 +1,7 @@
 // Upcoming episodes of the shows and anime a user follows.
-import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import type { Db } from './db';
-import { episodes, libraryEntries, media, seasons } from './db/schema';
+import { episodes, libraryEntries, media, seasons, users } from './db/schema';
 import { intlLocale, messages, type Locale } from '../i18n';
 
 // shortcut: one timezone for everyone (French audience in V1); add users.timezone when needed.
@@ -39,6 +39,47 @@ export function upcomingEpisodes(db: Db, userId: string, from: Date, to: Date) {
 		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
 		.where(and(gte(episodes.airDate, from), lt(episodes.airDate, to)))
 		.orderBy(asc(episodes.airDate), asc(media.title), asc(episodes.number));
+}
+
+/** How many members follow a work, counting only what anyone may see (public entries). */
+const publicFollowers = sql<number>`(select count(*)::int from ${libraryEntries}
+	join ${users} on ${users.id} = ${libraryEntries.userId}
+	where ${libraryEntries.mediaId} = ${media.id}
+		and ${libraryEntries.status} in ('planned', 'in_progress', 'paused')
+		and not ${libraryEntries.notInterested} and not ${libraryEntries.isPrivate}
+		and ${users.profileVisibility} <> 'private')`;
+
+/**
+ * The signed-out calendar (#182): episodes airing between `from` and `to` of the `limit` works
+ * most followed on Vulu, by air date.
+ */
+export async function popularUpcoming(db: Db, from: Date, to: Date, limit = 20) {
+	const rows = await db
+		.select({
+			airDate: episodes.airDate,
+			number: episodes.number,
+			absoluteNumber: episodes.absoluteNumber,
+			title: episodes.title,
+			seasonNumber: seasons.number,
+			mediaId: media.id,
+			mediaTitle: media.title,
+			type: media.type,
+			posterUrl: media.posterUrl,
+			totalUnits: media.totalUnits,
+			followers: publicFollowers
+		})
+		.from(episodes)
+		.innerJoin(media, eq(media.id, episodes.mediaId))
+		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
+		.where(and(gte(episodes.airDate, from), lt(episodes.airDate, to), sql`${publicFollowers} > 0`))
+		.orderBy(asc(episodes.airDate), asc(media.title), asc(episodes.number));
+	const top = new Set(
+		[...new Map(rows.map((r) => [r.mediaId, r.followers]))]
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, limit)
+			.map(([id]) => id)
+	);
+	return rows.filter((r) => top.has(r.mediaId));
 }
 
 /** Next episode of a media airing from `from` on, or undefined. */
