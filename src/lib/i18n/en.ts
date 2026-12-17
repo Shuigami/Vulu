@@ -519,6 +519,7 @@ export default {
 		progressFailed: 'The progress could not be saved.',
 		plusOne: (unit: string, title: string) => `+1 ${unit.toLowerCase()} for ${title}`,
 		nothing: 'Nothing in progress yet',
+		seePlanned: 'Pick a planned work',
 		trending: 'Trending this week',
 		trendingType: 'Trending type',
 		trendingLoading: 'Loading trends',

@@ -499,6 +499,7 @@ const fr: Messages = {
 		progressFailed: 'La progression n’a pas pu être enregistrée.',
 		plusOne: (unit, title) => `+1 ${unit.toLowerCase()} pour ${title}`,
 		nothing: 'Rien en cours pour l’instant',
+		seePlanned: 'Choisir une œuvre prévue',
 		trending: 'Tendances de la semaine',
 		trendingType: 'Type de tendances',
 		trendingLoading: 'Chargement des tendances',

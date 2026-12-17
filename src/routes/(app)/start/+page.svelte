@@ -214,7 +214,7 @@
 	{:else if loadingMore}
 		<p class="card p-6 text-center text-muted" aria-busy="true">{m.quickStart.loading}</p>
 	{:else}
-		<div class="flex flex-col gap-1 card p-6">
+		<div class="flex flex-col gap-1 card p-4 sm:p-6">
 			<p class="font-display text-lg font-bold">{m.quickStart.end}</p>
 			<p class="text-sm text-muted">{m.quickStart.endText}</p>
 		</div>

@@ -26,6 +26,7 @@ import { episodeToRate, seasonRanges, withSeasons } from '#lib/server/episodes.t
 import { seasonAt, type SeasonRange } from '#lib/seasons.ts';
 import {
 	changeStatus,
+	countByStatus,
 	incrementProgress,
 	listEntries,
 	setNotInterested,
@@ -168,7 +169,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		});
 	const boss = getBoss();
 	const now = new Date();
+	// Nothing in progress (#177): a member with a library gets one line, not the welcome card
+	const counts = userId ? await countByStatus(db, userId) : {};
 	return {
+		libraryCount: Object.values(counts).reduce((a, b) => a + b, 0),
+		plannedCount: counts.planned ?? 0,
 		// Teaser until the release, then a link to one's recap, until the banner's end date
 		recap:
 			userId && now < RECAP_BANNER_END

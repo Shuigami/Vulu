@@ -27,14 +27,13 @@
 	};
 </script>
 
-<div class="flex flex-col items-start gap-5 card p-6 sm:flex-row sm:items-center sm:gap-6">
+<!-- Phones (#177): a small drawing beside the title, the actions on one scrolling row -->
+<div class="flex items-start gap-4 card p-4 sm:items-center sm:gap-6 sm:p-6">
 	<svg
 		aria-hidden="true"
-		width="88"
-		height="88"
 		viewBox="0 0 88 88"
 		fill="none"
-		class="shrink-0 text-accent-ink"
+		class="size-12 shrink-0 text-accent-ink sm:size-[88px]"
 	>
 		<circle cx="44" cy="46" r="34" class="fill-accent/15" />
 		<circle cx="73" cy="17" r="4" class="fill-accent/50" />
@@ -50,13 +49,17 @@
 			/>
 		</g>
 	</svg>
-	<div class="flex flex-col items-start gap-4">
+	<div class="flex min-w-0 flex-1 flex-col items-start gap-3 sm:gap-4">
 		<div class="flex flex-col gap-1">
 			<p class="font-display text-lg font-bold">{title}</p>
 			<p class="max-w-[56ch] text-sm text-muted">{text}</p>
 		</div>
 		{#if children}
-			<div class="flex flex-wrap gap-2">{@render children()}</div>
+			<div
+				class="-mx-4 flex max-w-[calc(100%+2rem)] gap-2 self-stretch overflow-x-auto px-4 pb-1 *:shrink-0 sm:mx-0 sm:max-w-none sm:flex-wrap sm:self-auto sm:overflow-visible sm:px-0 sm:pb-0"
+			>
+				{@render children()}
+			</div>
 		{/if}
 	</div>
 </div>
