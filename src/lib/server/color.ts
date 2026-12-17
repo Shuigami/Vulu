@@ -18,7 +18,10 @@ export function thumbnailUrl(url: string) {
 	return url
 		.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w92/')
 		.replace(/(\/cover\/)(?:extraLarge|large)\//, '$1medium/')
-		.replace(/(covers\.openlibrary\.org\/b\/\w+\/[\w-]+)-[LM]\.jpg$/, '$1-S.jpg');
+		.replace(
+			/(covers\.openlibrary\.org\/b\/\w+\/[\w-]+)-[LM]\.jpg(\?default=false)?$/,
+			'$1-S.jpg$2'
+		);
 }
 
 const hex = (n: number) => Math.round(n).toString(16).padStart(2, '0');

@@ -4,7 +4,7 @@ import { createRateLimiter, fetchJson, ProviderError, type Fetch } from './http'
 import { createOpenLibraryClient } from './openlibrary';
 import { createTmdbClient, isSelf } from './tmdb';
 import { createWikidataClient } from './wikidata';
-import { providerRating, RATING_MIN_VOTES } from './types';
+import { providerRating, RATING_MIN_VOTES, type Credits } from './types';
 
 const noWait = async () => {};
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -335,10 +335,13 @@ describe('Open Library client', () => {
 						type: { key: '/type/work' },
 						title: 'Dune',
 						description: { type: '/type/text', value: 'Arrakis.' },
-						covers: [-1, 11481354], // -1: a deleted cover
+						// -1: a deleted cover; 999 has no image (#185)
+						covers: [-1, 999, 11481354],
 						subjects: ['Science fiction']
 					})
 			],
+			['/b/id/999-', () => new Response(null, { status: 404 })],
+			['/b/id/11481354-', () => new Response(null, { status: 302 })],
 			[
 				'/search.json',
 				() =>
@@ -361,7 +364,10 @@ describe('Open Library client', () => {
 			'book'
 		);
 
-		expect(calls.at(-1)?.url).toContain('q=key%3A%2Fworks%2FOL893414W');
+		expect(calls.find((c) => c.url.includes('/search.json'))?.url).toContain(
+			'q=key%3A%2Fworks%2FOL893414W'
+		);
+		expect(calls.filter((c) => c.init?.method === 'HEAD')).toHaveLength(2);
 		expect((calls[0].init?.headers as Record<string, string>)['User-Agent']).toContain(
 			'github.com/Shuigami/Vulu'
 		);
@@ -372,7 +378,7 @@ describe('Open Library client', () => {
 			overview: 'Arrakis.',
 			startDate: '1965-01-01',
 			totalUnits: 608,
-			posterUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg',
+			posterUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg?default=false',
 			extra: {
 				authors: ['Frank Herbert'],
 				credits: {
@@ -1262,7 +1268,8 @@ describe('provider ratings (#165)', () => {
 			['Short', 'cast', 'Waiter']
 		]);
 		const making = await tmdb.get('5', 'movie');
-		expect(making?.media.extra?.credits?.cast.map((c) => c.role)).toEqual([null]);
+		const cast = (making?.media.extra?.credits as Credits | undefined)?.cast;
+		expect(cast?.map((c) => c.role)).toEqual([null]);
 	});
 
 	it('TMDB: vote average and count from the details request', async () => {
