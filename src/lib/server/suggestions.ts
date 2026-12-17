@@ -1,12 +1,20 @@
 // More suggestion shelves on the home page (#176), each with its reason: "Because you watched X",
 // "Continue the saga", "Your planned list", and "Not for me" on any suggestion.
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import type { Locale } from '../i18n';
 import { dateFormat, dayKey } from './calendar';
 import type { Db } from './db';
 import { dismissedWorks, libraryEntries, media, mediaExternalIds } from './db/schema';
-import { dismissedKeys, drawSeeds, keyOf, oncePerWork, type DiscoverItem } from './discover';
+import {
+	dismissedKeys,
+	drawSeeds,
+	keyOf,
+	lastSeenSql,
+	oncePerWork,
+	seedWeight,
+	type DiscoverItem
+} from './discover';
 import { entryPosterSql } from './library';
 import type { Provider } from './providers/types';
 import { relatedWorks, similarWorks, type RelatedWork } from './related';
@@ -15,32 +23,38 @@ import { relatedWorks, similarWorks, type RelatedWork } from './related';
 export const SHELF_MIN = 4;
 
 /**
- * "Because you watched / read X": the recommendations of one work, drawn each day among the
- * member's recent completions and favourites (books have none). Null when too few are left.
+ * "Because you watched / read X": the recommendations of one of the three works the member
+ * watched last (completed or in progress, not rated low), the latest most often, changing daily.
+ * Books have none. Null when too few are left.
  */
 export async function becauseYouLiked(db: Db, boss: PgBoss, userId: string, now = new Date()) {
-	const candidates = await db
+	const recent = await db
 		.select({
 			mediaId: media.id,
 			title: media.title,
 			type: media.type,
-			weight: sql<number>`case when ${libraryEntries.isFavorite} then 2 else 1 end`.mapWith(Number)
+			isFavorite: libraryEntries.isFavorite,
+			score: libraryEntries.score,
+			lastSeen: lastSeenSql.mapWith((v) => new Date(v))
 		})
 		.from(libraryEntries)
 		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 		.where(
 			and(
 				eq(libraryEntries.userId, userId),
-				sql`${media.type} <> 'book'`,
-				sql`(${libraryEntries.isFavorite} or (${libraryEntries.status} = 'completed'
-					and ${libraryEntries.updatedAt} > now() - interval '90 days'
-					and (${libraryEntries.score} is null or ${libraryEntries.score} >= 60)))`
+				ne(media.type, 'book'),
+				inArray(libraryEntries.status, ['completed', 'in_progress']),
+				or(isNull(libraryEntries.score), gte(libraryEntries.score, 60))
 			)
 		)
-		.orderBy(desc(libraryEntries.updatedAt))
-		.limit(20);
+		.orderBy(desc(lastSeenSql))
+		.limit(3);
 	// Another draw than "Picked for you", so the two shelves differ
-	const [seed] = drawSeeds(candidates, 1, `because:${userId}:${dayKey(now)}`);
+	const [seed] = drawSeeds(
+		recent.map((r) => ({ ...r, weight: seedWeight(r, now) })),
+		1,
+		`because:${userId}:${dayKey(now)}`
+	);
 	if (!seed) return null;
 	const dismissed = await dismissedKeys(db, userId);
 	const items = (await similarWorks(db, boss, seed.mediaId, userId)).filter(
@@ -50,7 +64,7 @@ export async function becauseYouLiked(db: Db, boss: PgBoss, userId: string, now 
 }
 
 /**
- * "Continue the saga": what follows the member's latest finished works (sequels, the next parts
+ * "Continue the saga": what follows the works the member finished last (sequels, the next parts
  * of a film saga) and is not in their library yet, each with the work it follows.
  */
 export async function continueSaga(db: Db, boss: PgBoss, userId: string) {
@@ -59,7 +73,7 @@ export async function continueSaga(db: Db, boss: PgBoss, userId: string) {
 		.from(libraryEntries)
 		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.status, 'completed')))
-		.orderBy(desc(libraryEntries.updatedAt))
+		.orderBy(desc(lastSeenSql))
 		.limit(4);
 	const settled = await Promise.allSettled(
 		// The home page's other provider shelves wait as long (the default job timeout)

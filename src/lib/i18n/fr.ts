@@ -472,7 +472,6 @@ const fr: Messages = {
 			return `Les ${unit}s ${first} à ${total} seront compté${feminine ? 'es' : 's'} comme ${seen}s.`;
 		},
 		statusFailed: 'Le statut n’a pas pu être changé.',
-		because: (title) => `Parce que tu as aimé ${title}`,
 		types: 'Types suivis',
 		hero: 'Tout ce que tu regardes et lis,',
 		heroAccent: 'au même endroit.',

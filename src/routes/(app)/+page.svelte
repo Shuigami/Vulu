@@ -234,7 +234,9 @@
 		kept(items).map((r) => ({
 			...r,
 			key: `${r.provider}:${r.externalId}`,
-			note: r.because ? m.home.because(r.because) : (r.year?.toString() ?? '')
+			note: r.because
+				? m.home.becauseYou(r.because, r.becauseType === 'manga' || r.becauseType === 'book')
+				: (r.year?.toString() ?? '')
 		}));
 </script>
 

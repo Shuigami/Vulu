@@ -494,7 +494,6 @@ export default {
 				: `${unit[0].toUpperCase()}${unit.slice(1)}s ${first} to ${total} will be counted as ${seen}.`;
 		},
 		statusFailed: 'The status could not be changed.',
-		because: (title: string) => `Because you liked ${title}`,
 		types: 'Tracked types',
 		hero: 'Everything you watch and read,',
 		heroAccent: 'in one place.',

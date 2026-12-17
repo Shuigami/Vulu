@@ -8,6 +8,8 @@ import {
 	pickComingSoon,
 	popularOnVulu,
 	drawSeeds,
+	pickSeeds,
+	seedWeight,
 	rankRecommendations,
 	releaseWhen
 } from './discover';
@@ -60,6 +62,45 @@ describe('picked for you (#176)', () => {
 			['1', 'A'],
 			['5', 'B'],
 			['3', 'A']
+		]);
+	});
+
+	it('weighs a seed mostly by how recently it was watched, then by how much it was liked', () => {
+		const now = new Date('2026-12-17T12:00:00Z');
+		const ago = (days: number) => new Date(now.getTime() - days * 864e5);
+		const w = (days: number, over = {}) =>
+			seedWeight({ lastSeen: ago(days), isFavorite: false, score: null, ...over }, now);
+		expect(w(0)).toBe(1);
+		expect(w(14)).toBeCloseTo(0.5);
+		// Last week's work, unrated, beats a favourite of two months ago
+		expect(w(7)).toBeGreaterThan(w(60, { isFavorite: true }));
+		expect(w(0, { score: 90 })).toBeGreaterThan(w(0, { score: 65 }));
+	});
+
+	it('always takes the works watched last, then draws the others', () => {
+		const at = (d: string) => new Date(`2026-12-${d}T12:00:00Z`);
+		const works = ['10', '17', '01', '15', '05'].map((d) => ({
+			id: d,
+			lastSeen: at(d),
+			weight: 1
+		}));
+		const seeds = pickSeeds(works, 'u:2026-12-17').map((w) => w.id);
+		expect(seeds.slice(0, 3)).toEqual(['17', '15', '10']);
+		expect(new Set(seeds).size).toBe(5);
+	});
+
+	it('ranks by the weight of the seeds, named after the heaviest', () => {
+		const ranked = rankRecommendations(
+			[
+				{ seed: 'Old', results: [r('1'), r('2')], weight: 0.1 },
+				{ seed: 'Last', results: [r('3'), r('2')], weight: 1 }
+			],
+			new Set()
+		);
+		expect(ranked.map((x) => [x.externalId, x.because])).toEqual([
+			['2', 'Last'],
+			['3', 'Last'],
+			['1', 'Old']
 		]);
 	});
 
