@@ -150,6 +150,38 @@ async function resolveBasedOn(db: Db, providers: Providers, links: BasedOn[]) {
 	return out;
 }
 
+/** The country whose streaming offers are shown (#183). */
+// shortcut: France for everyone (French audience); add users.country when needed.
+const WATCH_COUNTRY = 'FR';
+
+/**
+ * Where to watch a catalogue work (#183), from TMDB (JustWatch's data): movies and shows by
+ * their id, anime through the TMDB show they were matched to. Cached a day; null when unknown.
+ */
+export async function watchProvider(db: Db, providers: Providers, mediaId: number) {
+	const [work] = await db
+		.select({ type: media.type, extra: media.extra, externalId: mediaExternalIds.externalId })
+		.from(media)
+		.leftJoin(
+			mediaExternalIds,
+			and(
+				eq(mediaExternalIds.mediaId, media.id),
+				eq(mediaExternalIds.provider, 'tmdb'),
+				eq(mediaExternalIds.isPrimary, true)
+			)
+		)
+		.where(eq(media.id, mediaId));
+	if (!work) return null;
+	const tmdbId =
+		work.type === 'anime' ? (work.extra as { tmdbId?: number }).tmdbId : work.externalId;
+	const type = work.type === 'movie' ? 'movie' : 'tv';
+	const tmdb = providers.movie.client;
+	if (!tmdbId || work.type === 'manga' || work.type === 'book' || !tmdb.watch) return null;
+	return cached(db, `tmdb:watch:${type}:${tmdbId}:${WATCH_COUNTRY}`, DAY, () =>
+		tmdb.watch!(String(tmdbId), type, WATCH_COUNTRY)
+	);
+}
+
 /**
  * Works related to a catalogue work (#173): its provider's relations (a film's saga, AniList
  * relations of every season) and Wikidata's "based on" links across types (a film's novel).
@@ -724,9 +756,12 @@ export function staleAiringMedia(db: Db, limit = 1000) {
  * Details to fetch again: credits none yet (#156) or stored before people carried their id (#159),
  * provider ratings never fetched (#165, an empty list once asked).
  */
-export const staleCredits = (extra: Record<string, unknown>) =>
+/** Types with trailers (#184): stored without one, they were never asked. */
+const TRAILER_TYPES: MediaType[] = ['movie', 'tv', 'anime'];
+export const staleCredits = (extra: Record<string, unknown>, type: MediaType) =>
 	((extra.credits as Credits | undefined)?.v ?? 0) < CREDITS_VERSION ||
-	!Array.isArray(extra.ratings);
+	!Array.isArray(extra.ratings) ||
+	(TRAILER_TYPES.includes(type) && !('trailer' in extra));
 
 /**
  * Works stored before credits (#156), their people's ids (#159) or provider ratings (#165), by id after `after`: the backfill walks them once per
@@ -751,7 +786,8 @@ export function mediaWithoutCredits(db: Db, after: number, limit: number) {
 				and(
 					gt(media.id, after),
 					sql`(coalesce((${media.extra} -> 'credits' ->> 'v')::int, 0) < ${CREDITS_VERSION}
-						or jsonb_typeof(${media.extra} -> 'ratings') is distinct from 'array')`
+						or jsonb_typeof(${media.extra} -> 'ratings') is distinct from 'array'
+						or (${media.type} in ('movie', 'tv', 'anime') and not ${media.extra} ? 'trailer'))`
 				)
 			)
 			.orderBy(asc(media.id))

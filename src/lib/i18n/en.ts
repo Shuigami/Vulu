@@ -1230,6 +1230,13 @@ export default {
 		outOf: (n: number) => `of ${n}`,
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} in my edition`,
 		synopsis: 'Synopsis',
+		/** Trailer (#184) and where to watch (#183) */
+		trailer: 'Trailer',
+		trailerOf: (title: string) => `Trailer: ${title}`,
+		watchOn: (site: string) => `Watch on ${site}`,
+		watch: 'Where to watch',
+		watchKind: { stream: 'Subscription', free: 'Free', rent: 'Rent', buy: 'Buy' },
+		justWatch: 'Offers in France, from JustWatch',
 		related: 'Related',
 		relatedLoading: 'Loading related works',
 		similar: 'Similar',

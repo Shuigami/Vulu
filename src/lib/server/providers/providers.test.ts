@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createAniListClient } from './anilist';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch } from './http';
 import { createOpenLibraryClient } from './openlibrary';
-import { createTmdbClient, isSelf } from './tmdb';
+import { createTmdbClient, isSelf, pickTrailer } from './tmdb';
 import { createWikidataClient } from './wikidata';
 import { providerRating, RATING_MIN_VOTES, type Credits } from './types';
 
@@ -1270,6 +1270,58 @@ describe('provider ratings (#165)', () => {
 		const making = await tmdb.get('5', 'movie');
 		const cast = (making?.media.extra?.credits as Credits | undefined)?.cast;
 		expect(cast?.map((c) => c.role)).toEqual([null]);
+	});
+
+	it('TMDB: the trailer to show, French trailers first (#184)', () => {
+		const v = (key: string, more: object) => ({ site: 'YouTube', key, type: 'Trailer', ...more });
+		expect(
+			pickTrailer([
+				v('teaser-fr', { type: 'Teaser', iso_639_1: 'fr' }),
+				v('vimeo', { site: 'Vimeo', iso_639_1: 'fr' }),
+				v('en', { iso_639_1: 'en', official: true }),
+				v('fr-fan', { iso_639_1: 'fr', official: false }),
+				v('fr-old', { iso_639_1: 'fr', official: true, published_at: '2025-01-01' }),
+				v('fr-new', { iso_639_1: 'fr', official: true, published_at: '2026-01-01' })
+			])
+		).toEqual({ site: 'youtube', key: 'fr-new' });
+		expect(pickTrailer([v('clip', { type: 'Clip' })])).toBeNull();
+		expect(pickTrailer(undefined)).toBeNull();
+	});
+
+	it('TMDB: where to watch in a country, by kind, one row per service (#183)', async () => {
+		const { fetch, calls } = fakeFetch([
+			[
+				'/movie/7/watch/providers',
+				() =>
+					json({
+						results: {
+							US: { link: 'https://tmdb/us', flatrate: [{ provider_name: 'Max' }] },
+							FR: {
+								link: 'https://www.themoviedb.org/movie/7/watch?locale=FR',
+								flatrate: [
+									{ provider_name: 'Netflix', logo_path: '/n.jpg', display_priority: 2 },
+									{ provider_name: 'Canal+', logo_path: null, display_priority: 1 },
+									{ provider_name: 'Netflix Standard with Ads', display_priority: 3 }
+								],
+								rent: [{ provider_name: 'Apple TV' }],
+								buy: [{ provider_name: 'Apple TV' }]
+							}
+						}
+					})
+			],
+			['/movie/8/watch/providers', () => json({ results: {} })]
+		]);
+		const tmdb = createTmdbClient({ apiKey: 'k', fetch, limiter: noWait });
+		const found = await tmdb.watch!('7', 'movie', 'FR');
+		expect(found?.link).toBe('https://www.themoviedb.org/movie/7/watch?locale=FR');
+		expect(found?.options.map((o) => [o.kind, o.name, o.logo])).toEqual([
+			['stream', 'Canal+', null],
+			['stream', 'Netflix', 'https://image.tmdb.org/t/p/w92/n.jpg'],
+			['rent', 'Apple TV', null],
+			['buy', 'Apple TV', null]
+		]);
+		expect(await tmdb.watch!('8', 'movie', 'FR')).toBeNull();
+		expect(calls).toHaveLength(2);
 	});
 
 	it('TMDB: vote average and count from the details request', async () => {

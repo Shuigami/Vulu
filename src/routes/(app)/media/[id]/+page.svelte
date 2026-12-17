@@ -38,7 +38,15 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
-	import type { Credits, ProviderRating } from '#lib/server/providers/types.ts';
+	import type {
+		Credits,
+		ProviderRating,
+		Trailer,
+		WatchOption,
+		WatchProviders
+	} from '#lib/server/providers/types.ts';
+	import TrailerButton from '#lib/components/TrailerButton.svelte';
+	import WhereToWatch from '#lib/components/WhereToWatch.svelte';
 	import type { RelatedWork } from '#lib/server/related.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import { statusName } from '#lib/i18n/index.ts';
@@ -76,6 +84,8 @@
 			format?: string;
 			credits?: Credits;
 			ratings?: ProviderRating[];
+			trailer?: Trailer | null;
+			streaming?: WatchOption[];
 		}
 	);
 	// Related and similar works (#173), fetched once the page shows (its own response never waits
@@ -89,11 +99,23 @@
 		id: number;
 		related: Promise<Related[] | null>;
 		similar: Promise<DiscoverItem[] | null>;
+		// Where to watch (#183), the same way: movies, shows and anime only
+		watch: Promise<WatchProviders | null> | null;
 	} | null>(null);
 	$effect(() => {
 		const id = data.media.id;
+		const watchable = data.media.type !== 'manga' && data.media.type !== 'book';
 		if (untrack(() => shelves?.id) !== id)
-			shelves = { id, related: shelf(id, 'related'), similar: shelf(id, 'similar') };
+			shelves = {
+				id,
+				related: shelf(id, 'related'),
+				similar: shelf(id, 'similar'),
+				watch: watchable
+					? fetch(resolve('/(app)/media/[id]/watch', { id: String(id) }))
+							.then((r) => (r.ok ? r.json() : null))
+							.catch(() => null)
+					: null
+			};
 	});
 	const relatedNote = (r: Related) =>
 		[
@@ -682,6 +704,10 @@
 					class="absolute inset-0 bg-linear-to-t from-bg via-bg/30 via-35% to-transparent"
 					aria-hidden="true"
 				></div>
+				<!-- The trailer (#184) plays from the picture, like a player -->
+				{#if extra.trailer}
+					<TrailerButton trailer={extra.trailer} title={work.title} onImage />
+				{/if}
 			</div>
 		{/if}
 		<!-- Phones: title and facts on the left, a smaller poster on the right -->
@@ -777,6 +803,9 @@
 							<li class="rounded-full border border-line bg-surface px-3 py-1 text-[13px]">{g}</li>
 						{/each}
 					</ul>
+				{/if}
+				{#if extra.trailer && !work.backdropUrl}
+					<div><TrailerButton trailer={extra.trailer} title={work.title} /></div>
 				{/if}
 				{#if data.upcoming}
 					<p class="flex items-center gap-2 text-sm">
@@ -1710,6 +1739,12 @@
 						>
 					{/if}
 				</section>
+			{/if}
+
+			{#if shelves?.watch}
+				<WhereToWatch tmdb={shelves.watch} streaming={extra.streaming} />
+			{:else if extra.streaming?.length}
+				<WhereToWatch tmdb={Promise.resolve(null)} streaming={extra.streaming} />
 			{/if}
 
 			{#if shelves}{#await shelves.related}

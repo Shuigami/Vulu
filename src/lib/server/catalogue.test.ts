@@ -115,9 +115,12 @@ describe('upsertMedia', () => {
 describe('stale details (#156, #165)', () => {
 	const credits = { v: CREDITS_VERSION, crew: [], cast: [] };
 	it('fetches works again until their provider ratings were asked once', async () => {
-		expect(staleCredits({ credits })).toBe(true);
-		expect(staleCredits({ credits, ratings: [] })).toBe(false);
-		expect(staleCredits({ ratings: [] })).toBe(true);
+		expect(staleCredits({ credits }, 'book')).toBe(true);
+		expect(staleCredits({ credits, ratings: [] }, 'book')).toBe(false);
+		expect(staleCredits({ ratings: [] }, 'book')).toBe(true);
+		// Trailers (#184): asked once for movies, shows and anime, a null answer included
+		expect(staleCredits({ credits, ratings: [] }, 'movie')).toBe(true);
+		expect(staleCredits({ credits, ratings: [], trailer: null }, 'movie')).toBe(false);
 
 		const withExtra = (n: number, extra: Record<string, unknown>) => {
 			const b = book(id(n), `Stale ${n}`);

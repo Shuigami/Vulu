@@ -21,13 +21,25 @@ import {
 	type ProviderMedia,
 	type RelatedResult,
 	type RelationKind,
-	type SearchResult
+	type SearchResult,
+	type Trailer,
+	type WatchOption
 } from './types';
 
 const URL = 'https://graphql.anilist.co';
 
 type FuzzyDate = { year: number | null; month: number | null; day: number | null } | null;
 type AniMedia = {
+	trailer?: { id: string; site: string } | null;
+	externalLinks?:
+		| {
+				site: string;
+				url: string | null;
+				type: string;
+				language: string | null;
+				icon: string | null;
+		  }[]
+		| null;
 	id: number;
 	idMal: number | null;
 	type: 'ANIME' | 'MANGA';
@@ -122,7 +134,8 @@ const FIELDS = `id idMal type format status title { romaji english native } syno
   startDate { year month day } coverImage { extraLarge large } isAdult`;
 const DETAIL_FIELDS = `${FIELDS} description(asHtml: false) endDate { year month day }
   episodes duration chapters volumes bannerImage genres studios(isMain: true) { nodes { name } }
-  averageScore meanScore popularity siteUrl`;
+  averageScore meanScore popularity siteUrl trailer { id site }
+  externalLinks { site url type language icon }`;
 
 type ListCollection = {
 	hasNextChunk: boolean;
@@ -261,6 +274,26 @@ const toSearchResult = (m: AniMedia): SearchResult => ({
 		: null
 });
 
+/** An AniList trailer (#184): YouTube or Dailymotion; null when none. */
+function trailerOf(m: AniMedia): Trailer | null {
+	const site = m.trailer?.site?.toLowerCase();
+	return m.trailer?.id && (site === 'youtube' || site === 'dailymotion')
+		? { site, key: m.trailer.id }
+		: null;
+}
+
+/** AniList's streaming links (#183), French ones first, one per site. */
+function streamingOf(m: AniMedia): WatchOption[] {
+	const rank = (l: string | null) => (l === 'French' ? 0 : !l ? 1 : l === 'English' ? 2 : 3);
+	const links = (m.externalLinks ?? [])
+		.filter((l) => l.type === 'STREAMING' && l.url)
+		.sort((a, b) => rank(a.language) - rank(b.language));
+	const seen = new Set<string>();
+	return links
+		.filter((l) => !seen.has(l.site) && !!seen.add(l.site))
+		.map((l) => ({ kind: 'stream' as const, name: l.site, logo: l.icon, url: l.url! }));
+}
+
 function toProviderMedia(m: AniMedia): ProviderMedia {
 	const isAnime = m.type === 'ANIME';
 	return {
@@ -283,6 +316,7 @@ function toProviderMedia(m: AniMedia): ProviderMedia {
 				genres: m.genres ?? [],
 				...(isAnime && { studios: m.studios?.nodes.map((s) => s.name) ?? [] }),
 				...((m.staff || m.characters) && { credits: credits(m) }),
+				...(isAnime && { trailer: trailerOf(m), streaming: streamingOf(m) }),
 				ratings: providerRating(
 					'anilist',
 					m.averageScore ?? m.meanScore,
@@ -326,7 +360,15 @@ function toFranchise(chain: AniMedia[]): ProviderMedia {
 					: null,
 			totalUnits: counts.every((c) => c !== null) ? counts.reduce((a, b) => a! + b!, 0) : null,
 			totalUnitsSecondary: chain.length,
-			isAdult: chain.some((m) => m.isAdult)
+			isAdult: chain.some((m) => m.isAdult),
+			extra: {
+				...base.media.extra,
+				// The latest season's trailer; every season's services, the latest season's link
+				trailer: chain.map(trailerOf).findLast(Boolean) ?? null,
+				streaming: Object.values(
+					Object.fromEntries(chain.flatMap(streamingOf).map((o) => [o.name, o] as const))
+				)
+			}
 		},
 		externalIds: parts.flatMap((p) => p.externalIds),
 		titles: uniqueTitles(

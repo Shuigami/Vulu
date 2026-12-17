@@ -19,13 +19,17 @@ import {
 	type ProviderEpisodes,
 	type ProviderMedia,
 	type RelatedResult,
-	type SearchResult
+	type SearchResult,
+	type Trailer,
+	type WatchOption
 } from './types';
 
 const BASE = 'https://api.themoviedb.org/3';
 const LANGUAGE = 'fr-FR';
-const image = (path: string | null | undefined, size: 'w185' | 'w342' | 'w780' | 'w1280') =>
-	path ? `https://image.tmdb.org/t/p/${size}${path}` : null;
+const image = (
+	path: string | null | undefined,
+	size: 'w92' | 'w185' | 'w342' | 'w780' | 'w1280'
+) => (path ? `https://image.tmdb.org/t/p/${size}${path}` : null);
 
 type SearchItem = {
 	id: number;
@@ -68,8 +72,17 @@ type CastMember = TmdbPerson & {
 	character?: string; // movie
 	roles?: { character: string; episode_count: number }[]; // tv, aggregate_credits
 };
+type Video = {
+	site: string;
+	key: string;
+	type: string;
+	official?: boolean;
+	iso_639_1?: string | null;
+	published_at?: string;
+};
 type Details = SearchItem & {
 	vote_average?: number;
+	videos?: { results?: Video[] };
 	credits?: { cast?: CastMember[]; crew?: (TmdbPerson & { job: string })[] }; // movie
 	aggregate_credits?: { cast?: CastMember[] }; // tv
 	created_by?: TmdbPerson[]; // tv
@@ -278,6 +291,32 @@ const toResults = (items: SearchItem[] | undefined, type: MediaType, keepAnime =
 			...(isAnime(r) && { anime: true })
 		}));
 
+/** JustWatch's offer kinds as shown (#183): subscription, free (with ads too), rent, buy. */
+const WATCH_KINDS: [WatchOption['kind'], string[]][] = [
+	['stream', ['flatrate']],
+	['free', ['free', 'ads']],
+	['rent', ['rent']],
+	['buy', ['buy']]
+];
+
+/**
+ * The trailer to show (#184): YouTube trailers before teasers, French before English before
+ * none, official first, then the newest; null when there is none (asked: not fetched again).
+ */
+export function pickTrailer(videos: Video[] | undefined): Trailer | null {
+	const lang = (v: Video) => (v.iso_639_1 === 'fr' ? 0 : v.iso_639_1 === 'en' ? 1 : 2);
+	const best = (videos ?? [])
+		.filter((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'))
+		.sort(
+			(a, b) =>
+				Number(a.type !== 'Trailer') - Number(b.type !== 'Trailer') ||
+				lang(a) - lang(b) ||
+				Number(!a.official) - Number(!b.official) ||
+				(b.published_at ?? '').localeCompare(a.published_at ?? '')
+		)[0];
+	return best ? { site: 'youtube', key: best.key } : null;
+}
+
 export function createTmdbClient(opts: {
 	apiKey: string;
 	fetch?: Fetch;
@@ -369,7 +408,9 @@ export function createTmdbClient(opts: {
 		async get(id, type) {
 			const k = kind(type);
 			const d = await get<Details>(`/${k}/${encodeURIComponent(id)}`, {
-				append_to_response: `external_ids,alternative_titles,${k === 'movie' ? 'credits,release_dates' : 'aggregate_credits'}`
+				append_to_response: `external_ids,alternative_titles,videos,${k === 'movie' ? 'credits,release_dates' : 'aggregate_credits'}`,
+				// Trailers in French, else English or without language (#184)
+				include_video_language: 'fr,en,null'
 			});
 			if (!d) return null;
 			const isMovie = k === 'movie';
@@ -405,6 +446,7 @@ export function createTmdbClient(opts: {
 							? { primaryRelease: d.release_date }
 							: {}),
 						credits: credits(d),
+						trailer: pickTrailer(d.videos?.results),
 						ratings: providerRating(
 							'tmdb',
 							d.vote_average,
@@ -427,6 +469,34 @@ export function createTmdbClient(opts: {
 						.map((a) => ({ title: a.title, locale: null }))
 				])
 			};
+		},
+
+		async watch(id, type, country) {
+			const k = kind(type);
+			type Offer = { provider_name: string; logo_path?: string | null; display_priority?: number };
+			const d = await get<{
+				results?: Record<string, { link: string } & Partial<Record<string, Offer[]>>>;
+			}>(`/${k}/${encodeURIComponent(id)}/watch/providers`, {});
+			const here = d?.results?.[country];
+			if (!here) return null;
+			const options: WatchOption[] = WATCH_KINDS.flatMap(([kind, keys]) =>
+				keys
+					.flatMap((key) => here[key] ?? [])
+					.sort((a, b) => (a.display_priority ?? 99) - (b.display_priority ?? 99))
+					.map((o) => ({
+						kind,
+						name: o.provider_name,
+						logo: image(o.logo_path, 'w92'),
+						url: here.link
+					}))
+			);
+			// One row per service and kind ("Netflix" and "Netflix Standard with Ads")
+			const seen = new Set<string>();
+			const unique = options.filter((o) => {
+				const key = `${o.kind}:${o.name.replace(/ (Standard )?with Ads$/, '')}`;
+				return !seen.has(key) && !!seen.add(key);
+			});
+			return unique.length ? { link: here.link, options: unique } : null;
 		},
 
 		async person(id) {
