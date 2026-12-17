@@ -2364,7 +2364,7 @@
 {#if editionsOpen && entry}
 	<EditionSheet
 		mediaId={work.id}
-		current={entry.edition?.key ?? null}
+		current={entry.edition ?? null}
 		pages={byChapter ? null : { progress: entry.progress, total, catalogue: work.totalUnits }}
 		onchoose={(key) => bookAction('?/edition', { key: key ?? '' })}
 		onclose={() => (editionsOpen = false)}
