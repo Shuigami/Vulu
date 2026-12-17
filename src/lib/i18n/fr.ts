@@ -270,7 +270,8 @@ const fr: Messages = {
 		all: (q) => `Tous les résultats pour « ${q} »`,
 		recent: 'Recherches récentes',
 		forget: (q) => `Retirer « ${q} » des recherches récentes`,
-		clear: 'Tout effacer'
+		clear: 'Tout effacer',
+		types: 'Chercher dans'
 	},
 	entryMenu: {
 		label: (title) => `Statut de ${title}`,

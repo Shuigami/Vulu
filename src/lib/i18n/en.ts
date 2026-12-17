@@ -287,7 +287,8 @@ export default {
 		all: (q: string) => `All results for “${q}”`,
 		recent: 'Recent searches',
 		forget: (q: string) => `Remove “${q}” from recent searches`,
-		clear: 'Clear all'
+		clear: 'Clear all',
+		types: 'Search in'
 	},
 	entryMenu: {
 		label: (title: string) => `Status of ${title}`,

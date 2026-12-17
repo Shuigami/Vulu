@@ -4,9 +4,16 @@
 	import { page } from '$app/state';
 	import Poster from '#lib/components/Poster.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
-	import type { MediaType } from '#lib/labels.ts';
+	import { isMediaType, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { clearSearches, forgetSearch, recentSearches } from '#lib/recent-searches.svelte.ts';
+	import { edgefade } from '#lib/edgefade.ts';
+	import {
+		clearSearches,
+		forgetSearch,
+		pickSearchType,
+		recentSearches,
+		searchType
+	} from '#lib/recent-searches.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -21,9 +28,18 @@
 	let { class: cls = '' }: { class?: string } = $props();
 
 	let input: HTMLInputElement | undefined = $state();
-	let q = $derived(
-		page.url.pathname === resolve('search') ? (page.url.searchParams.get('q') ?? '') : ''
-	);
+	const onSearchPage = $derived(page.url.pathname === resolve('search'));
+	let q = $derived(onSearchPage ? (page.url.searchParams.get('q') ?? '') : '');
+	// The type searched in (#169): the results page's, else the one picked during this session
+	let type = $derived.by((): MediaType | null => {
+		const t = page.url.searchParams.get('type');
+		return onSearchPage && page.url.searchParams.get('q')
+			? isMediaType(t)
+				? t
+				: null
+			: searchType.value;
+	});
+	const TYPES = [null, ...MEDIA_TYPES];
 	let suggestions = $state<Suggestion[]>([]);
 	let open = $state(false);
 	let focused = $state(false);
@@ -32,7 +48,8 @@
 	let controller: AbortController | undefined;
 
 	const href = (s: Suggestion) => resolve('/(app)/media/[id]', { id: String(s.id) });
-	const searchHref = (query: string) => `${resolve('search')}?${new URLSearchParams({ q: query })}`;
+	const searchHref = (query: string, t: MediaType | null) =>
+		`${resolve('search')}?${new URLSearchParams({ q: query, ...(t && { type: t }) })}`;
 	// Empty and focused: the recent searches of this device (#128) instead of suggestions
 	const recents = $derived(focused && !q.trim() ? recentSearches() : []);
 
@@ -46,10 +63,8 @@
 			controller = new AbortController();
 			try {
 				const res = await fetch(
-					`${resolve('search/suggest')}?${new URLSearchParams({ q: query })}`,
-					{
-						signal: controller.signal
-					}
+					`${resolve('search/suggest')}?${new URLSearchParams({ q: query, ...(type && { type }) })}`,
+					{ signal: controller.signal }
 				);
 				if (res.ok) suggestions = await res.json();
 			} catch {
@@ -58,7 +73,26 @@
 		}, 150);
 	}
 
+	/** Picks the type; the field keeps its focus (and phones their keyboard). */
+	function choose(t: MediaType | null) {
+		type = t;
+		pickSearchType(t);
+		suggest();
+	}
+
+	/** Leaves the box: lists and type chips close (they show while it has focus). */
+	function close() {
+		open = false;
+		input?.blur();
+	}
+
 	function onkeydown(e: KeyboardEvent) {
+		// Alt+← / → goes through the types without leaving the field
+		if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+			e.preventDefault();
+			const step = e.key === 'ArrowRight' ? 1 : TYPES.length - 1;
+			return choose(TYPES[(TYPES.indexOf(type) + step) % TYPES.length]);
+		}
 		if (open && recents.length) return recentKeys(e);
 		if (!open || !suggestions.length) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -67,10 +101,10 @@
 			active = e.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n;
 		} else if (e.key === 'Enter' && active >= 0) {
 			e.preventDefault();
-			open = false;
+			close();
 			goto(href(suggestions[active]));
 		} else if (e.key === 'Escape') {
-			open = false;
+			close();
 		}
 	}
 
@@ -81,11 +115,11 @@
 			active = e.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n;
 		} else if (e.key === 'Enter' && active >= 0) {
 			e.preventDefault();
-			open = false;
+			close();
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() resolves
-			goto(searchHref(recents[active]));
+			goto(searchHref(recents[active].q, recents[active].type));
 		} else if (e.key === 'Escape') {
-			open = false;
+			close();
 		}
 	}
 
@@ -106,8 +140,14 @@
 	action={resolve('search')}
 	method="get"
 	role="search"
-	class="relative flex h-11 min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 focus-within:border-accent {cls}"
-	onsubmit={() => (open = false)}
+	class="group relative flex h-11 min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 focus-within:border-accent {cls}"
+	onsubmit={(e) => {
+		// Without JavaScript the form sends `type` itself (the radios); here "All" leaves no `type=`
+		e.preventDefault();
+		close();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref() resolves
+		goto(searchHref(q.trim(), type));
+	}}
 >
 	<svg
 		aria-hidden="true"
@@ -154,108 +194,143 @@
 		>
 	{/if}
 
-	{#if open && recents.length}
-		<!-- mousedown is prevented so the input keeps focus until the click lands -->
+	<!-- Shown while the box has focus (also without JavaScript). mousedown and pointerdown are
+		 prevented so the input keeps focus, and iOS its keyboard, until the tap lands -->
+	<div
+		class="absolute inset-x-0 top-full z-40 mt-2 hidden flex-col card p-1.5 shadow-xl group-focus-within:flex"
+		onmousedown={(e) => e.preventDefault()}
+		onpointerdown={(e) => e.preventDefault()}
+		role="presentation"
+	>
+		<!-- Type chips (#169): radios of the form, so a search without JavaScript keeps the type -->
 		<div
-			class="absolute inset-x-0 top-full z-40 mt-2 flex flex-col card p-1.5 shadow-xl"
-			onmousedown={(e) => e.preventDefault()}
-			role="presentation"
+			class="flex [scrollbar-width:none] gap-1.5 overflow-x-auto p-1 *:shrink-0"
+			role="radiogroup"
+			aria-label={m.searchBox.types}
+			data-no-swipe
+			use:edgefade
 		>
-			<div class="flex items-center justify-between px-2.5 pt-1 pb-1.5">
-				<span class="text-xs font-semibold text-muted">{m.searchBox.recent}</span>
-				<button
-					type="button"
-					class="cursor-pointer text-xs text-muted hover:text-ink"
-					onclick={clearSearches}>{m.searchBox.clear}</button
+			{#each TYPES as t (t ?? 'all')}
+				<!-- A tap on the label would focus its radio: picked here instead, so the field keeps
+					 focus. Keyboard use (arrows, Space) goes through the radio's own events. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+				<label
+					onclick={(e) => {
+						if (e.target !== e.currentTarget) return;
+						e.preventDefault();
+						choose(t);
+					}}
+					class="relative chip cursor-pointer whitespace-nowrap has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
+					><input
+						type="radio"
+						name="type"
+						value={t ?? ''}
+						checked={type === t}
+						onchange={() => choose(t)}
+						class="sr-only"
+					/>{t ? m.typePlural[t] : m.library.all}</label
 				>
-			</div>
-			<ul id="search-suggestions" role="listbox" aria-label={m.searchBox.recent}>
-				{#each recents as r, i (r)}
-					<li
-						id="suggestion-{i}"
-						role="option"
-						aria-selected={i === active}
-						class="flex items-center rounded-lg hover:bg-surface-2 {i === active
-							? 'bg-surface-2'
-							: ''}"
+			{/each}
+		</div>
+		{#if open && recents.length}
+			<div class="mt-1 flex flex-col border-t border-line pt-1">
+				<div class="flex items-center justify-between px-2.5 pt-1 pb-1.5">
+					<span class="text-xs font-semibold text-muted">{m.searchBox.recent}</span>
+					<button
+						type="button"
+						class="cursor-pointer text-xs text-muted hover:text-ink"
+						onclick={clearSearches}>{m.searchBox.clear}</button
 					>
+				</div>
+				<ul id="search-suggestions" role="listbox" aria-label={m.searchBox.recent}>
+					{#each recents as r, i (`${r.type}:${r.q}`)}
+						<li
+							id="suggestion-{i}"
+							role="option"
+							aria-selected={i === active}
+							class="flex items-center rounded-lg hover:bg-surface-2 {i === active
+								? 'bg-surface-2'
+								: ''}"
+						>
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() resolves -->
+							<a
+								href={searchHref(r.q, r.type)}
+								class="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm text-ink no-underline"
+								onclick={close}
+								><svg
+									aria-hidden="true"
+									class="shrink-0 text-muted"
+									width="15"
+									height="15"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5M12 7v5l3 2"
+									></path></svg
+								><span class="truncate">{r.q}</span>{#if r.type}<TypeTag type={r.type} />{/if}</a
+							>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							<button
+								type="button"
+								class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted hover:text-ink"
+								aria-label={m.searchBox.forget(r.q)}
+								onclick={() => forgetSearch(r)}
+								><svg
+									aria-hidden="true"
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg
+								></button
+							>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{:else if open && suggestions.length}
+			<ul
+				id="search-suggestions"
+				role="listbox"
+				aria-label={m.searchBox.suggestions}
+				class="mt-1 flex flex-col border-t border-line pt-1"
+			>
+				{#each suggestions as s, i (s.id)}
+					<li id="suggestion-{i}" role="option" aria-selected={i === active}>
 						<a
-							href="{resolve('search')}?{new URLSearchParams({ q: r })}"
-							class="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm text-ink no-underline"
-							onclick={() => (open = false)}
-							><svg
-								aria-hidden="true"
-								class="shrink-0 text-muted"
-								width="15"
-								height="15"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5M12 7v5l3 2"
-								></path></svg
-							><span class="truncate">{r}</span></a
+							href={href(s)}
+							class="flex items-center gap-3 rounded-lg p-1.5 text-ink no-underline hover:bg-surface-2 {i ===
+							active
+								? 'bg-surface-2'
+								: ''}"
+							onclick={close}
 						>
-						<button
-							type="button"
-							class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted hover:text-ink"
-							aria-label={m.searchBox.forget(r)}
-							onclick={() => forgetSearch(r)}
-							><svg
-								aria-hidden="true"
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg
-							></button
-						>
+							<Poster src={s.posterUrl} title={s.title} type={s.type} class="w-8 rounded-md" />
+							<span class="flex min-w-0 flex-col gap-0.5">
+								<span class="truncate text-sm font-semibold">{s.title}</span>
+								<span class="flex items-center gap-2 text-xs text-muted"
+									><TypeTag type={s.type} />{s.year ?? ''}</span
+								>
+							</span>
+						</a>
 					</li>
 				{/each}
-			</ul>
-		</div>
-	{:else if open && suggestions.length}
-		<!-- mousedown is prevented so the input keeps focus until the click lands -->
-		<ul
-			id="search-suggestions"
-			role="listbox"
-			aria-label={m.searchBox.suggestions}
-			class="absolute inset-x-0 top-full z-40 mt-2 flex flex-col card p-1.5 shadow-xl"
-			onmousedown={(e) => e.preventDefault()}
-		>
-			{#each suggestions as s, i (s.id)}
-				<li id="suggestion-{i}" role="option" aria-selected={i === active}>
-					<a
-						href={href(s)}
-						class="flex items-center gap-3 rounded-lg p-1.5 text-ink no-underline hover:bg-surface-2 {i ===
-						active
-							? 'bg-surface-2'
-							: ''}"
-						onclick={() => (open = false)}
-					>
-						<Poster src={s.posterUrl} title={s.title} type={s.type} class="w-8 rounded-md" />
-						<span class="flex min-w-0 flex-col gap-0.5">
-							<span class="truncate text-sm font-semibold">{s.title}</span>
-							<span class="flex items-center gap-2 text-xs text-muted"
-								><TypeTag type={s.type} />{s.year ?? ''}</span
-							>
-						</span>
-					</a>
-				</li>
-			{/each}
-			<li role="presentation" class="mt-1 border-t border-line pt-1">
-				<!-- A link, not a submit button: Enter would pick it as the form's default button and
+				<li role="presentation" class="mt-1 border-t border-line pt-1">
+					<!-- A link, not a submit button: Enter would pick it as the form's default button and
 					 the submission would break as the list closes -->
-				<a
-					href="{resolve('search')}?{new URLSearchParams({ q: q.trim() })}"
-					class="block rounded-lg px-2.5 py-2 text-sm text-muted no-underline hover:bg-surface-2 hover:text-ink"
-					onclick={() => (open = false)}>{m.searchBox.all(q.trim())}</a
-				>
-			</li>
-		</ul>
-	{/if}
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() resolves -->
+					<a
+						href={searchHref(q.trim(), type)}
+						class="block rounded-lg px-2.5 py-2 text-sm text-muted no-underline hover:bg-surface-2 hover:text-ink"
+						onclick={close}>{m.searchBox.all(q.trim())}</a
+					>
+				</li>
+			</ul>
+		{/if}
+	</div>
 </form>

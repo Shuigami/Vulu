@@ -25,20 +25,43 @@ describe('recent searches (#128)', () => {
 		rememberSearch(' Frieren ');
 		rememberSearch('DUNE');
 		rememberSearch('x'); // too short
-		expect(recentSearches()).toEqual(['DUNE', 'Frieren']);
+		expect(recentSearches().map((r) => r.q)).toEqual(['DUNE', 'Frieren']);
 		for (let i = 0; i < 10; i++) rememberSearch(`query ${i}`);
 		expect(recentSearches()).toHaveLength(RECENT_MAX);
-		expect(recentSearches()[0]).toBe('query 9');
+		expect(recentSearches()[0].q).toBe('query 9');
 	});
 
 	it('reads them back from the device, removes one or all', () => {
 		rememberSearch('dune');
 		rememberSearch('frieren');
-		expect(readRecent()).toEqual(['frieren', 'dune']);
-		forgetSearch('FRIEREN');
-		expect(recentSearches()).toEqual(['dune']);
+		expect(readRecent().map((r) => r.q)).toEqual(['frieren', 'dune']);
+		forgetSearch({ q: 'FRIEREN', type: null });
+		expect(recentSearches()).toEqual([{ q: 'dune', type: null }]);
 		clearSearches();
 		expect(recentSearches()).toEqual([]);
+	});
+
+	it('keeps the type searched in, one entry per query and type (#169)', () => {
+		rememberSearch('monster', 'manga');
+		rememberSearch('Monster', 'anime');
+		rememberSearch('MONSTER', 'manga');
+		expect(recentSearches()).toEqual([
+			{ q: 'MONSTER', type: 'manga' },
+			{ q: 'Monster', type: 'anime' }
+		]);
+		forgetSearch({ q: 'monster', type: 'anime' });
+		expect(recentSearches()).toEqual([{ q: 'MONSTER', type: 'manga' }]);
+	});
+
+	it('reads lists stored before types (#169)', () => {
+		localStorage.setItem(
+			'vulu:recent-searches',
+			JSON.stringify(['dune', { q: 'x', type: 'bad' }, 3])
+		);
+		expect(readRecent()).toEqual([
+			{ q: 'dune', type: null },
+			{ q: 'x', type: null }
+		]);
 	});
 
 	it('survives broken storage', () => {
