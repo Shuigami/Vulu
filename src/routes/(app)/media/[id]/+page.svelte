@@ -980,15 +980,15 @@
 				</div>
 			{/if}
 			<div class="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap">
-				<button name="status" value="planned" class="btn-accent px-5 max-md:flex-[1.4]"
+				<button name="status" value="planned" class="btn-accent px-5 max-md:flex-auto max-md:px-3"
 					>{statusName(m, 'planned', work.type)}</button
 				>
 				{#if work.type !== 'movie'}
-					<button name="status" value="in_progress" class="btn-ghost max-md:flex-1 max-md:px-2"
+					<button name="status" value="in_progress" class="btn-ghost max-md:flex-auto max-md:px-2"
 						>{m.status.in_progress}</button
 					>
 				{/if}
-				<button name="status" value="completed" class="btn-ghost max-md:flex-1 max-md:px-2"
+				<button name="status" value="completed" class="btn-ghost max-md:flex-auto max-md:px-2"
 					>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
 				>
 			</div>

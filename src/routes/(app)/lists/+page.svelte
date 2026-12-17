@@ -46,7 +46,7 @@
 			method="post"
 			action="?/create"
 			use:enhance
-			class="flex max-w-xl flex-col gap-3 card p-5"
+			class="group flex max-w-xl flex-col gap-3 card p-5 max-sm:p-4"
 			aria-labelledby="new-list-title"
 		>
 			<h2 id="new-list-title" class="h2">{m.lists.new}</h2>
@@ -64,8 +64,12 @@
 				rows="2"
 				placeholder={m.lists.descriptionPlaceholder}
 				aria-label={m.lists.description}
-				class="field py-2.5"></textarea>
-			<label class="flex min-h-11 items-center gap-2.5 text-sm">
+				class="field py-2.5 max-sm:hidden max-sm:group-focus-within:block max-sm:group-has-[[name=name]:not(:placeholder-shown)]:block"
+			></textarea>
+			<!-- Phones (#177): the name and the button, the rest once the form is in use -->
+			<label
+				class="flex min-h-11 items-center gap-2.5 text-sm max-sm:hidden max-sm:group-focus-within:flex max-sm:group-has-[[name=name]:not(:placeholder-shown)]:flex"
+			>
 				<input type="checkbox" name="public" class="size-4 accent-accent" />
 				{m.lists.public}
 			</label>

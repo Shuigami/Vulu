@@ -68,7 +68,7 @@
 		method="post"
 		action="?/anilist"
 		use:enhance={submit('anilist')}
-		class="flex min-w-0 flex-col gap-3 card p-5"
+		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
 	>
 		<h2 class="h2">AniList</h2>
 		<p class="text-sm text-muted">{m.imports.anilistHelp}</p>
@@ -86,7 +86,7 @@
 		action="?/goodreads"
 		enctype="multipart/form-data"
 		use:enhance={submit('goodreads')}
-		class="flex min-w-0 flex-col gap-3 card p-5"
+		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
 	>
 		<h2 class="h2">Goodreads</h2>
 		<p class="text-sm text-muted">
@@ -112,7 +112,7 @@
 		action="?/letterboxd"
 		enctype="multipart/form-data"
 		use:enhance={submit('letterboxd')}
-		class="flex min-w-0 flex-col gap-3 card p-5"
+		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
 	>
 		<h2 class="h2">Letterboxd</h2>
 		<p class="text-sm text-muted">
@@ -139,7 +139,7 @@
 		action="?/mal"
 		enctype="multipart/form-data"
 		use:enhance={submit('mal')}
-		class="flex min-w-0 flex-col gap-3 card p-5"
+		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
 	>
 		<h2 class="h2">MyAnimeList</h2>
 		<p class="text-sm text-muted">
@@ -160,7 +160,7 @@
 		</button>
 	</form>
 
-	<div class="flex min-w-0 flex-col gap-3 card p-5">
+	<div class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4">
 		<h2 class="h2">Trakt</h2>
 		<p class="text-sm text-muted">{m.imports.traktHelp}</p>
 		{#if data.traktEnabled}

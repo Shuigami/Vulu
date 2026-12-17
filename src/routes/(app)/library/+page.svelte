@@ -385,7 +385,10 @@
 								/>
 								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 									<span class="flex min-w-0 items-center gap-2">
-										<span class="truncate font-semibold group-hover:underline">{e.title}</span>
+										<!-- Two lines on phones, so long titles stay readable -->
+										<span class="line-clamp-2 font-semibold group-hover:underline sm:line-clamp-1"
+											>{e.title}</span
+										>
 										{#if e.status === 'in_progress'}<NewEpisodes
 												count={e.aired - progress}
 												next={e.nextSeason}

@@ -15,7 +15,9 @@
 	const query = $derived(`?redirectTo=${encodeURIComponent(back)}`);
 </script>
 
-<aside class="flex flex-col gap-3 card border-accent/40 p-5 sm:flex-row sm:items-center sm:gap-5">
+<aside
+	class="flex flex-col gap-3 card border-accent/40 p-5 max-sm:p-4 sm:flex-row sm:items-center sm:gap-5"
+>
 	<div class="flex-1">
 		<p class="font-display text-xl font-bold">{title}</p>
 		<p class="mt-1 text-sm text-muted">{text}</p>
