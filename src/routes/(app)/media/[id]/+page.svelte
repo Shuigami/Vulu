@@ -24,7 +24,8 @@
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
-	import { BELL_OFF, ENTRY_STATUSES, toScale } from '#lib/labels.ts';
+	import { BELL_OFF, ENTRY_STATUSES, entryTotal, rescale, toScale, unitType } from '#lib/labels.ts';
+	import EditionSheet from '#lib/components/EditionSheet.svelte';
 	import { neighbours, peekOf, step } from '#lib/browse.svelte.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { swipe } from '#lib/swipe.ts';
@@ -56,7 +57,11 @@
 	const around = $derived(neighbours(work.id));
 	const entry = $derived(data.entry);
 	const scale = $derived(data.ratingScale);
-	const unit = $derived(m.unit[work.type]);
+	// A book tracked by chapter counts like a manga (#167)
+	const byChapter = $derived(work.type === 'book' && entry?.bookUnit === 'chapters');
+	const unit = $derived(m.unit[unitType(work.type, entry?.bookUnit)]);
+	/** The work's own unit (its catalogue count), whatever the reader tracks (#167). */
+	const workUnit = $derived(m.unit[work.type]);
 	const secondary = $derived(m.secondaryUnit[work.type]);
 	const year = $derived(work.startDate?.slice(0, 4));
 	const extra = $derived(
@@ -118,7 +123,7 @@
 				releaseDates
 			],
 			[
-				unit && capitalize(unit),
+				workUnit && capitalize(workUnit),
 				work.totalUnits &&
 					`${work.totalUnits}${work.runtimeMinutes ? ` × ${work.runtimeMinutes} min` : ''}`
 			],
@@ -271,8 +276,8 @@
 		rated: 'bg-anime'
 	};
 
-	// The reader's edition can have another page count (#85)
-	const total = $derived(entry?.totalUnitsOverride ?? work.totalUnits);
+	// The reader's edition can have another page count (#85); by chapter, only the reader's count
+	const total = $derived(entry ? entryTotal(entry, work.totalUnits) : work.totalUnits);
 	// Books and manga (#85): their count depends on the edition; clicking it edits it in place
 	const editableTotal = $derived(work.type === 'book' || work.type === 'manga');
 	let editingTotal = $state(false);
@@ -282,9 +287,77 @@
 		const n = Number(input.value);
 		if (!keep || !(field instanceof HTMLInputElement) || !Number.isInteger(n) || n <= 0) return;
 		if (n === total) return;
-		field.value = n === work.totalUnits ? '' : String(n);
+		field.value = n === work.totalUnits && !byChapter ? '' : String(n);
 		save();
 	}
+	/** By chapter (#167): the count, typed or suggested. */
+	function setChapters(n: number) {
+		const field = entryForm?.elements.namedItem('totalUnitsOverride');
+		if (!(field instanceof HTMLInputElement)) return;
+		field.value = String(n);
+		save();
+	}
+
+	// Books (#167, #168): the unit switch, asked inline, and the edition sheet
+	let unitAsk = $state(false);
+	let chaptersTyped = $state<number | null>(null);
+	let bookBusy = $state(false);
+	let editionsOpen = $state(false);
+	/** The progress once switched: carried when both totals are known, else 0. */
+	const switched = $derived.by(() => {
+		if (!entry) return 0;
+		const to = byChapter ? (entry.edition?.pages ?? work.totalUnits) : chaptersTyped || null;
+		return rescale(entry.progress, total, to);
+	});
+	async function bookAction(action: string, fields: Record<string, string | number | Blob>) {
+		bookBusy = true;
+		const res = await postAction(action, fields).catch(() => null);
+		const result = res?.ok ? await res.json() : null;
+		await invalidateAll();
+		bookBusy = false;
+		if (result?.type === 'success') done();
+		else toastError(m.books.failed);
+	}
+	/** The reader's photo of their copy: cropped to a 2:3 cover in the browser, so the upload stays small. */
+	async function pickCover(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const bitmap = await createImageBitmap(file).catch(() => null);
+		if (!bitmap) return toastError(m.settings.badImage);
+		const [w, h] = [400, 600];
+		const scale = Math.min(bitmap.width / w, bitmap.height / h);
+		const canvas = document.createElement('canvas');
+		canvas.width = w;
+		canvas.height = h;
+		const ctx = canvas.getContext('2d')!;
+		// JPEG has no transparency: a transparent PNG gets a white background, not black
+		ctx.fillStyle = '#fff';
+		ctx.fillRect(0, 0, w, h);
+		const [sw, sh] = [w * scale, h * scale];
+		ctx.drawImage(bitmap, (bitmap.width - sw) / 2, (bitmap.height - sh) / 2, sw, sh, 0, 0, w, h);
+		// JPEG, not WebP: share cards (resvg) cannot draw WebP
+		const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+		if (blob)
+			await bookAction('?/cover', { cover: new File([blob], 'cover.jpg', { type: blob.type }) });
+	}
+	async function switchUnit() {
+		await bookAction('?/bookUnit', {
+			unit: byChapter ? 'pages' : 'chapters',
+			chapters: byChapter ? 0 : (chaptersTyped ?? 0)
+		});
+		unitAsk = false;
+	}
+	$effect(() => {
+		void work.id;
+		unitAsk = false;
+		editionsOpen = false;
+	});
+	$effect(() => {
+		// Opening the switch: the suggested count, when there is one
+		if (unitAsk) chaptersTyped = data.chapterHint?.chapters ?? null;
+	});
 	let entryForm: HTMLFormElement | undefined = $state();
 	let progress = $derived(entry?.progress ?? 0);
 	// Series with several seasons: progress shown within the current season
@@ -508,7 +581,7 @@
 					: null
 	);
 	const editionLabel = $derived(
-		entry?.totalUnitsOverride != null && work.totalUnits && unit
+		!byChapter && entry?.totalUnitsOverride != null && work.totalUnits && unit
 			? m.views.edition(`${entry.totalUnitsOverride} ${unit}`, work.totalUnits)
 			: null
 	);
@@ -582,7 +655,7 @@
 		>
 			<Poster
 				main
-				src={work.posterUrl}
+				src={entry?.coverUrl ?? entry?.edition?.cover ?? work.posterUrl}
 				title={work.title}
 				type={work.type}
 				class="w-28 rounded-xl max-sm:order-last sm:w-60 sm:rounded-2xl {work.backdropUrl
@@ -617,7 +690,7 @@
 					{[
 						work.originalTitle !== work.title ? work.originalTitle : null,
 						year,
-						work.totalUnits && unit ? `${work.totalUnits} ${unit}` : null,
+						work.totalUnits && workUnit ? `${work.totalUnits} ${workUnit}` : null,
 						work.runtimeMinutes ? `${work.runtimeMinutes} min` : null,
 						makers.slice(0, 2).join(', ')
 					]
@@ -1022,10 +1095,10 @@
 										class="rounded-lg bg-transparent text-right outline-offset-4"
 									/>
 									<span class="truncate font-sans text-[15px] font-semibold text-muted"
-										>{#if total}/ {#if editableTotal && editingTotal}<input
+										>{#if total || byChapter}/ {#if editableTotal && editingTotal}<input
 													type="number"
 													min="1"
-													value={total}
+													value={total ?? data.chapterHint?.chapters ?? ''}
 													aria-label={m.media.editionUnits(unit ?? '')}
 													style:width="{String(total).length + 1.5}ch"
 													class="rounded bg-transparent tabular-nums"
@@ -1041,8 +1114,10 @@
 												/>{:else if editableTotal}<button
 													type="button"
 													class="cursor-text"
-													aria-label={m.media.editionUnits(unit ?? '')}
-													onclick={() => (editingTotal = true)}>{total}</button
+													aria-label={total
+														? m.media.editionUnits(unit ?? '')
+														: m.books.setChapters}
+													onclick={() => (editingTotal = true)}>{total ?? '?'}</button
 												>{:else}{total}{/if}{/if}
 										{unit}</span
 									>
@@ -1132,6 +1207,116 @@
 										<strong class="text-ink">{singular(unit)} {progress + 1}</strong></span
 									>{/if}</span
 							>
+						{:else if byChapter && !editingTotal}
+							<!-- By chapter without a count (#167): no bar until the reader gives one -->
+							<p class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+								<button
+									type="button"
+									class="cursor-pointer font-semibold text-ink hover:underline"
+									onclick={() => (editingTotal = true)}>{m.books.noChapters}</button
+								>
+								{#if data.chapterHint}
+									<button
+										type="button"
+										class="chip min-h-8 text-xs"
+										onclick={() => setChapters(data.chapterHint!.chapters)}
+										>{m.books.suggested(data.chapterHint.chapters, data.chapterHint.from)}</button
+									>
+								{/if}
+							</p>
+						{/if}
+						{#if work.type === 'book'}
+							<!-- The book the reader holds (#168) and how they count it (#167) -->
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+								<button
+									type="button"
+									class="inline-flex min-h-9 max-w-full cursor-pointer items-center gap-2 hover:text-ink"
+									onclick={() => (editionsOpen = true)}
+								>
+									{#if entry.edition?.cover}<img
+											src={entry.edition.cover.replace('-L.jpg', '-S.jpg')}
+											alt=""
+											class="h-7 w-5 shrink-0 rounded-[3px] object-cover"
+										/>{/if}
+									<span class="truncate"
+										>{entry.edition
+											? m.books.edition(
+													[entry.edition.publisher, entry.edition.year].filter(Boolean).join(' ') ||
+														entry.edition.title
+												)
+											: m.books.chooseEdition}</span
+									>
+								</button>
+								<span aria-hidden="true">·</span>
+								<button
+									type="button"
+									class="min-h-9 cursor-pointer hover:text-ink"
+									aria-expanded={unitAsk}
+									onclick={() => (unitAsk = !unitAsk)}
+									>{byChapter ? m.books.byPage : m.books.byChapter}</button
+								>
+								<!-- The reader's own photo of their copy, shown instead of any cover: a line of its own -->
+								<span class="flex basis-full items-center gap-x-2">
+									<label class="min-h-9 cursor-pointer content-center hover:text-ink"
+										>{entry.coverUrl ? m.books.changePhoto : m.books.addPhoto}<input
+											type="file"
+											accept="image/*"
+											class="sr-only"
+											disabled={bookBusy}
+											onchange={pickCover}
+										/></label
+									>
+									{#if entry.coverUrl}
+										<span aria-hidden="true">·</span>
+										<button
+											type="button"
+											class="min-h-9 cursor-pointer hover:text-ink"
+											disabled={bookBusy}
+											onclick={() => bookAction('?/removeCover', {})}>{m.books.removePhoto}</button
+										>
+									{/if}
+								</span>
+							</div>
+							{#if unitAsk}
+								<div class="flex flex-col gap-2 rounded-xl bg-bg/60 p-3 text-[13px]">
+									{#if !byChapter}
+										<label class="flex flex-wrap items-center gap-2">
+											{m.books.chaptersField}
+											<input
+												type="number"
+												min="1"
+												max="10000"
+												inputmode="numeric"
+												bind:value={chaptersTyped}
+												onchange={(e) => e.stopPropagation()}
+												oninput={(e) => e.stopPropagation()}
+												class="field min-h-9 w-20 px-2"
+											/>
+										</label>
+										<span class="text-muted">{m.books.chaptersHelp}</span>
+									{/if}
+									{#if entry.progress > 0}
+										<span
+											>{switched
+												? m.books.becomes(byChapter ? 'pages' : 'chapters', switched)
+												: m.books.restarts}</span
+										>
+									{/if}
+									<div class="flex gap-2">
+										<button
+											type="button"
+											class="btn-accent min-h-9 text-[13px]"
+											disabled={bookBusy}
+											onclick={switchUnit}>{byChapter ? m.books.byPage : m.books.byChapter}</button
+										>
+										<button
+											type="button"
+											class="btn-ghost min-h-9 text-[13px]"
+											onclick={() => (unitAsk = false)}>{m.common.cancel}</button
+										>
+									</div>
+								</div>
+							{/if}
 						{/if}
 						{#if secondary}
 							<label class="flex items-center gap-2 text-[13px] text-muted">
@@ -2174,4 +2359,14 @@
 			>
 		{/if}
 	</div>
+{/if}
+
+{#if editionsOpen && entry}
+	<EditionSheet
+		mediaId={work.id}
+		current={entry.edition ?? null}
+		pages={byChapter ? null : { progress: entry.progress, total, catalogue: work.totalUnits }}
+		onchoose={(key) => bookAction('?/edition', { key: key ?? '' })}
+		onclose={() => (editionsOpen = false)}
+	/>
 {/if}

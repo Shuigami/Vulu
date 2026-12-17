@@ -213,11 +213,24 @@ describe('runImport', () => {
 				search: async () => [],
 				get: async () => null,
 				lookup: async ({ title }: { title: string }) =>
-					title === 'Known'
+					title === `Known ${run}`
 						? {
 								media: { type: 'book', title: `Book ${run}` },
 								externalIds: [{ provider: 'openlibrary', externalId: `test-${run}-book` }],
-								titles: []
+								titles: [],
+								edition: {
+									key: `OL${run}M`,
+									title: 'Known (pocket)',
+									publisher: null,
+									date: null,
+									year: 2001,
+									languages: ['eng'],
+									pages: null,
+									cover: null,
+									isbn: '9780000000002',
+									format: null,
+									chapters: null
+								}
 							}
 						: null
 			}
@@ -245,7 +258,7 @@ describe('runImport', () => {
 			{
 				label: 'Known',
 				type: 'book',
-				lookup: { title: 'Known' },
+				lookup: { title: `Known ${run}` }, // per run: lookups are cached
 				entry: { ...entry, progress: 300 }
 			},
 			{ label: 'Lost — Nobody', type: 'book', lookup: { title: 'Lost' }, entry }
@@ -273,6 +286,11 @@ describe('runImport', () => {
 
 		const entries = await db.select().from(libraryEntries).where(eq(libraryEntries.userId, userId));
 		expect(entries.find((e) => e.mediaId === a2)).toMatchObject({ status: 'paused', progress: 3 });
+		// The book found by ISBN keeps the edition read (#168)
+		expect(entries.find((e) => e.progress === 300)?.edition).toMatchObject({
+			key: `OL${run}M`,
+			isbn: '9780000000002'
+		});
 
 		const events = await db.select().from(activityEvents).where(eq(activityEvents.userId, userId));
 		const a1Events = events.filter((e) => e.mediaId !== a2 && e.amount === 12);

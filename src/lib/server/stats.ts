@@ -5,6 +5,7 @@ import { MEDIA_TYPES, type MediaType } from '../labels';
 import { currentMonth, shiftMonth, startOfToday, TIMEZONE } from './calendar';
 import type { Db } from './db';
 import { activityEvents, episodes, libraryEntries, media, seasons } from './db/schema';
+import { entryPosterSql } from './library';
 
 /** A period: the last 4 weeks, the last 12 months, a calendar year, or everything. */
 export type Period = '4w' | '12m' | 'all' | number;
@@ -207,7 +208,7 @@ export async function userStats(
 					time: sql<string>`to_char(${local}, 'HH24:MI')`,
 					mediaId: media.id,
 					title: media.title,
-					posterUrl: media.posterUrl,
+					posterUrl: entryPosterSql,
 					type: media.type,
 					kind: activityEvents.kind,
 					amount: activityEvents.amount,
@@ -217,6 +218,7 @@ export async function userStats(
 				})
 				.from(activityEvents)
 				.innerJoin(media, eq(media.id, activityEvents.mediaId))
+				.leftJoin(libraryEntries, entryJoin)
 				.leftJoin(episodes, eq(episodes.id, activityEvents.episodeId))
 				.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
 				.where(

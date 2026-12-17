@@ -23,6 +23,37 @@ export const isSpoilerMode = (v: unknown): v is SpoilerMode =>
 	SPOILER_MODES.includes(v as SpoilerMode);
 
 /** Scores are stored out of 100 and shown in the user's scale (5, 10 or 100). */
+/** Books tracked by page (default) or by chapter (#167). */
+export const BOOK_UNITS = ['pages', 'chapters'] as const;
+export type BookUnit = (typeof BOOK_UNITS)[number];
+export const isBookUnit = (v: unknown): v is BookUnit => BOOK_UNITS.includes(v as BookUnit);
+
+/**
+ * The type whose unit counts an entry's progress: a book tracked by chapter counts like a manga
+ * (#167), so `m.unit[unitType(...)]`, the progress sheet's steps and the journal follow.
+ */
+export const unitType = (type: MediaType, bookUnit?: string | null): MediaType =>
+	type === 'book' && bookUnit === 'chapters' ? 'manga' : type;
+
+/**
+ * An entry's total in its unit: the reader's (their edition's pages #85, their chapter count
+ * #167), else the catalogue's; a book by chapter has only the reader's count.
+ */
+export const entryTotal = (
+	e: { bookUnit?: string | null; totalUnitsOverride: number | null },
+	catalogue: number | null
+) => (e.bookUnit === 'chapters' ? e.totalUnitsOverride : (e.totalUnitsOverride ?? catalogue));
+
+/**
+ * Progress carried to another total (another unit #167, another edition #168): pro rata, rounded
+ * down, the end staying the end; 0 when either total is unknown.
+ */
+export function rescale(progress: number, from: number | null, to: number | null) {
+	if (!from || !to) return 0;
+	if (progress >= from) return to;
+	return Math.min(to, Math.floor((progress * to) / from));
+}
+
 export const toScale = (score: number, scale: number) => Math.round((score * scale) / 10) / 10;
 export const fromScale = (value: number, scale: number) =>
 	Math.min(100, Math.max(0, Math.round((value * 100) / scale)));

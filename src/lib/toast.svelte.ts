@@ -36,8 +36,8 @@ export function toastError(message: string) {
 }
 
 /** Posts `fields` to a form action of the current page, as `use:enhance` would (no redirect). */
-export function postAction(action: string, fields: Record<string, string | number>) {
+export function postAction(action: string, fields: Record<string, string | number | Blob>) {
 	const body = new FormData();
-	for (const [k, v] of Object.entries(fields)) body.set(k, String(v));
+	for (const [k, v] of Object.entries(fields)) body.set(k, v instanceof Blob ? v : String(v));
 	return fetch(action, { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } });
 }

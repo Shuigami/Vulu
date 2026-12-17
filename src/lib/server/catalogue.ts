@@ -112,6 +112,13 @@ export async function personProvider(
 	return cached(db, `${provider}:person:${id}`, DAY, () => client.person!(id));
 }
 
+/** The editions of a book (#168), cached a day like every provider answer. */
+export function editionsProvider(db: Db, providers: Providers, workId: string) {
+	const client = providers.book.client;
+	if (!client.editions) return Promise.resolve(null);
+	return cached(db, `openlibrary:editions:${workId}`, DAY, () => client.editions!(workId));
+}
+
 /**
  * An episode's full credits (#160): TMDB's, regulars included, stored on the episode. Only TV
  * shows: anime episodes are numbered across TMDB seasons, not by them. Returns whether stored.

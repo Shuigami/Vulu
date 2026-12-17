@@ -14,6 +14,7 @@ import {
 	users
 } from './db/schema';
 import { COMMENT_MAX, REACTIONS } from '../labels';
+import { entryPosterSql, entryTotalSql } from './library';
 
 /**
  * Visibility rule for entries and events (needs `users` and `library_entries` in the query):
@@ -85,9 +86,10 @@ export async function nowInProgress(db: Db, username: string, anonymousId: strin
 		.select({
 			type: media.type,
 			title: media.title,
-			posterUrl: media.posterUrl,
+			posterUrl: entryPosterSql,
 			progress: libraryEntries.progress,
-			total: sql<number | null>`coalesce(${libraryEntries.totalUnitsOverride}, ${media.totalUnits})`
+			bookUnit: libraryEntries.bookUnit,
+			total: entryTotalSql
 		})
 		.from(libraryEntries)
 		.innerJoin(users, eq(users.id, libraryEntries.userId))
@@ -159,7 +161,7 @@ export async function profileByUsername(db: Db, username: string, viewerId: stri
 				mediaId: media.id,
 				title: media.title,
 				type: media.type,
-				posterUrl: media.posterUrl,
+				posterUrl: entryPosterSql,
 				score: libraryEntries.score
 			})
 			.from(libraryEntries)

@@ -1,5 +1,5 @@
 import type { EntryStatus } from '../../labels';
-import type { MediaType, Provider, ProviderMedia } from '../providers/types';
+import type { BookEdition, MediaType, Provider, ProviderMedia } from '../providers/types';
 
 export const IMPORT_SOURCES = ['anilist', 'goodreads', 'letterboxd', 'mal', 'trakt'] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
@@ -15,6 +15,8 @@ export type ImportedEntry = {
 	repeatCount: number;
 	review: string | null;
 	notes: string | null;
+	/** Books (#168): the edition the source's ISBN names (Goodreads). */
+	edition?: BookEdition | null;
 };
 
 /**

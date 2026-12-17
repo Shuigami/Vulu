@@ -4,7 +4,14 @@ import type { PgBoss } from 'pg-boss';
 import type { MalItem } from './imports/mal';
 import type { JellyfinEvent } from './jellyfin';
 import type { ImportItem } from './imports/types';
-import type { MediaType, Person, PersonProvider, Provider, SearchResult } from './providers/types';
+import type {
+	BookEdition,
+	MediaType,
+	Person,
+	PersonProvider,
+	Provider,
+	SearchResult
+} from './providers/types';
 
 export const QUEUES = {
 	search: 'provider-search',
@@ -21,7 +28,8 @@ export const QUEUES = {
 	mediaColor: 'media-color',
 	mediaCredits: 'media-credits',
 	person: 'provider-person',
-	episodeCredits: 'episode-credits'
+	episodeCredits: 'episode-credits',
+	editions: 'provider-editions'
 } as const;
 
 export type SearchJob = { type: MediaType; query: string };
@@ -46,6 +54,9 @@ export type EpisodesJob = { mediaId: number };
 /** Someone's page (#159). */
 export type PersonJob = { provider: PersonProvider; id: string };
 export type PersonOutput = { person: Person | null };
+/** The editions of a book (#168), when its edition picker opens. */
+export type EditionsJob = { workId: string };
+export type EditionsOutput = { editions: BookEdition[] | null };
 /** An episode's full credits, on its page's first visit (#160). */
 export type EpisodeCreditsJob = { episodeId: number };
 /** A work's poster colour (#132); without `mediaId`, a batch of works that have none yet. */

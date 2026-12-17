@@ -7,6 +7,7 @@ import {
 	plainText,
 	providerRating,
 	uniqueTitles,
+	type BookEdition,
 	type Credits,
 	type Person,
 	type ProviderClient,
@@ -28,6 +29,32 @@ type SearchDoc = {
 	language?: string[];
 	ratings_average?: number;
 	ratings_count?: number;
+	// The edition matching the query (an ISBN), with `EDITION_FIELDS` (#168)
+	editions?: {
+		docs: {
+			key: string;
+			title?: string;
+			publisher?: string[];
+			publish_date?: string[];
+			cover_i?: number;
+			isbn?: string[];
+			language?: string[];
+		}[];
+	};
+};
+type Edition = {
+	key: string; // '/books/OL26803794M'
+	title?: string;
+	subtitle?: string;
+	publishers?: string[];
+	publish_date?: string;
+	number_of_pages?: number;
+	languages?: { key: string }[]; // '/languages/eng'
+	covers?: number[];
+	isbn_13?: string[];
+	isbn_10?: string[];
+	physical_format?: string;
+	table_of_contents?: { level?: number; title?: string; label?: string }[];
 };
 type Work = {
 	key: string;
@@ -57,6 +84,62 @@ const credits = (d: SearchDoc | undefined): Credits => ({
 	cast: []
 });
 const workId = (key: string) => key.replace('/works/', '');
+const editionId = (key: string) => key.replace('/books/', '');
+const yearIn = (date: string | null | undefined) => {
+	const y = date?.match(/\b(1[5-9]\d\d|20\d\d)\b/)?.[0];
+	return y ? Number(y) : null;
+};
+/** Chapters from a table of contents: its top-level entries (#167), null when it has none. */
+function tocChapters(toc: Edition['table_of_contents']) {
+	const rows = (toc ?? []).filter((r) => (r.title ?? r.label ?? '').trim());
+	if (rows.length < 2) return null;
+	const top = Math.min(...rows.map((r) => r.level ?? 0));
+	const n = rows.filter((r) => (r.level ?? 0) === top).length;
+	return n >= 2 ? n : null;
+}
+function toEdition(e: Edition): BookEdition {
+	return {
+		key: editionId(e.key),
+		title: [e.title, e.subtitle].filter(Boolean).join(': ') || '?',
+		publisher: e.publishers?.[0] ?? null,
+		date: e.publish_date ?? null,
+		year: yearIn(e.publish_date),
+		languages: (e.languages ?? []).map((l) => l.key.replace('/languages/', '')),
+		pages: e.number_of_pages && e.number_of_pages > 0 ? e.number_of_pages : null,
+		cover: cover(
+			e.covers?.find((c) => c > 0),
+			'L'
+		),
+		isbn: e.isbn_13?.[0] ?? e.isbn_10?.[0] ?? null,
+		format: e.physical_format ?? null,
+		chapters: tocChapters(e.table_of_contents)
+	};
+}
+/** Editions with a cover and a page count first, then the newest. */
+const editionOrder = (a: BookEdition, b: BookEdition) =>
+	Number(!!b.cover) + Number(!!b.pages) - (Number(!!a.cover) + Number(!!a.pages)) ||
+	(b.year ?? 0) - (a.year ?? 0);
+/** The edition an ISBN search matched, from the search index (no request of its own). */
+function searchEdition(d: SearchDoc): BookEdition | null {
+	const e = d.editions?.docs[0];
+	if (!e) return null;
+	const date = e.publish_date?.[0] ?? null;
+	return {
+		key: editionId(e.key),
+		title: e.title ?? d.title,
+		publisher: e.publisher?.[0] ?? null,
+		date,
+		year: yearIn(date),
+		languages: e.language ?? [],
+		pages: null,
+		cover: cover(e.cover_i, 'L'),
+		isbn: e.isbn?.find((i) => i.length === 13) ?? e.isbn?.[0] ?? null,
+		format: null,
+		chapters: null
+	};
+}
+const EDITION_FIELDS =
+	'editions,editions.key,editions.title,editions.publisher,editions.publish_date,editions.cover_i,editions.isbn,editions.language';
 // Readers' stars (1-5), from the search index (#165)
 const ratings = (d: SearchDoc | undefined) =>
 	d
@@ -82,8 +165,14 @@ export function createOpenLibraryClient(
 		fetchJson<T>('openlibrary', `${BASE}${path}`, { fetch, limiter, timeoutMs });
 
 	// `timeoutMs`: the search page gives up sooner (Open Library often takes 5-15 s); imports wait
-	async function searchDocs(q: string, limit: number, timeoutMs?: number, sort?: string) {
-		const params = new URLSearchParams({ q, fields: SEARCH_FIELDS, limit: String(limit) });
+	async function searchDocs(
+		q: string,
+		limit: number,
+		timeoutMs?: number,
+		sort?: string,
+		fields = SEARCH_FIELDS
+	) {
+		const params = new URLSearchParams({ q, fields, limit: String(limit) });
 		if (sort) params.set('sort', sort);
 		return (await get<{ docs: SearchDoc[] }>(`/search.json?${params}`, timeoutMs))?.docs ?? [];
 	}
@@ -101,7 +190,10 @@ export function createOpenLibraryClient(
 					`title:(${words(title)})${author && words(author) ? ` author:(${words(author)})` : ''}`
 			].filter((q): q is string => !!q);
 			for (const q of attempts) {
-				const [doc] = await searchDocs(q, 1);
+				const byIsbn = q.startsWith('isbn:');
+				// By ISBN, the matched edition comes along (#168)
+				const fields = byIsbn ? `${SEARCH_FIELDS},${EDITION_FIELDS}` : SEARCH_FIELDS;
+				const [doc] = await searchDocs(q, 1, undefined, undefined, fields);
 				if (doc) {
 					return {
 						media: {
@@ -118,7 +210,8 @@ export function createOpenLibraryClient(
 							}
 						},
 						externalIds: [{ provider: 'openlibrary', externalId: workId(doc.key) }],
-						titles: uniqueTitles([{ title: doc.title, locale: null }])
+						titles: uniqueTitles([{ title: doc.title, locale: null }]),
+						edition: byIsbn ? searchEdition(doc) : null
 					};
 				}
 			}
@@ -145,6 +238,18 @@ export function createOpenLibraryClient(
 				birthday: author.birth_date?.match(/\b\d{4}\b/)?.[0] ?? null,
 				works: docs.map((d) => ({ ...toResult(d), role: 'author' as const, character: null }))
 			} satisfies Person;
+		},
+
+		// The editions of a work (#168), at most 500 (popular works have hundreds)
+		async editions(id) {
+			const res = await get<{ entries: Edition[] }>(
+				`/works/${encodeURIComponent(id)}/editions.json?limit=500`
+			);
+			if (!res) return null;
+			return res.entries
+				.filter((e) => e.key?.startsWith('/books/'))
+				.map(toEdition)
+				.sort(editionOrder);
 		},
 
 		async search(q) {

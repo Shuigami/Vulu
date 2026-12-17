@@ -6,7 +6,7 @@ import type { Db } from '../db';
 import { activityEvents, importJobs, libraryEntries, media, seasons } from '../db/schema';
 import { mergeEntries } from '../franchises';
 import { cached, DAY } from '../providers/cache';
-import type { MediaType, ProviderMedia, SearchResult } from '../providers/types';
+import type { BookEdition, MediaType, ProviderMedia, SearchResult } from '../providers/types';
 import { findAnime } from './anime';
 import type { ImportItem, ImportedEntry, ImportSource, Unmatched } from './types';
 
@@ -64,7 +64,8 @@ async function findByTitle(
 	return importMedia(db, providers, hit.type, hit.externalId);
 }
 
-type Resolved = { mediaId: number; season?: number };
+/** `edition`: the book edition a Goodreads ISBN named (#168), kept on the entry. */
+type Resolved = { mediaId: number; season?: number; edition?: BookEdition | null };
 
 /**
  * An AniList anime as Vulu stores it: a series season is a season of its franchise
@@ -143,19 +144,19 @@ async function resolve(db: Db, providers: Providers, item: ImportItem): Promise<
 		return item.type === 'anime'
 			? animeWork(db, providers, item.media)
 			: { mediaId: await upsertMedia(db, item.media) };
-	const id = await resolveId(db, providers, item);
-	return id ? { mediaId: id } : null;
-}
-
-async function resolveId(db: Db, providers: Providers, item: ImportItem): Promise<number | null> {
 	if (item.lookup && providers.book.client.lookup) {
 		const { lookup } = item;
 		const key = `openlibrary:lookup:${lookup.isbn13 || lookup.isbn || `${lookup.title}|${lookup.author ?? ''}`}`;
 		const found = await cached(db, key.toLowerCase(), 7 * DAY, () =>
 			providers.book.client.lookup!(lookup)
 		);
-		return found ? upsertMedia(db, found) : null;
+		return found ? { mediaId: await upsertMedia(db, found), edition: found.edition } : null;
 	}
+	const id = await resolveId(db, providers, item);
+	return id ? { mediaId: id } : null;
+}
+
+async function resolveId(db: Db, providers: Providers, item: ImportItem): Promise<number | null> {
 	// Provider id given by the source (Trakt gives TMDB ids): import it from that provider
 	if (item.ref && providers[item.type].name === item.ref.provider) {
 		return importMedia(db, providers, item.type, item.ref.externalId);
@@ -281,7 +282,8 @@ export async function runImport(
 				franchises.set(found.mediaId, parts);
 				continue;
 			}
-			stats[await saveImportedEntry(db, job.userId, found.mediaId, job.source, item.entry)]++;
+			const entry = found.edition ? { ...item.entry, edition: found.edition } : item.entry;
+			stats[await saveImportedEntry(db, job.userId, found.mediaId, job.source, entry)]++;
 		}
 		for (const [mediaId, parts] of franchises) {
 			const entry = await franchiseEntry(db, mediaId, parts);
