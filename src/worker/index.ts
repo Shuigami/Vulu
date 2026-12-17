@@ -388,7 +388,7 @@ await boss.work<PushTestJob>(QUEUES.pushTest, async ([job]) => {
 		{
 			title: 'Vulu',
 			body: messages(job.data.locale ?? 'en').notify.testBody,
-			url: 'settings',
+			url: 'settings/notifications',
 			tag: 'test'
 		},
 		sendPush

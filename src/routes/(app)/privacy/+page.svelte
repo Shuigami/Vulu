@@ -53,8 +53,8 @@
 		<h2 class="h2">Ce qui est visible</h2>
 		<p>
 			Ton profil est public par défaut : pseudo, photo, œuvres suivies, notes et activité. Tu peux
-			le rendre privé dans les <a href={resolve('settings')}>paramètres</a>, ou masquer une œuvre
-			précise depuis sa fiche. Une liste n’est visible que si tu la rends publique.
+			le rendre privé dans les <a href={resolve('settings/privacy')}>paramètres</a>, ou masquer une
+			œuvre précise depuis sa fiche. Une liste n’est visible que si tu la rends publique.
 		</p>
 
 		<h2 class="h2">Cookies</h2>
@@ -135,8 +135,8 @@
 		<h2 class="h2">What is visible</h2>
 		<p>
 			Your profile is public by default: username, photo, followed works, ratings and activity. You
-			can make it private in the <a href={resolve('settings')}>settings</a>, or hide a single work
-			from its page. A list is only visible if you make it public.
+			can make it private in the <a href={resolve('settings/privacy')}>settings</a>, or hide a
+			single work from its page. A list is only visible if you make it public.
 		</p>
 
 		<h2 class="h2">Cookies</h2>

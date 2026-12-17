@@ -287,10 +287,10 @@ test('unseen episodes are blurred until revealed, unless turned off (#125)', asy
 	await expect(page.getByRole('heading', { name: 'Episode 3' })).toBeVisible();
 	await expect(reveal).toHaveCount(0);
 
-	await page.goto('/settings');
-	await page.getByLabel('Show everything').check();
+	// Saved as soon as it is picked (#186)
+	await page.goto('/settings/tracking');
 	const saved = page.waitForResponse((r) => r.url().includes('?/preferences') && r.ok());
-	await page.locator('form[action="?/preferences"]').getByRole('button', { name: 'Save' }).click();
+	await page.getByLabel('Show everything').check();
 	await saved;
 	await page.goto(`/media/${id}/episodes/${ids[6]}`);
 	await expect(page.getByRole('heading', { name: 'Episode 7' })).toBeVisible();
