@@ -10,6 +10,7 @@ import {
 	mediaWithoutCredits,
 	personProvider,
 	relatedProvider,
+	watchProvider,
 	editionsProvider,
 	searchProvider,
 	staleAiringMedia,
@@ -44,6 +45,8 @@ import {
 	type RatingsJob,
 	type RelatedJob,
 	type RelatedOutput,
+	type WatchJob,
+	type WatchOutput,
 	type SearchJob,
 	type SearchOutput
 } from '../lib/server/jobs';
@@ -108,7 +111,8 @@ for (const name of [
 	QUEUES.importMedia,
 	QUEUES.person,
 	QUEUES.editions,
-	QUEUES.related
+	QUEUES.related,
+	QUEUES.watch
 ])
 	await boss.updateQueue(name, { notify: true });
 
@@ -134,6 +138,11 @@ await boss.work<RelatedJob, RelatedOutput>(
 		results: await relatedProvider(db, providers, wikidata, job.data.mediaId)
 	})
 );
+
+// Where to watch (#183), fetched by the media page once shown
+await boss.work<WatchJob, WatchOutput>(QUEUES.watch, { localConcurrency: 3 }, async ([job]) => ({
+	providers: await watchProvider(db, providers, job.data.mediaId)
+}));
 
 // Someone's page (#159): the visitor waits for it
 await boss.work<PersonJob, PersonOutput>(QUEUES.person, { localConcurrency: 3 }, async ([job]) => ({

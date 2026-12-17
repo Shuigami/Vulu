@@ -150,7 +150,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	// Works stored before credits (#156) or their people's ids (#159): re-imported on their first
 	// visit, ahead of the backfill
 	const primary = externalIds.find((e) => e.isPrimary);
-	if (primary && staleCredits(m.extra)) {
+	if (primary && staleCredits(m.extra, m.type)) {
 		const { provider, externalId } = primary;
 		const job: ImportJob = { type: m.type, provider, externalId, refresh: true };
 		getBoss()

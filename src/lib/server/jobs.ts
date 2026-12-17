@@ -11,7 +11,8 @@ import type {
 	PersonProvider,
 	Provider,
 	RelatedResult,
-	SearchResult
+	SearchResult,
+	WatchProviders
 } from './providers/types';
 
 export const QUEUES = {
@@ -33,7 +34,8 @@ export const QUEUES = {
 	mediaRatings: 'media-ratings',
 	imdbRatings: 'imdb-ratings',
 	related: 'provider-related',
-	editions: 'provider-editions'
+	editions: 'provider-editions',
+	watch: 'provider-watch'
 } as const;
 
 export type SearchJob = { type: MediaType; query: string };
@@ -65,6 +67,9 @@ export type EditionsOutput = { editions: BookEdition[] | null };
 export type EpisodeCreditsJob = { episodeId: number };
 /** A work's poster colour (#132); without `mediaId`, a batch of works that have none yet. */
 export type ColorJob = { mediaId?: number };
+/** Where to watch a catalogue work (#183). */
+export type WatchJob = { mediaId: number };
+export type WatchOutput = { providers: WatchProviders | null };
 /** Works related to a catalogue work (#173). */
 export type RelatedJob = { mediaId: number };
 export type RelatedOutput = { results: RelatedResult[] };

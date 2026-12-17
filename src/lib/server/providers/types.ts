@@ -219,6 +219,18 @@ export type ProviderEpisodes = {
 	upcomingOnly: boolean;
 };
 
+/** A work's trailer (#184): a video id on its site, kept in `media.extra.trailer` (null: none). */
+export type Trailer = { site: 'youtube' | 'dailymotion'; key: string };
+/** One way to watch a work (#183): a service, how (subscription, free, rent, buy) and a link. */
+export type WatchOption = {
+	kind: 'stream' | 'free' | 'rent' | 'buy';
+	name: string;
+	logo: string | null;
+	url: string;
+};
+/** Where to watch a work in a country (#183): JustWatch's data through TMDB, its watch page. */
+export type WatchProviders = { link: string; options: WatchOption[] };
+
 export interface ProviderClient {
 	readonly types: readonly MediaType[];
 	/**
@@ -248,6 +260,8 @@ export interface ProviderClient {
 	person?(id: string): Promise<Person | null>;
 	/** TMDB: an episode's full credits, regulars included (#160). Null when unknown. */
 	episodeCredits?(showId: string, season: number, episode: number): Promise<Credits | null>;
+	/** TMDB (#183): where to watch a movie or show in `country`; null when nothing is known. */
+	watch?(externalId: string, type: MediaType, country: string): Promise<WatchProviders | null>;
 	/** Books (#168): the editions of a work, those with a cover and a page count first. */
 	editions?(workId: string): Promise<BookEdition[] | null>;
 	/** Books (#168): the edition with this ISBN, if it is one of the work's. */
