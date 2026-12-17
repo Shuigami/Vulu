@@ -245,6 +245,15 @@ CREATE TABLE entry_covers (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- « Pas pour moi » sur une suggestion (#176) : écartée des étagères de l'accueil, par id fournisseur
+CREATE TABLE dismissed_works (
+  user_id      uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  provider     provider    NOT NULL,
+  external_id  text        NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, provider, external_id)
+);
+
 -- Épisodes vus individuellement (permet de sauter des épisodes, contrairement au seul compteur)
 CREATE TABLE episode_views (
   user_id     uuid   NOT NULL REFERENCES users (id) ON DELETE CASCADE,

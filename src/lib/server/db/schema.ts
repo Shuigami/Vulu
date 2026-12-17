@@ -383,6 +383,21 @@ export const entryCovers = pgTable('entry_covers', {
 	updatedAt: updatedAt()
 });
 
+// "Not for me" on a suggestion (#176): left out of the home shelves, by provider id (most
+// suggestions are not in the catalogue)
+export const dismissedWorks = pgTable(
+	'dismissed_works',
+	{
+		userId: userRef(),
+		provider: provider().notNull(),
+		externalId: text().notNull(),
+		createdAt: timestamptz().notNull().defaultNow()
+	},
+	(t) => [
+		primaryKey({ name: 'dismissed_works_pkey', columns: [t.userId, t.provider, t.externalId] })
+	]
+);
+
 export const episodeViews = pgTable(
 	'episode_views',
 	{

@@ -33,6 +33,7 @@ import {
 } from '#lib/server/library.ts';
 import { feed, feedView } from '#lib/server/social.ts';
 import { popularLists } from '#lib/server/lists.ts';
+import { becauseYouLiked, continueSaga, plannedShelf } from '#lib/server/suggestions.ts';
 import {
 	daysToRelease,
 	RECAP_BANNER_END,
@@ -135,7 +136,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Signed-out visitors only get the discovery shelves
 	const userId = locals.user?.id;
 	const from = startOfToday();
-	const [entries, upcoming, friends, popular, lists, tonight] = await Promise.all([
+	const [entries, upcoming, friends, popular, lists, tonight, planned] = await Promise.all([
 		userId
 			? listEntries(db, userId, { status: 'in_progress', notInterested: false }).then((r) =>
 					withSeasons(db, r, locals.locale)
@@ -158,7 +159,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			? tonightCandidates(db, userId).then((c): Record<number, TonightPick[]> =>
 					Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pickTonight(c, n)]))
 				)
-			: ({} as Record<number, TonightPick[]>)
+			: ({} as Record<number, TonightPick[]>),
+		userId ? plannedShelf(db, userId, locals.locale) : []
 	]);
 	// Streamed: provider lists come from the worker (cached a day) and never block the page
 	const quiet = <T>(p: Promise<T>) =>
@@ -189,6 +191,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		discoveries: userId
 			? quiet(boss.then((b) => recommendations(db, b, userId)))
 			: Promise.resolve(null),
+		// #176: one liked work's recommendations, and what follows finished works
+		because: userId
+			? quiet(boss.then((b) => becauseYouLiked(db, b, userId)))
+			: Promise.resolve(null),
+		saga: userId ? quiet(boss.then((b) => continueSaga(db, b, userId))) : Promise.resolve(null),
+		planned,
 		// #166: signed out, the providers' popular upcoming works only
 		comingSoon: quiet(boss.then((b) => comingSoon(db, b, userId ?? null, locals.locale))),
 

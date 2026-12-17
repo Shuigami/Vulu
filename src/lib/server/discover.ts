@@ -1,6 +1,6 @@
 // Home page discovery: provider trending, recommendations from what the user liked,
 // and what is popular among Vulu members. Providers are reached through the worker.
-import { and, count, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { messages, type Locale } from '../i18n';
 import type { MediaType } from '../labels';
@@ -8,6 +8,7 @@ import { dateFormat, dayKey, shortDate } from './calendar';
 import type { Db } from './db';
 import {
 	activityEvents,
+	dismissedWorks,
 	libraryEntries,
 	media,
 	mediaExternalIds,
@@ -67,12 +68,15 @@ export async function trending(db: Db, boss: PgBoss, type: MediaType) {
 
 /**
  * Merges the recommendations of several liked works: a work recommended from more of them
- * ranks higher, then by its best position. `exclude` holds `provider:externalId` keys.
+ * ranks higher, then by its best position. `exclude` holds `provider:externalId` keys; works in
+ * `negative` (recommended from works the member dropped or rated low, #176) lose one seed; at
+ * most `perSeed` works come from one seed, so a single favourite does not fill the shelf.
  */
 export function rankRecommendations(
 	lists: { seed: string; results: SearchResult[] }[],
 	exclude: Set<string>,
-	limit = 18
+	limit = 18,
+	{ negative = new Set<string>(), perSeed = Infinity } = {}
 ) {
 	const byKey = new Map<
 		string,
@@ -89,10 +93,54 @@ export function rankRecommendations(
 			} else byKey.set(key, { result, because: seed, hits: 1, best: position });
 		});
 	}
+	const score = (c: { result: SearchResult; hits: number }) =>
+		c.hits - (negative.has(keyOf(c.result)) ? 1 : 0);
+	const fromSeed = new Map<string, number>();
 	return [...byKey.values()]
-		.sort((a, b) => b.hits - a.hits || a.best - b.best)
+		.sort((a, b) => score(b) - score(a) || a.best - b.best)
+		.filter((c) => {
+			const n = fromSeed.get(c.because) ?? 0;
+			fromSeed.set(c.because, n + 1);
+			return n < perSeed;
+		})
 		.slice(0, limit)
 		.map((c) => ({ ...c.result, because: c.because }));
+}
+
+/** A number from a string (FNV-1a), to draw the same seeds all day. */
+const hash = (s: string) => {
+	let h = 2166136261;
+	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+	return h >>> 0;
+};
+/** A small PRNG (mulberry32) seeded by `seed`. */
+const random = (seed: string) => {
+	let a = hash(seed);
+	return () => {
+		a = (a + 0x6d2b79f5) | 0;
+		let t = Math.imul(a ^ (a >>> 15), 1 | a);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+};
+
+/**
+ * `n` of `candidates` drawn by weight without replacement, the same for the same `seed` (#176:
+ * the user and the day, so the shelf changes daily but not between two visits).
+ */
+export function drawSeeds<T extends { weight: number }>(candidates: T[], n: number, seed: string) {
+	const next = random(seed);
+	const pool = [...candidates];
+	const out: T[] = [];
+	while (out.length < n && pool.length) {
+		let x = next() * pool.reduce((a, c) => a + c.weight, 0);
+		const i = Math.max(
+			0,
+			pool.findIndex((c) => (x -= c.weight) < 0)
+		);
+		out.push(...pool.splice(i, 1));
+	}
+	return out;
 }
 
 /** The catalogue ids of `results` that are in the user's library, as `provider:externalId` keys. */
@@ -108,51 +156,98 @@ async function ownedKeys(db: Db, userId: string, known: Map<string, number>) {
 	return new Set([...known].filter(([, id]) => ids.has(id)).map(([key]) => key));
 }
 
-/** Recommendations from the user's favourite and best-rated works (books have none). */
-export async function recommendations(db: Db, boss: PgBoss, userId: string) {
-	const seeds = await db
-		.select({
-			title: media.title,
-			type: media.type,
-			externalId: mediaExternalIds.externalId
-		})
-		.from(libraryEntries)
-		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
-		.innerJoin(
-			mediaExternalIds,
-			and(eq(mediaExternalIds.mediaId, media.id), eq(mediaExternalIds.isPrimary, true))
-		)
-		.where(
-			and(
-				eq(libraryEntries.userId, userId),
-				ne(media.type, 'book'),
-				or(eq(libraryEntries.isFavorite, true), gte(libraryEntries.score, 70))
+/** Works the user set aside with "Not for me" (#176), as `provider:externalId` keys. */
+export async function dismissedKeys(db: Db, userId: string) {
+	const rows = await db
+		.select({ provider: dismissedWorks.provider, externalId: dismissedWorks.externalId })
+		.from(dismissedWorks)
+		.where(eq(dismissedWorks.userId, userId));
+	return new Set(rows.map(keyOf));
+}
+
+/** Weights of a seed (#176): favourites and high scores most, then recent completions, then what is in progress; recent ones count double. */
+const seedWeight = sql<number>`(case
+	when ${libraryEntries.isFavorite} then 3
+	when ${libraryEntries.score} >= 85 then 2.5
+	when ${libraryEntries.score} >= 70 then 2
+	when ${libraryEntries.status} = 'completed' then 1.5
+	else 1 end) * (case when ${libraryEntries.updatedAt} > now() - interval '30 days' then 2 else 1 end)`;
+const SEEDS = 6;
+
+/**
+ * "Picked for you" (#176): the recommendations of six works drawn each day among the member's
+ * favourites, high scores, completions and works in progress, lowered when works they dropped or
+ * rated low recommend them too, at most 4 per seed, without works they have or set aside.
+ * Books have none (Open Library has no recommendations).
+ */
+export async function recommendations(db: Db, boss: PgBoss, userId: string, now = new Date()) {
+	const seedOf = {
+		title: media.title,
+		type: media.type,
+		externalId: mediaExternalIds.externalId
+	};
+	const from = () =>
+		db
+			.select({ ...seedOf, weight: seedWeight.mapWith(Number) })
+			.from(libraryEntries)
+			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+			.innerJoin(
+				mediaExternalIds,
+				and(eq(mediaExternalIds.mediaId, media.id), eq(mediaExternalIds.isPrimary, true))
+			);
+	const [candidates, disliked] = await Promise.all([
+		from()
+			.where(
+				and(
+					eq(libraryEntries.userId, userId),
+					ne(media.type, 'book'),
+					or(
+						eq(libraryEntries.isFavorite, true),
+						gte(libraryEntries.score, 70),
+						and(
+							inArray(libraryEntries.status, ['completed', 'in_progress']),
+							or(isNull(libraryEntries.score), gte(libraryEntries.score, 60))
+						)
+					)
+				)
 			)
-		)
-		.orderBy(
-			desc(libraryEntries.isFavorite),
-			sql`${libraryEntries.score} desc nulls last`,
-			desc(libraryEntries.updatedAt)
-		)
-		.limit(5);
+			.orderBy(desc(libraryEntries.updatedAt))
+			.limit(60),
+		from()
+			.where(
+				and(
+					eq(libraryEntries.userId, userId),
+					ne(media.type, 'book'),
+					or(eq(libraryEntries.status, 'dropped'), lte(libraryEntries.score, 40))
+				)
+			)
+			.orderBy(desc(libraryEntries.updatedAt))
+			.limit(2)
+	]);
+	const seeds = drawSeeds(candidates, SEEDS, `${userId}:${dayKey(now)}`);
 	if (!seeds.length) return [];
 
-	const settled = await Promise.allSettled(
-		seeds.map((s) => discover(boss, { type: s.type, externalId: s.externalId }))
-	);
-	const lists = seeds.map((s, i) => {
-		const r = settled[i];
-		return { seed: s.title, results: r.status === 'fulfilled' ? r.value : [] };
-	});
+	const ask = (list: typeof seeds) =>
+		Promise.allSettled(list.map((s) => discover(boss, { type: s.type, externalId: s.externalId })));
+	const [liked, bad] = await Promise.all([ask(seeds), ask(disliked)]);
+	const results = (r: (typeof liked)[number]) => (r.status === 'fulfilled' ? r.value : []);
+	const lists = seeds.map((s, i) => ({ seed: s.title, results: results(liked[i]) }));
+	const negative = new Set(bad.flatMap((r) => results(r).map(keyOf)));
 
-	// Leave out what the user already has
+	// Leave out what the user already has, or set aside
 	const known = await knownIds(
 		db,
 		lists.flatMap((l) => l.results)
 	);
-	const exclude = await ownedKeys(db, userId, known);
+	const [owned, dismissed] = await Promise.all([
+		ownedKeys(db, userId, known),
+		dismissedKeys(db, userId)
+	]);
 	return oncePerWork(
-		rankRecommendations(lists, exclude).map((r): DiscoverItem => ({
+		rankRecommendations(lists, new Set([...owned, ...dismissed]), 18, {
+			negative,
+			perSeed: 4
+		}).map((r): DiscoverItem => ({
 			...r,
 			mediaId: known.get(keyOf(r)) ?? null
 		}))

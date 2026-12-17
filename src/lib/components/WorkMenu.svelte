@@ -9,7 +9,7 @@
 	import { askRating } from '#lib/rating.svelte.ts';
 	import { enqueue, isOffline } from '#lib/offline.svelte.ts';
 	import { done, toastError } from '#lib/toast.svelte.ts';
-	import { forgetEntries, workMenu, type OpenMenu } from '#lib/work-menu.svelte.ts';
+	import { dismissedHere, forgetEntries, workMenu, type OpenMenu } from '#lib/work-menu.svelte.ts';
 	import type { EntryChange } from '#lib/server/library.ts';
 
 	let { signedIn }: { signedIn: boolean } = $props();
@@ -87,6 +87,23 @@
 		}
 	}
 
+	// "Not for me" (#176): a work not in the library leaves the suggestions, or comes back
+	async function dismiss(o: OpenMenu) {
+		const on = !o.dismissed;
+		const key = o.work.provider ? `${o.work.provider}:${o.work.externalId}` : null;
+		try {
+			await post({ ...target(o), dismiss: on });
+			if (key) {
+				if (on) dismissedHere.add(key);
+				else dismissedHere.delete(key);
+			}
+			done();
+			await invalidateAll();
+		} catch {
+			toastError(m.home.statusFailed);
+		}
+	}
+
 	function close() {
 		const was = workMenu.open;
 		workMenu.open = null;
@@ -108,10 +125,15 @@
 			signIn={signedIn ? undefined : signIn}
 			confirmComplete={completeJump(o)}
 			onselect={(s) => select(o, s)}
-			onmute={o.entry && (o.work.type === 'tv' || o.work.type === 'anime')
-				? () => mute(o)
-				: undefined}
-			muted={o.entry?.notInterested}
+			onmute={o.entry
+				? o.work.type === 'tv' || o.work.type === 'anime'
+					? () => mute(o)
+					: undefined
+				: signedIn
+					? () => dismiss(o)
+					: undefined}
+			muted={o.entry ? o.entry.notInterested : o.dismissed}
+			muteLabels={o.entry ? undefined : [m.entryMenu.notForMe, m.entryMenu.forSuggestions]}
 			onclose={close}
 		/>
 	{/key}

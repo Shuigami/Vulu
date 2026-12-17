@@ -7,6 +7,7 @@ import {
 	notOutYet,
 	pickComingSoon,
 	popularOnVulu,
+	drawSeeds,
 	rankRecommendations,
 	releaseWhen
 } from './discover';
@@ -40,6 +41,41 @@ describe('rankRecommendations', () => {
 			['4', 'B'],
 			['2', 'A']
 		]);
+	});
+});
+
+describe('picked for you (#176)', () => {
+	it('lowers works the disliked ones recommend, at most a few per seed', () => {
+		const ranked = rankRecommendations(
+			[
+				{ seed: 'A', results: [r('1'), r('2'), r('3'), r('4')] },
+				{ seed: 'B', results: [r('5'), r('1')] }
+			],
+			new Set(),
+			18,
+			{ negative: new Set(['tmdb:1', 'tmdb:2']), perSeed: 2 }
+		);
+		// 1 is recommended twice but disliked once: level with the others, first by position
+		expect(ranked.map((x) => [x.externalId, x.because])).toEqual([
+			['1', 'A'],
+			['5', 'B'],
+			['3', 'A']
+		]);
+	});
+
+	it('draws the same seeds for the same day, by weight, each once', () => {
+		const works = [
+			{ id: 'a', weight: 100 },
+			{ id: 'b', weight: 1 },
+			{ id: 'c', weight: 1 }
+		];
+		const draw = (seed: string) => drawSeeds(works, 2, seed).map((w) => w.id);
+		expect(draw('u:2026-12-17')).toEqual(draw('u:2026-12-17'));
+		expect(new Set(draw('u:2026-12-18')).size).toBe(2);
+		// The heavy one is nearly always among them
+		const days = Array.from({ length: 30 }, (_, i) => draw(`u:${i}`));
+		expect(days.filter((d) => d.includes('a')).length).toBeGreaterThan(25);
+		expect(drawSeeds(works, 5, 'x')).toHaveLength(3);
 	});
 });
 

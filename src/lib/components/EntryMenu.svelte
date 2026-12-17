@@ -25,6 +25,8 @@
 		onmute?: () => void;
 		/** The entry is muted already: the same place offers "Interested again". */
 		muted?: boolean;
+		/** The mute item's words, off then on ("Not for me" on a work not in the library, #176). */
+		muteLabels?: [string, string];
 		/** Signed out (#151): only this sign-in link and "Open". */
 		signIn?: string;
 		onclose: () => void;
@@ -39,6 +41,7 @@
 		onselect,
 		onmute,
 		muted = false,
+		muteLabels,
 		signIn,
 		onclose
 	}: Props = $props();
@@ -277,7 +280,11 @@
 						stroke-linejoin="round"
 						class="text-muted"><path d={BELL_OFF} /></svg
 					>
-					{muted ? m.entryMenu.interested : m.entryMenu.notInterested}
+					{muteLabels
+						? muteLabels[muted ? 1 : 0]
+						: muted
+							? m.entryMenu.interested
+							: m.entryMenu.notInterested}
 				</button>
 			{/if}
 			{#if href}
