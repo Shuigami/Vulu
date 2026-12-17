@@ -7,6 +7,9 @@ import { media, mediaExternalIds, mediaTitles } from './db/schema';
 import { QUEUES, requestJob, type SearchOutput } from './jobs';
 import type { SearchResult } from './providers/types';
 
+/** Has Latin letters: a query in Latin script ranks titles in other scripts last (#179). */
+const LATIN = /\p{Script=Latin}/u;
+
 /** Below this many local results, providers are queried too (docs/v1-spec.md). */
 export const LOCAL_ENOUGH = 5;
 
@@ -15,9 +18,10 @@ export const LOCAL_ENOUGH = 5;
  * Uses word similarity (`<%`), so a query can match part of a longer title;
  * the expression matches media_titles_trgm_idx so the GIN index is used.
  * Adult media are excluded (V1 choice), and so is Japanese animation imported from TMDB before
- * anime went to AniList: the AniList entry is the one to show.
+ * anime went to AniList: the AniList entry is the one to show. Titles in another script than
+ * the query's come after the rest (#179).
  */
-export function searchMedia(
+export async function searchMedia(
 	db: Pick<Db, 'select'>,
 	query: string,
 	opts: { type?: MediaType; limit?: number } = {}
@@ -25,7 +29,7 @@ export function searchMedia(
 	const q = sql`f_unaccent(lower(${query}))`;
 	const title = sql`f_unaccent(lower(${mediaTitles.title}))`;
 	const score = sql<number>`max(word_similarity(${q}, ${title}))`.mapWith(Number);
-	return db
+	const rows = await db
 		.select({
 			id: media.id,
 			type: media.type,
@@ -48,6 +52,8 @@ export function searchMedia(
 		.groupBy(media.id)
 		.orderBy(desc(score))
 		.limit(opts.limit ?? 20);
+	if (!LATIN.test(query)) return rows;
+	return [...rows.filter((r) => LATIN.test(r.title)), ...rows.filter((r) => !LATIN.test(r.title))];
 }
 
 export type LocalResult = Awaited<ReturnType<typeof searchMedia>>[number];
@@ -80,12 +86,19 @@ export async function searchProviderType(
 	results = results.filter((r) => !r.isAdult);
 	if (!results.length) return { type, results, failed: false };
 
+	// A later season's previous one may be known (a franchise), so its id is looked up too (#179)
+	const ids = [
+		...results.map((r) => ({ provider: r.provider, externalId: r.externalId })),
+		...results.flatMap((r) =>
+			r.seasonOf ? [{ provider: r.provider, externalId: r.seasonOf }] : []
+		)
+	];
 	const known = await db
 		.select({ provider: mediaExternalIds.provider, externalId: mediaExternalIds.externalId })
 		.from(mediaExternalIds)
 		.where(
 			or(
-				...results.map((r) =>
+				...ids.map((r) =>
 					and(
 						eq(mediaExternalIds.provider, r.provider),
 						eq(mediaExternalIds.externalId, r.externalId)
@@ -96,9 +109,33 @@ export async function searchProviderType(
 	const isKnown = new Set(known.map((k) => `${k.provider}:${k.externalId}`));
 	return {
 		type,
-		results: results.filter((r) => !isKnown.has(`${r.provider}:${r.externalId}`)),
+		results: arrangeResults(
+			results.filter((r) => !isKnown.has(`${r.provider}:${r.externalId}`)),
+			query,
+			isKnown
+		),
 		failed: false
 	};
+}
+
+/**
+ * Provider results as the page lists them (#179): a series' later seasons leave when their
+ * franchise is in the list or the catalogue (`known`, as `provider:id`), the main works come
+ * before specials and spin-offs, and titles in another script than the query's ("葬送のフリーレン"
+ * for "frieren") after the rest. Otherwise the provider's order.
+ */
+export function arrangeResults(results: SearchResult[], query: string, known: Set<string>) {
+	const shown = new Set(results.map((r) => `${r.provider}:${r.externalId}`));
+	const latin = LATIN.test(query);
+	const rank = (r: SearchResult) => (latin && !LATIN.test(r.title) ? 2 : 0) + (r.sideOf ? 1 : 0);
+	return results
+		.filter((r) => {
+			const prev = r.seasonOf && `${r.provider}:${r.seasonOf}`;
+			return !prev || (!shown.has(prev) && !known.has(prev));
+		})
+		.map((r, i) => ({ r, i }))
+		.sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i)
+		.map(({ r }) => r);
 }
 
 /** All the types searched at once (quick add): waits for every provider. */

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
 import { media, mediaTitles } from './db/schema';
-import { searchMedia } from './search';
+import { arrangeResults, searchMedia } from './search';
 
 // Integration test: needs a migrated database (pnpm db:up && pnpm db:migrate).
 const url = process.env.DATABASE_URL;
@@ -72,5 +72,43 @@ describe('searchMedia', () => {
 			expect(ids).toContain(en.id);
 			expect(ids).not.toContain(ja.id);
 		});
+	});
+});
+
+describe('arrangeResults (#179)', () => {
+	const r = (id: string, title: string, more = {}) => ({
+		provider: 'anilist' as const,
+		externalId: id,
+		type: 'anime' as const,
+		title,
+		originalTitle: null,
+		year: null,
+		posterUrl: null,
+		isAdult: false,
+		...more
+	});
+	it('shows a franchise once, main works first, other scripts last', () => {
+		const out = arrangeResults(
+			[
+				r('10', '葬送のフリーレン'),
+				r('4', 'Mini', { sideOf: '1' }),
+				r('1', 'Frieren'),
+				r('2', 'Frieren Season 2', { seasonOf: '1' }),
+				r('3', 'Frieren 3rd Season', { seasonOf: '2' }),
+				// Its first season is in the catalogue, shown by the local search
+				r('6', 'Other Season 2', { seasonOf: '5' }),
+				// Its first season is nowhere: kept
+				r('8', 'Lone Season 2', { seasonOf: '7' })
+			],
+			'frieren',
+			new Set(['anilist:5'])
+		);
+		expect(out.map((x) => x.externalId)).toEqual(['1', '8', '4', '10']);
+		// A query in Japanese keeps the provider's order
+		expect(
+			arrangeResults([r('10', '葬送のフリーレン'), r('1', 'Frieren')], '葬送', new Set()).map(
+				(x) => x.externalId
+			)
+		).toEqual(['10', '1']);
 	});
 });
