@@ -1,3 +1,4 @@
+import { localWork } from '#lib/server/titles.ts';
 import { error } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/app.ts';
@@ -54,7 +55,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		t,
 		host: url.host,
 		footer: `${url.host}/media/${m.id}`,
-		title: m.title,
+		title: localWork(m, locals.locale).title,
 		type: m.type,
 		year: m.startDate ? Number(m.startDate.slice(0, 4)) : null,
 		poster,

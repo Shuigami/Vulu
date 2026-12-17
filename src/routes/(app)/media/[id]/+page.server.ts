@@ -1,3 +1,4 @@
+import { localWork } from '#lib/server/titles.ts';
 import { error, fail } from '@sveltejs/kit';
 import { volumeSiblings } from '#lib/server/volumes.ts';
 import { and, desc, eq, sum } from 'drizzle-orm';
@@ -158,7 +159,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			.catch((err) => console.error('[media] credits import not queued', err));
 	}
 	return {
-		media: m,
+		// Title and synopsis in the page's language (#180)
+		media: { ...m, ...localWork(m, locals.locale) },
 		entry: entry ?? null,
 		// A book by chapter without its count (#167): what to suggest
 		chapterHint:

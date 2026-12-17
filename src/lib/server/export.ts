@@ -1,4 +1,5 @@
 // Full export of a user's library and journal (docs/v1-spec.md: "Export complet JSON et CSV").
+import { titleSql } from './titles';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { MediaType } from '../labels';
 import type { Db } from './db';
@@ -44,7 +45,7 @@ export async function exportData(db: Db, userId: string, type?: MediaType, now =
 
 	const entries = await db
 		.select({
-			title: media.title,
+			title: titleSql(),
 			type: media.type,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
 			status: libraryEntries.status,
@@ -86,7 +87,7 @@ export async function exportData(db: Db, userId: string, type?: MediaType, now =
 	const history = await db
 		.select({
 			occurredAt: activityEvents.occurredAt,
-			title: media.title,
+			title: titleSql(),
 			type: media.type,
 			kind: activityEvents.kind,
 			precision: activityEvents.precision,

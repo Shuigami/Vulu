@@ -1,3 +1,4 @@
+import { titleSql } from '#lib/server/titles.ts';
 import { error, fail } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
@@ -20,7 +21,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const mediaId = parseId(params.id, locals.locale);
 	const viewerId = viewerOf(locals);
 	const [m] = await db
-		.select({ id: media.id, title: media.title, type: media.type, posterUrl: media.posterUrl })
+		.select({ id: media.id, title: titleSql(), type: media.type, posterUrl: media.posterUrl })
 		.from(media)
 		.where(eq(media.id, mediaId));
 	if (!m) error(404, t.errors.workNotFound);

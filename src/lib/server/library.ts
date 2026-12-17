@@ -1,4 +1,5 @@
 // Library entries: current state in library_entries, history in activity_events (docs/v1-spec.md).
+import { titleSql } from './titles';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gt, gte, inArray, like, notLike, or, isNull, sql } from 'drizzle-orm';
 import { entryTotal, type MediaType } from '../labels';
@@ -588,8 +589,13 @@ const sortOrder = {
 				and ${activityEvents.occurredAt} = ${libraryEntries.createdAt})) desc nulls last`
 	],
 	added: [sql`${libraryEntries.createdAt} desc`],
-	title: [sql`lower(${media.title})`],
-	score: [sql`${libraryEntries.score} desc nulls last`, sql`lower(${media.title})`]
+	// Getters: the title is the request's language (#180), read when the query is built
+	get title() {
+		return [sql`lower(${titleSql()})`];
+	},
+	get score() {
+		return [sql`${libraryEntries.score} desc nulls last`, sql`lower(${titleSql()})`];
+	}
 } satisfies Record<LibrarySort, unknown[]>;
 
 /** Number of the user's entries per status, for the library tabs (type and favorite filters apply). */
@@ -669,7 +675,7 @@ export function listEntries(
 			mediaId: media.id,
 			type: media.type,
 			// The edition read (#168): its title and cover are the reader's (or their own photo)
-			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${media.title})`,
+			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${titleSql()})`,
 			posterUrl: entryPosterSql,
 			bookUnit: libraryEntries.bookUnit,
 			totalUnits: entryTotalSql,

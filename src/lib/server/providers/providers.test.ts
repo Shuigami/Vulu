@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createAniListClient } from './anilist';
 import { createRateLimiter, fetchJson, ProviderError, type Fetch } from './http';
 import { createOpenLibraryClient } from './openlibrary';
-import { createTmdbClient, isSelf, pickTrailer } from './tmdb';
+import { createTmdbClient, englishOf, isSelf, pickTrailer } from './tmdb';
 import { createWikidataClient } from './wikidata';
 import { providerRating, RATING_MIN_VOTES, type Credits } from './types';
 
@@ -1315,6 +1315,39 @@ describe('provider ratings (#165)', () => {
 		const making = await tmdb.get('5', 'movie');
 		const cast = (making?.media.extra?.credits as Credits | undefined)?.cast;
 		expect(cast?.map((c) => c.role)).toEqual([null]);
+	});
+
+	it('TMDB: the English title and synopsis from the translations (#180)', () => {
+		const tr = (
+			iso_639_1: string,
+			iso_3166_1: string,
+			data: { title?: string; overview?: string }
+		) => ({
+			iso_639_1,
+			iso_3166_1,
+			data
+		});
+		expect(
+			englishOf({
+				original_language: 'fr',
+				translations: {
+					translations: [
+						tr('en', 'GB', { title: 'UK title' }),
+						tr('en', 'US', { title: 'Dune: Part Three', overview: '<p>Paul…</p>' }),
+						tr('de', 'DE', { title: 'Dune: Teil drei' })
+					]
+				}
+			})
+		).toEqual({ title: 'Dune: Part Three', overview: 'Paul…' });
+		// English works: their own title when the translation leaves it empty
+		expect(
+			englishOf({
+				original_language: 'en',
+				original_title: 'Avengers: Doomsday',
+				translations: { translations: [tr('en', 'US', { title: '', overview: '' })] }
+			})
+		).toEqual({ title: 'Avengers: Doomsday' });
+		expect(englishOf({ original_language: 'ja' })).toEqual({});
 	});
 
 	it('TMDB: the trailer to show, French trailers first (#184)', () => {

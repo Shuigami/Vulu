@@ -1,3 +1,4 @@
+import { titleSql } from './titles';
 import type { PgBoss } from 'pg-boss';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { MEDIA_TYPES, type MediaType } from '../labels';
@@ -32,7 +33,7 @@ export async function searchMedia(
 		.select({
 			id: media.id,
 			type: media.type,
-			title: media.title,
+			title: titleSql(),
 			posterUrl: media.posterUrl,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
 			score

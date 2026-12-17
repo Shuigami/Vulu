@@ -1,5 +1,6 @@
 // The stats page (#103): totals, calendars and charts from the journal (activity_events), filtered
 // by media type and period. Days, weeks and hours are Paris time (TIMEZONE), like the calendar.
+import { titleSql } from './titles';
 import { and, desc, eq, gte, inArray, isNotNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { MEDIA_TYPES, type MediaType } from '../labels';
 import { currentMonth, shiftMonth, startOfToday, TIMEZONE } from './calendar';
@@ -207,7 +208,7 @@ export async function userStats(
 					day: sql<string>`to_char(${local}, 'YYYY-MM-DD')`,
 					time: sql<string>`to_char(${local}, 'HH24:MI')`,
 					mediaId: media.id,
-					title: media.title,
+					title: titleSql(),
 					posterUrl: entryPosterSql,
 					type: media.type,
 					kind: activityEvents.kind,

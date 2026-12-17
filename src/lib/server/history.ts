@@ -1,5 +1,6 @@
 // Viewing history (#175): the member's journal across works, newest first, by Paris day. Built
 // from activity_events (progress with `progress_after`, completions), nothing stored of its own.
+import { titleSql } from './titles';
 import { and, desc, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import type { MediaType } from '../labels';
 import { startOfToday } from './calendar';
@@ -93,7 +94,7 @@ export async function history(
 			unknown: unknownDate,
 			mediaId: media.id,
 			type: media.type,
-			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${media.title})`,
+			title: sql<string>`coalesce(${libraryEntries.edition} ->> 'title', ${titleSql()})`,
 			posterUrl: entryPosterSql,
 			// Which viewing a completion was (1 = the first): "Rewatch #1" from the second on
 			viewing: sql<number | null>`case when ${activityEvents.kind} = 'completed' then (

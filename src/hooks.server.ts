@@ -3,6 +3,7 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/app.ts';
+import { requestLocale } from '#lib/server/titles.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const session = building ? null : await auth.api.getSession({ headers: event.request.headers });
@@ -20,6 +21,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 			transformPageChunk: ({ html }) =>
 				html.replace('%vulu.theme%', theme).replace('%vulu.lang%', event.locals.locale)
 		});
-	// Serves /api/auth/* and passes every other request to SvelteKit.
-	return svelteKitHandler({ event, resolve: themed, auth, building });
+	// Serves /api/auth/* and passes every other request to SvelteKit; queries built while
+	// serving it read works in its language (#180), streamed promises included
+	return requestLocale.run(event.locals.locale, () =>
+		svelteKitHandler({ event, resolve: themed, auth, building })
+	);
 };

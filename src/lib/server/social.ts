@@ -1,4 +1,5 @@
 // Social: follows, public profiles and the activity feed of followed users.
+import { titleSql } from './titles';
 import { and, desc, eq, gte, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import { timeAgo } from './calendar';
@@ -85,7 +86,7 @@ export async function nowInProgress(db: Db, username: string, anonymousId: strin
 	const items = await db
 		.select({
 			type: media.type,
-			title: media.title,
+			title: titleSql(),
 			posterUrl: entryPosterSql,
 			progress: libraryEntries.progress,
 			bookUnit: libraryEntries.bookUnit,
@@ -159,7 +160,7 @@ export async function profileByUsername(db: Db, username: string, viewerId: stri
 		db
 			.select({
 				mediaId: media.id,
-				title: media.title,
+				title: titleSql(),
 				type: media.type,
 				posterUrl: entryPosterSql,
 				score: libraryEntries.score
@@ -236,7 +237,7 @@ export async function feed(
 			displayName: users.displayName,
 			avatarUrl: users.avatarUrl,
 			mediaId: media.id,
-			title: media.title,
+			title: titleSql(),
 			type: media.type,
 			posterUrl: media.posterUrl
 		})
