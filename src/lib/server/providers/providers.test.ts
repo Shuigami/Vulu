@@ -1166,6 +1166,51 @@ describe('provider ratings (#165)', () => {
 		expect(providerRating('openlibrary', 5, 5, RATING_MIN_VOTES - 1, 'u')).toEqual([]);
 	});
 
+	it('TMDB: a movie follows its French release, not "Released" after a premiere (#178)', async () => {
+		const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+		const movie = (release_dates: object[]) => ({
+			id: 1,
+			title: 'Avengers : Doomsday',
+			status: 'Released',
+			release_date: '2026-12-15',
+			poster_path: null,
+			backdrop_path: null,
+			release_dates: { results: release_dates }
+		});
+		const fr = (...dates: [number, string][]) => ({
+			iso_3166_1: 'FR',
+			release_dates: dates.map(([type, d]) => ({ type, release_date: `${d}T00:00:00.000Z` }))
+		});
+		const get = async (body: object) => {
+			const { fetch, calls } = fakeFetch([['/movie/1', () => json(body)]]);
+			const r = await createTmdbClient({ apiKey: 'k', fetch, limiter: noWait }).get('1', 'movie');
+			expect(new URL(calls[0].url).searchParams.get('append_to_response')).toContain(
+				'release_dates'
+			);
+			return r?.media;
+		};
+		// A premiere abroad, in theatres here tomorrow: not out yet
+		const soon = await get(
+			movie([
+				{ iso_3166_1: 'US', release_dates: [] },
+				fr([1, '2026-12-10'], [3, tomorrow], [4, '2027-03-01'])
+			])
+		);
+		expect([soon?.status, soon?.startDate, soon?.extra?.primaryRelease]).toEqual([
+			'announced',
+			tomorrow,
+			'2026-12-15'
+		]);
+		// Only digital here, already out
+		expect((await get(movie([fr([4, '2026-12-16'])])))?.status).toBe('finished');
+		// Nothing for France: the primary date
+		const none = await get(movie([]));
+		expect([none?.status, none?.startDate]).toEqual(['finished', '2026-12-15']);
+		expect((await get({ ...movie([fr([3, tomorrow])]), status: 'Canceled' }))?.status).toBe(
+			'cancelled'
+		);
+	});
+
 	it('TMDB: vote average and count from the details request', async () => {
 		const { fetch, calls } = fakeFetch([
 			[

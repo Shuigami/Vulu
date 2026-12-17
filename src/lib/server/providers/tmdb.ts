@@ -84,6 +84,10 @@ type Details = SearchItem & {
 	genres?: { id: number; name: string }[];
 	original_language?: string;
 	external_ids?: { imdb_id?: string | null; tvdb_id?: number | null };
+	// movie: dates per country, `type` 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV
+	release_dates?: {
+		results?: { iso_3166_1: string; release_dates: { type: number; release_date: string }[] }[];
+	};
 	alternative_titles?: {
 		titles?: { title: string; iso_3166_1: string }[];
 		results?: { title: string; iso_3166_1: string }[];
@@ -101,6 +105,39 @@ const STATUS: Record<string, ProviderMedia['media']['status']> = {
 	'Post Production': 'announced',
 	Pilot: 'announced'
 };
+
+/** The country whose release dates a movie follows (#178): the app's audience. */
+const RELEASE_COUNTRY = 'FR';
+
+/**
+ * A movie's release in RELEASE_COUNTRY (#178): its first theatrical date, else its first digital
+ * one, as YYYY-MM-DD; null when TMDB has none for the country.
+ */
+export function countryRelease(d: Pick<Details, 'release_dates'>, country = RELEASE_COUNTRY) {
+	const dates =
+		d.release_dates?.results?.find((r) => r.iso_3166_1 === country)?.release_dates ?? [];
+	const first = (types: number[]) =>
+		dates
+			.filter((x) => types.includes(x.type) && x.release_date)
+			.map((x) => x.release_date.slice(0, 10))
+			.sort()[0] ?? null;
+	return first([2, 3]) ?? first([4]);
+}
+
+/**
+ * A movie's status from its release date (#178), not TMDB's, which says Released after any
+ * premiere anywhere: announced before the date, finished from it. Cancelled and undated ones
+ * keep TMDB's.
+ */
+export function movieStatus(
+	tmdbStatus: string | null,
+	release: string | null,
+	today: string
+): ProviderMedia['media']['status'] {
+	if (tmdbStatus === 'Canceled') return 'cancelled';
+	if (release) return release > today ? 'announced' : 'finished';
+	return (tmdbStatus ? STATUS[tmdbStatus] : null) ?? null;
+}
 
 // Movie jobs kept, in the order shown; TV shows keep their creators only
 const JOBS: Record<string, CrewRole> = {
@@ -318,7 +355,7 @@ export function createTmdbClient(opts: {
 		async get(id, type) {
 			const k = kind(type);
 			const d = await get<Details>(`/${k}/${encodeURIComponent(id)}`, {
-				append_to_response: `external_ids,alternative_titles,${k === 'movie' ? 'credits' : 'aggregate_credits'}`
+				append_to_response: `external_ids,alternative_titles,${k === 'movie' ? 'credits,release_dates' : 'aggregate_credits'}`
 			});
 			if (!d) return null;
 			const isMovie = k === 'movie';
@@ -327,6 +364,8 @@ export function createTmdbClient(opts: {
 			const alternatives = d.alternative_titles?.titles ?? d.alternative_titles?.results ?? [];
 			const imdb = d.external_ids?.imdb_id;
 			const tvdb = d.external_ids?.tvdb_id;
+			// Movies follow their French release (#178); the primary one stays in `extra`
+			const release = isMovie ? (countryRelease(d) ?? d.release_date ?? null) : null;
 
 			return {
 				media: {
@@ -334,8 +373,10 @@ export function createTmdbClient(opts: {
 					title,
 					originalTitle: original !== title ? original : null,
 					overview: plainText(d.overview),
-					status: (d.status ? STATUS[d.status] : null) ?? null,
-					startDate: d.release_date || d.first_air_date || null,
+					status: isMovie
+						? movieStatus(d.status, release || null, new Date().toISOString().slice(0, 10))
+						: ((d.status ? STATUS[d.status] : null) ?? null),
+					startDate: (isMovie ? release : d.first_air_date) || null,
 					endDate: isMovie ? null : d.status === 'Ended' ? (d.last_air_date ?? null) : null,
 					posterUrl: image(d.poster_path, 'w780'),
 					backdropUrl: image(d.backdrop_path, 'w1280'),
@@ -346,6 +387,9 @@ export function createTmdbClient(opts: {
 					extra: {
 						genres: d.genres?.map((g) => g.name) ?? [],
 						originalLanguage: d.original_language ?? null,
+						...(isMovie && d.release_date && d.release_date !== release
+							? { primaryRelease: d.release_date }
+							: {}),
 						credits: credits(d),
 						ratings: providerRating(
 							'tmdb',
