@@ -58,8 +58,14 @@ async function entriesOf(db: Db, viewerId: string, ids: number[]) {
 }
 
 /** Works related to a catalogue work: its source, adaptations, saga, sequels and spin-offs. */
-export async function relatedWorks(db: Db, boss: PgBoss, mediaId: number, viewerId: string) {
-	const { results } = await requestJob<RelatedOutput>(boss, QUEUES.related, { mediaId }, 20000);
+export async function relatedWorks(
+	db: Db,
+	boss: PgBoss,
+	mediaId: number,
+	viewerId: string,
+	timeout = 20000
+) {
+	const { results } = await requestJob<RelatedOutput>(boss, QUEUES.related, { mediaId }, timeout);
 	const known = await knownIds(db, results);
 	const entries = await entriesOf(db, viewerId, [...new Set(known.values())]);
 	return arrangeRelated(results, mediaId, known, entries);

@@ -334,6 +334,8 @@ export default {
 		open: 'Open the page',
 		notInterested: 'Not interested any more',
 		interested: 'Interested again',
+		notForMe: 'Not for me',
+		forSuggestions: 'Suggest it again',
 		add: 'Add to the library as',
 		signIn: 'Sign in to track'
 	},
@@ -494,7 +496,6 @@ export default {
 				: `${unit[0].toUpperCase()}${unit.slice(1)}s ${first} to ${total} will be counted as ${seen}.`;
 		},
 		statusFailed: 'The status could not be changed.',
-		because: (title: string) => `Because you liked ${title}`,
 		types: 'Tracked types',
 		hero: 'Everything you watch and read,',
 		heroAccent: 'in one place.',
@@ -527,6 +528,12 @@ export default {
 		trendingDown: 'Trends are unavailable for now.',
 		discover: 'Picked for you',
 		discoverLoading: 'Loading suggestions',
+		becauseYou: (title: string, read: boolean) =>
+			`Because you ${read ? 'read' : 'watched'} ${title}`,
+		continueSaga: 'Continue the saga',
+		sagaLoading: 'Loading what comes next',
+		planned: 'Your planned list',
+		plannedSince: (date: string) => `Planned since ${date}`,
 		comingSoon: 'Coming soon',
 		comingSoonLoading: 'Loading upcoming releases',
 		announced: 'Announced',

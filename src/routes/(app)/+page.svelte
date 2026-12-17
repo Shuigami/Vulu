@@ -24,7 +24,7 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
-	import { workmenu } from '#lib/work-menu.svelte.ts';
+	import { dismissedHere, workmenu } from '#lib/work-menu.svelte.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { seasonPosition } from '#lib/seasons.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
@@ -223,13 +223,20 @@
 		delete removed[e.id];
 	}
 	// +1 reloads the page data: keep the first provider lists, or every shelf would load again
-	const { trending, discoveries, comingSoon } = untrack(() => data);
+	const { trending, discoveries, comingSoon, because, saga } = untrack(() => data);
 	let trendType = $state<(typeof MEDIA_TYPES)[number]>('movie');
+	// "Not for me" (#176) leaves the shelves at once: they keep their first lists
+	const kept = <T extends { provider: string; externalId: string }>(items: T[]) =>
+		items.filter((r) => !dismissedHere.has(`${r.provider}:${r.externalId}`));
+	// Members with a library see their suggestions first, trending lower (#176)
+	const hasLibrary = $derived(!!data.user && (data.entries.length > 0 || data.planned.length > 0));
 	const shelf = (items: DiscoverItem[]) =>
-		items.map((r) => ({
+		kept(items).map((r) => ({
 			...r,
 			key: `${r.provider}:${r.externalId}`,
-			note: r.because ? m.home.because(r.because) : (r.year?.toString() ?? '')
+			note: r.because
+				? m.home.becauseYou(r.because, r.becauseType === 'manga' || r.becauseType === 'book')
+				: (r.year?.toString() ?? '')
 		}));
 </script>
 
@@ -509,37 +516,7 @@
 		{/if}
 	{/if}
 
-	<section aria-labelledby="trending" class="flex flex-col gap-2.5 sm:gap-4">
-		<div
-			class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4"
-		>
-			<h2 id="trending" class="h2">{m.home.trending}</h2>
-			<!-- Radios like the media page statuses: a row of <button>s does not scroll on iOS Safari -->
-			<div class="scroll-row" role="radiogroup" aria-label={m.home.trendingType} use:edgefade>
-				{#each MEDIA_TYPES as t (t)}
-					<label
-						class="relative chip cursor-pointer has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
-						><input
-							type="radio"
-							name="trendType"
-							value={t}
-							bind:group={trendType}
-							class="sr-only"
-						/>{m.typePlural[t]}</label
-					>
-				{/each}
-			</div>
-		</div>
-		{#await trending[trendType]}
-			<ShelfSkeleton label={m.home.trendingLoading} />
-		{:then list}
-			{#if list?.length}
-				<MediaShelf items={shelf(list)} label={m.home.trendingLabel(m.typePlural[trendType])} />
-			{:else}
-				<p class="text-muted">{m.home.trendingDown}</p>
-			{/if}
-		{/await}
-	</section>
+	{#if !hasLibrary}{@render trendingShelf()}{/if}
 
 	{#await discoveries}
 		<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
@@ -554,6 +531,61 @@
 			</section>
 		{/if}
 	{/await}
+
+	{#await because then b}
+		{#if b && kept(b.items).length}
+			<section aria-labelledby="because" class="flex flex-col gap-2.5 sm:gap-4">
+				<h2 id="because" class="h2">
+					{m.home.becauseYou(b.title, b.type === 'manga' || b.type === 'book')}
+				</h2>
+				<MediaShelf
+					items={kept(b.items).map((r) => ({
+						...r,
+						key: `${r.provider}:${r.externalId}`,
+						note: r.year?.toString() ?? ''
+					}))}
+					label={m.home.becauseYou(b.title, b.type === 'manga' || b.type === 'book')}
+				/>
+			</section>
+		{/if}
+	{/await}
+
+	{#if data.user}
+		{#await saga}
+			<section aria-labelledby="saga" class="flex flex-col gap-2.5 sm:gap-4">
+				<h2 id="saga" class="h2">{m.home.continueSaga}</h2>
+				<ShelfSkeleton label={m.home.sagaLoading} noteLines={2} />
+			</section>
+		{:then list}
+			{#if list && kept(list).length}
+				<section aria-labelledby="saga" class="flex flex-col gap-2.5 sm:gap-4">
+					<h2 id="saga" class="h2">{m.home.continueSaga}</h2>
+					<MediaShelf
+						items={kept(list).map((r) => ({
+							...r,
+							key: `${r.provider}:${r.externalId}`,
+							note: m.home.sequelOf(r.after)
+						}))}
+						label={m.home.continueSaga}
+					/>
+				</section>
+			{/if}
+		{/await}
+	{/if}
+
+	{#if data.planned.length}
+		<section aria-labelledby="planned" class="flex flex-col gap-2.5 sm:gap-4">
+			<h2 id="planned" class="h2">{m.home.planned}</h2>
+			<MediaShelf
+				items={data.planned.map((p) => ({
+					...p,
+					key: String(p.mediaId),
+					note: m.home.plannedSince(p.since)
+				}))}
+				label={m.home.planned}
+			/>
+		</section>
+	{/if}
 
 	{#await comingSoon}
 		<section aria-labelledby="coming-soon" class="flex flex-col gap-2.5 sm:gap-4">
@@ -580,6 +612,8 @@
 			</section>
 		{/if}
 	{/await}
+
+	{#if hasLibrary}{@render trendingShelf()}{/if}
 
 	{#if data.popular.length}
 		<section aria-labelledby="popular" class="flex flex-col gap-2.5 sm:gap-4">
@@ -703,3 +737,37 @@
 		</section>
 	{/if}
 </div>
+
+{#snippet trendingShelf()}
+	<section aria-labelledby="trending" class="flex flex-col gap-2.5 sm:gap-4">
+		<div
+			class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4"
+		>
+			<h2 id="trending" class="h2">{m.home.trending}</h2>
+			<!-- Radios like the media page statuses: a row of <button>s does not scroll on iOS Safari -->
+			<div class="scroll-row" role="radiogroup" aria-label={m.home.trendingType} use:edgefade>
+				{#each MEDIA_TYPES as t (t)}
+					<label
+						class="relative chip cursor-pointer has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
+						><input
+							type="radio"
+							name="trendType"
+							value={t}
+							bind:group={trendType}
+							class="sr-only"
+						/>{m.typePlural[t]}</label
+					>
+				{/each}
+			</div>
+		</div>
+		{#await trending[trendType]}
+			<ShelfSkeleton label={m.home.trendingLoading} />
+		{:then list}
+			{#if list?.length}
+				<MediaShelf items={shelf(list)} label={m.home.trendingLabel(m.typePlural[trendType])} />
+			{:else}
+				<p class="text-muted">{m.home.trendingDown}</p>
+			{/if}
+		{/await}
+	</section>
+{/snippet}

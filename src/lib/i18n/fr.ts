@@ -316,6 +316,8 @@ const fr: Messages = {
 		open: 'Ouvrir la fiche',
 		notInterested: 'Ne plus m’intéresser',
 		interested: 'M’intéresse à nouveau',
+		notForMe: 'Pas pour moi',
+		forSuggestions: 'Le suggérer à nouveau',
 		add: 'Ajouter à la bibliothèque comme',
 		signIn: 'Se connecter pour suivre'
 	},
@@ -472,7 +474,6 @@ const fr: Messages = {
 			return `Les ${unit}s ${first} à ${total} seront compté${feminine ? 'es' : 's'} comme ${seen}s.`;
 		},
 		statusFailed: 'Le statut n’a pas pu être changé.',
-		because: (title) => `Parce que tu as aimé ${title}`,
 		types: 'Types suivis',
 		hero: 'Tout ce que tu regardes et lis,',
 		heroAccent: 'au même endroit.',
@@ -507,6 +508,11 @@ const fr: Messages = {
 		trendingDown: 'Tendances indisponibles pour le moment.',
 		discover: 'Découvertes pour toi',
 		discoverLoading: 'Chargement des découvertes',
+		becauseYou: (title, read) => `Parce que tu as ${read ? 'lu' : 'vu'} ${title}`,
+		continueSaga: 'Continuer la saga',
+		sagaLoading: 'Chargement de la suite',
+		planned: 'Ta liste à voir',
+		plannedSince: (date) => `Prévu depuis ${date}`,
 		comingSoon: 'Bientôt',
 		comingSoonLoading: 'Chargement des sorties à venir',
 		announced: 'Annoncé',

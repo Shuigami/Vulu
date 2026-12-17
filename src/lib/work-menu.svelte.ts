@@ -5,6 +5,7 @@
  * press leaves time for it), so the menu opens at once with the right choices.
  */
 import { resolve } from '$app/paths';
+import { SvelteSet } from 'svelte/reactivity';
 import { haptic } from './haptics';
 import type { MediaType } from './labels';
 import { longpress, type PressPoint } from './longpress';
@@ -40,6 +41,8 @@ export type OpenMenu = {
 	returnTo: HTMLElement | null;
 	/** The viewer's entry; null when the work is not in their library (or signed out). */
 	entry: MenuEntry | null;
+	/** Set aside with "Not for me" (#176). */
+	dismissed: boolean;
 };
 
 export const workMenu = $state<{ open: OpenMenu | null; signedIn: boolean }>({
@@ -47,22 +50,29 @@ export const workMenu = $state<{ open: OpenMenu | null; signedIn: boolean }>({
 	signedIn: false
 });
 
+type Fetched = { entry: MenuEntry | null; dismissed: boolean };
 /** Entries fetched lately, by work: a few seconds, so a change made elsewhere shows. */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, never rendered
-const cache = new Map<number, { at: number; entry: Promise<MenuEntry | null> }>();
+const cache = new Map<number, { at: number; entry: Promise<Fetched> }>();
 const FRESH_MS = 5000;
 
-function fetchEntry(mediaId: number): Promise<MenuEntry | null> {
+function fetchEntry(mediaId: number): Promise<Fetched> {
 	const hit = cache.get(mediaId);
 	if (hit && performance.now() - hit.at < FRESH_MS) return hit.entry;
 	const entry = fetch(`${resolve('entry')}?media=${mediaId}`)
 		.then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-		.then((d: { entry: MenuEntry | null }) => d.entry);
+		.then((d: Fetched) => ({ entry: d.entry, dismissed: !!d.dismissed }));
 	// A failure is not kept: the next press asks again
 	entry.catch(() => cache.delete(mediaId));
 	cache.set(mediaId, { at: performance.now(), entry });
 	return entry;
 }
+
+/**
+ * Works set aside with "Not for me" on this page (#176), by `provider:externalId`: the home
+ * shelves keep their first lists over reloads, so they leave these out themselves.
+ */
+export const dismissedHere = new SvelteSet<string>();
 
 /** After a change: the next menu reads the entry again. */
 export const forgetEntries = () => cache.clear();
@@ -88,11 +98,14 @@ export async function openWorkMenu(work: MenuWork, card: HTMLElement, via: Press
 			: (card.querySelector<HTMLElement>('a, button') ?? card);
 	const anchor = unscaled(card);
 	if (via === 'touch') haptic('tap');
-	let entry: MenuEntry | null = null;
+	let fetched: Fetched = { entry: null, dismissed: false };
 	if (workMenu.signedIn && work.mediaId !== null)
 		// Unreadable (offline): the menu offers adding, which changes the status if it is there
-		entry = await fetchEntry(work.mediaId).catch(() => null);
-	workMenu.open = { work, via, anchor, returnTo, entry };
+		fetched = await fetchEntry(work.mediaId).catch(() => fetched);
+	const dismissed =
+		fetched.dismissed ||
+		(!!work.provider && dismissedHere.has(`${work.provider}:${work.externalId}`));
+	workMenu.open = { work, via, anchor, returnTo, entry: fetched.entry, dismissed };
 }
 
 export type WorkMenuOptions = {
