@@ -578,6 +578,7 @@ const fr: Messages = {
 			'Rien ici pour l’instant. Cherche des membres depuis la barre de recherche et abonne-toi pour voir ce qu’ils regardent et lisent.'
 	},
 	calendar: {
+		days: 'Jours avec des sorties',
 		intro: 'Prochains épisodes des séries et anime que tu suis · heure de Paris',
 		view: 'Affichage',
 		list: 'Liste',
@@ -1072,6 +1073,9 @@ const fr: Messages = {
 		appearance: 'Apparence',
 		themes: { system: 'Système', light: 'Clair', dark: 'Sombre' },
 		systemHelp: '« Système » suit le réglage clair ou sombre de ton appareil.',
+		layout: 'Largeur des pages',
+		layouts: { normal: 'Normale', wide: 'Toute la fenêtre' },
+		layoutHelp: 'Sur cet appareil. « Toute la fenêtre » occupe toute la largeur des grands écrans.',
 		haptics: 'Vibrations',
 		hapticsHelp: 'Un léger retour quand tu touches un bouton, sur cet appareil.',
 		try: 'Tester',
@@ -1223,6 +1227,10 @@ const fr: Messages = {
 		toMarkEpisode: ' pour marquer cet épisode comme vu et le noter.',
 		community: 'Note des membres',
 		noRating: 'Pas encore de note.',
+		ratingsTitle: 'Notes',
+		byStars: 'Notes des membres par étoiles',
+		starRow: (stars, n) =>
+			`${stars} ${s(stars, 'étoile', 'étoiles')} : ${n} ${s(n, 'note', 'notes')}`,
 		neighbours: 'Épisodes voisins',
 		inSeason: 'Dans cette saison',
 		thisEpisode: 'cet épisode',
@@ -1255,7 +1263,6 @@ const fr: Messages = {
 		spoiler: 'Spoiler : touche pour voir',
 		hiddenTitle: (n) => `Épisode ${n}, titre masqué`,
 		markAll: 'Marquer toute la série comme vue',
-		pickWhere: 'Choisis directement où tu en es.',
 		freeAccount: 'Crée un compte gratuit pour suivre cette œuvre.',
 		already: (read) => (read ? 'Déjà lu' : 'Déjà vu'),
 		hide: 'Masquer de mon profil',

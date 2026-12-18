@@ -38,6 +38,20 @@
 			document.cookie = `theme=${value}; path=/; max-age=31536000; samesite=lax`;
 		}
 	}
+
+	// Page width: the `layout` cookie (read by hooks.server.ts), applied at once through data-layout
+	let wide = $derived(data.wide);
+	function setWide(value: boolean) {
+		wide = value;
+		const root = document.documentElement;
+		if (value) {
+			root.dataset.layout = 'wide';
+			document.cookie = 'layout=wide; path=/; max-age=31536000; samesite=lax';
+		} else {
+			delete root.dataset.layout;
+			document.cookie = 'layout=; path=/; max-age=0; samesite=lax';
+		}
+	}
 </script>
 
 <section class="flex flex-col gap-3 card p-5 max-sm:p-4" aria-labelledby="theme-title">
@@ -56,6 +70,19 @@
 	<p class="text-[13px] text-muted">
 		{m.settings.systemHelp}
 	</p>
+	<h3 id="layout-title" class="mt-2 font-semibold">{m.settings.layout}</h3>
+	<div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="layout-title">
+		{#each [false, true] as w (w)}
+			<button
+				type="button"
+				role="radio"
+				aria-checked={wide === w}
+				class={wide === w ? 'chip-on' : 'chip'}
+				onclick={() => setWide(w)}>{m.settings.layouts[w ? 'wide' : 'normal']}</button
+			>
+		{/each}
+	</div>
+	<p class="text-[13px] text-muted">{m.settings.layoutHelp}</p>
 	<label class="flex min-h-11 items-start gap-2.5 text-sm">
 		<input
 			type="checkbox"

@@ -78,6 +78,7 @@
 		!sliding.active && (opening.active || navigating.to?.route.id === '/(app)/media/[id]')
 	);
 	let showSkeleton = $state(false);
+	let headerHeight = $state(0);
 	$effect(() => {
 		if (!loadingMedia) return void (showSkeleton = false);
 		const id = navigating.to?.params?.id;
@@ -181,9 +182,18 @@
 	}}
 />
 
-<header class="border-b border-line">
+<!-- On media pages the backdrop runs up under the header (no line between them): its height
+	 lets the page pull the picture up -->
+<header
+	bind:offsetHeight={headerHeight}
+	class="relative z-40 border-b {page.route.id === '/(app)/media/[id]' || showSkeleton
+		? 'border-transparent'
+		: 'border-line'}"
+>
 	<!-- Phones: one line (logo, magnifier, avatar); the magnifier swaps it for the search field -->
-	<div class="mx-auto flex max-w-6xl items-center gap-x-3 px-4 py-3 sm:px-6 md:gap-x-7 md:py-3.5">
+	<div
+		class="mx-auto flex max-w-(--page-w) items-center gap-x-3 px-4 py-3 sm:px-6 md:gap-x-7 md:py-3.5"
+	>
 		<a
 			href={resolve('')}
 			class="font-display text-[26px] font-extrabold tracking-tight text-ink no-underline {searchUi.open
@@ -298,7 +308,10 @@
 	</div>
 </header>
 
-<main class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
+<main
+	class="mx-auto max-w-(--page-w) px-4 py-10 sm:px-6 sm:py-12"
+	style:--header-h={headerHeight ? `${headerHeight}px` : undefined}
+>
 	{#if showSkeleton}
 		<MediaSkeleton />
 	{:else}
@@ -307,7 +320,7 @@
 </main>
 
 <footer
-	class="mx-auto max-w-6xl border-t border-line px-4 pt-8 pb-36 text-xs text-muted sm:px-6 md:pb-12"
+	class="mx-auto max-w-(--page-w) border-t border-line px-4 pt-8 pb-36 text-xs text-muted sm:px-6 md:pb-12"
 >
 	<!-- The TMDB attribution sits on the privacy page, under Sources -->
 	<div class="flex flex-wrap items-center justify-between gap-3">

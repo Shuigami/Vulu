@@ -5,6 +5,7 @@
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
+	import { edgefade } from '#lib/edgefade.ts';
 	import type { MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
@@ -95,35 +96,80 @@
 
 	{#if data.view === 'list'}
 		{#if data.days.length}
+			<!-- The days ahead with releases at a glance, a dot per type; a tap jumps to the day -->
+			<nav aria-label={m.calendar.days} class="scroll-row max-w-3xl" use:edgefade>
+				{#each data.days as day (day.key)}
+					{@const [weekday, dayNumber] = day.label.split(' ')}
+					{@const types = [...new Set(day.items.map((e) => e.type))].slice(0, 3)}
+					<a
+						href="#day-{day.key}"
+						class="flex w-14 flex-col items-center gap-1 rounded-2xl border py-2 no-underline {day.key ===
+						data.today
+							? 'border-accent bg-accent text-on-accent'
+							: 'border-line bg-surface text-ink hover:border-muted'}"
+					>
+						<span class="text-[11px] font-semibold opacity-80">{weekday.slice(0, 3)}</span>
+						<span class="font-display text-lg leading-none font-extrabold">{dayNumber}</span>
+						<span class="flex h-1.5 gap-0.5" aria-hidden="true">
+							{#each types as t (t)}<span
+									class="size-1.5 rounded-full {day.key === data.today ? 'bg-on-accent' : dot[t]}"
+								></span>{/each}
+						</span>
+					</a>
+				{/each}
+			</nav>
 			<ol class="flex max-w-3xl flex-col gap-7">
 				{#each data.days as day, i (day.key)}
 					{@const [weekday, dayNumber, month] = day.label.split(' ')}
-					<li class="flex flex-wrap gap-x-6 gap-y-3" aria-labelledby="day-{day.key}">
-						<h2 id="day-{day.key}" class="w-24 shrink-0">
+					<li
+						class="flex scroll-mt-24 flex-wrap gap-x-6 gap-y-3"
+						id="day-{day.key}"
+						aria-labelledby="day-title-{day.key}"
+					>
+						<!-- Phones: one line above the day's releases; wider: a column beside them -->
+						<h2
+							id="day-title-{day.key}"
+							class="flex w-full items-baseline gap-1.5 sm:block sm:w-24 sm:shrink-0"
+						>
 							<span class="block eyebrow {i === 0 ? 'text-accent-ink' : ''}">{weekday}</span>
-							<span class="block font-display text-[40px] leading-none font-bold">{dayNumber}</span>
+							<span
+								class="block font-display leading-none font-bold max-sm:text-sm max-sm:font-semibold sm:text-[40px]"
+								>{dayNumber}</span
+							>
 							<span class="block text-[13px] font-normal text-muted">{month}</span>
 						</h2>
-						<ul class="flex min-w-0 flex-[1_1_400px] flex-col gap-2">
+						<ul class="flex min-w-0 flex-[1_1_400px] flex-col">
 							{#each day.items as item (item.key)}
+								<!-- A timeline: the time, a dot of the type's colour on the line, the work -->
 								<li
-									class="flex items-center gap-3.5 card rounded-[14px] py-2.5 pr-4 pl-2.5"
+									class="flex items-stretch gap-3"
 									use:workmenu={{ work: workOf({ ...item, title: item.mediaTitle }) }}
 								>
-									<Poster src={item.posterUrl} title={item.mediaTitle} class="w-11 rounded-lg" />
-									<div class="min-w-0 flex-1">
-										<a
-											href={resolve('/(app)/media/[id]', { id: String(item.mediaId) })}
-											class="text-base font-semibold text-ink no-underline hover:underline"
-											>{item.mediaTitle}</a
-										>
-										<p class="text-[13px] text-muted">
-											{item.episode}{item.episodeTitle ? ` · ${item.episodeTitle}` : ''} · {m.type[
+									<span
+										class="w-12 shrink-0 pt-4 text-right font-display text-[15px] font-bold tabular-nums"
+										>{item.time ?? ''}</span
+									>
+									<span aria-hidden="true" class="relative w-0.5 shrink-0 bg-line">
+										<span
+											class="absolute top-5.5 -left-1 size-2.5 rounded-full ring-4 ring-bg {dot[
 												item.type
-											]}
-										</p>
+											]}"
+										></span>
+									</span>
+									<div class="flex min-w-0 flex-1 items-center gap-3 py-2">
+										<Poster src={item.posterUrl} title={item.mediaTitle} class="w-11 rounded-lg" />
+										<div class="min-w-0 flex-1">
+											<a
+												href={resolve('/(app)/media/[id]', { id: String(item.mediaId) })}
+												class="text-base font-semibold text-ink no-underline hover:underline"
+												>{item.mediaTitle}</a
+											>
+											<p class="text-[13px] text-muted">
+												{item.episode}{item.episodeTitle ? ` · ${item.episodeTitle}` : ''} · {m
+													.type[item.type]}
+											</p>
+										</div>
 									</div>
-									{#if item.time}<span class="font-semibold tabular-nums">{item.time}</span>{/if}
 								</li>
 							{/each}
 						</ul>

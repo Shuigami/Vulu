@@ -21,8 +21,19 @@
 		externalId?: string;
 		/** Small line under the title. */
 		note?: string;
+		/** Short label over the poster's corner (a release date). */
+		badge?: string;
 	};
-	let { items, label }: { items: Item[]; label: string } = $props();
+	let {
+		items,
+		label,
+		ranked = false
+	}: {
+		items: Item[];
+		label: string;
+		/** A chart: large outlined numbers beside the posters. */
+		ranked?: boolean;
+	} = $props();
 	// Long press (#151): the status menu, adding a provider result imports it first
 	const menuWork = (i: Item): MenuWork => ({
 		mediaId: i.mediaId,
@@ -65,9 +76,29 @@
 	}
 </script>
 
-{#snippet poster(i: Item)}
+{#snippet poster(i: Item, index: number)}
+	<div class="relative">
+		{#if ranked}
+			<!-- The poster covers the number's right edge -->
+			<span
+				aria-hidden="true"
+				class="pointer-events-none absolute right-[calc(100%-0.75rem)] bottom-0 z-10 font-display text-[80px] leading-[0.74] font-extrabold tracking-tighter text-bg [-webkit-text-stroke:2px_var(--c-muted)] sm:text-[92px]"
+				>{index + 1}</span
+			>
+		{/if}
+		{@render image(i)}
+		{#if i.badge}
+			<span
+				class="absolute top-1.5 left-1.5 rounded-md bg-bg/90 px-1.5 py-0.5 text-[11px] font-bold text-ink backdrop-blur"
+				>{i.badge}</span
+			>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet image(i: Item)}
 	<!-- The shimmer stays under the poster until it has faded in -->
-	<div class="shimmer rounded-[10px]">
+	<div class="relative shimmer rounded-[10px]">
 		{#if rank.has(i.key)}
 			<Poster
 				src={i.posterUrl}
@@ -89,7 +120,14 @@
 	use:edgefade
 >
 	{#each items as i, index (i.key)}
-		<li class="w-[118px] shrink-0 snap-start sm:w-[132px]" use:nearby={i.key}>
+		<li
+			class="shrink-0 snap-start {ranked
+				? index < 9
+					? 'w-[162px] pl-11 sm:w-[184px] sm:pl-13'
+					: 'w-[200px] pl-20 sm:w-[228px] sm:pl-24'
+				: 'w-[118px] sm:w-[132px]'}"
+			use:nearby={i.key}
+		>
 			{#if i.mediaId !== null}
 				<a
 					href={resolve('/(app)/media/[id]', { id: String(i.mediaId) })}
@@ -97,7 +135,7 @@
 					onclick={() => browseFrom(index)}
 					use:workmenu={{ work: menuWork(i) }}
 				>
-					{@render poster(i)}
+					{@render poster(i, index)}
 					<span class={caption}>
 						<span class="line-clamp-2 font-semibold group-hover:underline">{i.title}</span>
 						{#if i.note}<span class="line-clamp-2 text-muted">{i.note}</span>{/if}
@@ -133,7 +171,7 @@
 						}}
 						use:workmenu={{ work: menuWork(i) }}
 					>
-						{@render poster(i)}
+						{@render poster(i, index)}
 						<span class={caption}>
 							<span class="line-clamp-2 font-semibold group-hover:underline">{i.title}</span>
 							{#if i.note}<span class="line-clamp-2 text-muted">{i.note}</span>{/if}

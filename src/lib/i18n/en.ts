@@ -600,6 +600,7 @@ export default {
 			'Nothing here yet. Find members from the search bar and follow them to see what they watch and read.'
 	},
 	calendar: {
+		days: 'Days with releases',
 		intro: 'Next episodes of the shows and anime you follow · Paris time',
 		view: 'View',
 		list: 'List',
@@ -1034,6 +1035,9 @@ export default {
 		appearance: 'Appearance',
 		themes: { system: 'System', light: 'Light', dark: 'Dark' },
 		systemHelp: '“System” follows your device’s light or dark setting.',
+		layout: 'Page width',
+		layouts: { normal: 'Normal', wide: 'Whole window' },
+		layoutHelp: 'On this device. “Whole window” uses all the width of large screens.',
 		haptics: 'Vibrations',
 		hapticsHelp: 'A light feedback when you tap a button, on this device.',
 		try: 'Try',
@@ -1246,6 +1250,10 @@ export default {
 		toMarkEpisode: ' to mark this episode as seen and rate it.',
 		community: 'Members’ rating',
 		noRating: 'No rating yet.',
+		ratingsTitle: 'Ratings',
+		byStars: 'Members’ ratings by stars',
+		starRow: (stars: number, n: number) =>
+			`${stars} ${stars === 1 ? 'star' : 'stars'}: ${n} ${n === 1 ? 'rating' : 'ratings'}`,
 		neighbours: 'Neighbouring episodes',
 		inSeason: 'In this season',
 		thisEpisode: 'this episode',
@@ -1278,7 +1286,6 @@ export default {
 		spoiler: 'Spoiler: tap to reveal',
 		hiddenTitle: (n: number) => `Episode ${n}, title hidden`,
 		markAll: 'Mark the whole show as seen',
-		pickWhere: 'Pick where you are right away.',
 		freeAccount: 'Create a free account to track this work.',
 		already: (read: boolean): string => (read ? 'Already read' : 'Already seen'),
 		hide: 'Hide from my profile',

@@ -245,9 +245,11 @@
 
 <div class="flex flex-col gap-3 sm:gap-10">
 	{#if !data.user}
-		<!-- Signed out: say what Vulu is before the shelves -->
-		<section class="flex flex-col gap-8 pb-4 sm:gap-10 sm:pb-2">
-			<div class="flex max-w-2xl flex-col gap-5">
+		<!-- Signed out: say what Vulu is, and show it, before the shelves -->
+		<section
+			class="grid items-center gap-8 pb-4 sm:gap-10 sm:pb-2 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-14"
+		>
+			<div class="flex flex-col gap-5">
 				<ul class="flex flex-wrap gap-2" aria-label={m.home.types}>
 					{#each MEDIA_TYPES as t (t)}
 						<li><TypeTag type={t} label={m.typePlural[t]} /></li>
@@ -267,11 +269,65 @@
 					{m.home.importFrom}
 				</p>
 			</div>
-			<ul class="grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
-				{#each m.home.pitches as p (p.title)}
-					<li class="flex flex-col gap-1.5 card p-5 max-sm:p-4">
-						<h2 class="font-display text-lg font-bold">{p.title}</h2>
-						<p class="text-muted">{p.text}</p>
+			<!-- Each pitch with a glimpse of the screen it describes (drawn, not live: aria-hidden) -->
+			<ul class="flex flex-col gap-3">
+				{#each m.home.pitches as p, i (p.title)}
+					<li
+						class="flex flex-col gap-3 card p-4 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.35)] sm:flex-row sm:items-center sm:gap-5 lg:max-xl:flex-col lg:max-xl:items-start lg:max-xl:gap-3 {i ===
+						1
+							? 'lg:ml-10'
+							: ''}"
+					>
+						<div aria-hidden="true" class="w-full shrink-0 sm:w-56">
+							{#if i === 0}
+								<div class="flex items-center gap-3">
+									<span class="h-16 w-11 shrink-0 rounded-md bg-anime/35"></span>
+									<span class="flex min-w-0 flex-1 flex-col gap-1.5">
+										<span class="flex items-center justify-between gap-2">
+											<span class="truncate text-sm font-semibold">Frieren</span>
+											<span
+												class="rounded-full bg-accent px-1.5 text-[11px] font-bold text-on-accent"
+												>{m.home.newEpisodes(2)}</span
+											>
+										</span>
+										<span class="h-1.5 rounded-full bg-surface-2"
+											><span class="block h-full w-1/2 rounded-full bg-anime"></span></span
+										>
+										<span class="flex items-center justify-between text-xs text-muted"
+											>14 / 28<span
+												class="rounded-lg bg-accent px-2.5 py-0.5 font-display text-sm font-extrabold text-on-accent"
+												>+1</span
+											></span
+										>
+									</span>
+								</div>
+							{:else if i === 1}
+								<span class="flex flex-col gap-1.5 text-sm">
+									<span class="flex items-baseline gap-3"
+										><span class="font-display font-extrabold text-tv tabular-nums">21:00</span
+										><span class="truncate">Severance <span class="text-muted">S3E2</span></span
+										></span
+									>
+									<span class="flex items-baseline gap-3"
+										><span class="font-display font-extrabold text-anime tabular-nums">23:30</span
+										><span class="truncate">Dandadan <span class="text-muted">S3E1</span></span
+										></span
+									>
+								</span>
+							{:else}
+								<span class="flex items-center gap-1.5">
+									<span class="h-14 w-10 rounded-md bg-movie/35"></span>
+									<span class="h-14 w-10 rounded-md bg-book/35"></span>
+									<span class="h-14 w-10 rounded-md bg-manga/35"></span>
+									<span class="h-14 w-10 rounded-md bg-tv/35"></span>
+									<span class="ml-1 text-xl text-accent-ink">★</span>
+								</span>
+							{/if}
+						</div>
+						<div class="flex flex-col gap-1">
+							<h2 class="font-display text-base font-bold">{p.title}</h2>
+							<p class="text-sm text-muted">{p.text}</p>
+						</div>
 					</li>
 				{/each}
 			</ul>
@@ -613,12 +669,8 @@
 					items={list.map((r) => ({
 						...r,
 						key: `${r.provider}:${r.externalId}`,
-						note: [
-							r.release,
-							r.sequelOf ? m.home.sequelOf(r.sequelOf) : r.by ? m.home.by(r.by) : null
-						]
-							.filter(Boolean)
-							.join(' · ')
+						badge: r.release,
+						note: r.sequelOf ? m.home.sequelOf(r.sequelOf) : r.by ? m.home.by(r.by) : undefined
 					}))}
 					label={m.home.comingSoon}
 				/>
@@ -635,7 +687,8 @@
 				items={data.popular.map((p) => ({
 					...p,
 					key: String(p.mediaId),
-					note: m.home.members(p.members)
+					// A count of one or two says the site is empty more than it says popular
+					note: p.members >= 3 ? m.home.members(p.members) : undefined
 				}))}
 				label={m.home.popular}
 			/>
@@ -777,7 +830,11 @@
 			<ShelfSkeleton label={m.home.trendingLoading} />
 		{:then list}
 			{#if list?.length}
-				<MediaShelf items={shelf(list)} label={m.home.trendingLabel(m.typePlural[trendType])} />
+				<MediaShelf
+					items={shelf(list)}
+					label={m.home.trendingLabel(m.typePlural[trendType])}
+					ranked
+				/>
 			{:else}
 				<p class="text-muted">{m.home.trendingDown}</p>
 			{/if}

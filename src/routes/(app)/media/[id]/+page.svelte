@@ -129,6 +129,30 @@
 
 	// What other sites' users think (#165, #172), in the viewer's scale
 	const providerRatings = $derived(data.providerRatings);
+	// Past this, a smaller title keeps it to two lines beside the poster
+	const longTitle = $derived(work.title.length > 28);
+	const titleClass = $derived(
+		`font-display font-extrabold tracking-tight ${
+			longTitle
+				? 'text-[22px] sm:text-[40px] lg:text-[46px]'
+				: 'text-[26px] sm:text-[48px] lg:text-[56px]'
+		}`
+	);
+	// Wide screens: does the title fit on one line beside the ratings card (w-64 and its ml-8)?
+	// Before it is measured, guess from its length
+	let titleBoxWidth = $state(0);
+	let titleWidth = $state(0);
+	const titleFits = $derived(
+		titleBoxWidth && titleWidth ? titleWidth <= titleBoxWidth - 256 - 32 : !longTitle
+	);
+	// Members' scores by star, 5 down to 1: each star is two of the ten 10-point buckets
+	const starRows = $derived(
+		[5, 4, 3, 2, 1].map((stars) => ({
+			stars,
+			n: data.ratings.buckets[stars * 2 - 2] + data.ratings.buckets[stars * 2 - 1]
+		}))
+	);
+	const starMax = $derived(Math.max(1, ...starRows.map((r) => r.n)));
 	const compact = $derived(
 		new Intl.NumberFormat(intlLocale[i18n.locale], {
 			notation: 'compact',
@@ -646,6 +670,92 @@
 	);
 </script>
 
+{#snippet statusTags()}
+	<TypeTag type={work.type} />
+	{#if work.status}<span
+			class="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted"
+			>{m.releaseStatus[
+				data.nextSeason && ['releasing', 'hiatus'].includes(work.status)
+					? 'betweenSeasons'
+					: work.status
+			]}</span
+		>{/if}
+{/snippet}
+
+{#snippet ratingsCard()}
+	{#if data.ratings.count || providerRatings.length}
+		<!-- Wide screens, under the title beside the actions: Vulu's rating and how it splits by
+			 stars, the providers' on one line below (phones and tablets: the line under the title) -->
+		<aside
+			aria-label={m.media.ratingsTitle}
+			class="flex w-64 flex-col gap-3 card p-4 max-lg:hidden lg:float-right lg:clear-right lg:mb-3 lg:ml-8"
+		>
+			{#if data.ratings.count && data.ratings.average !== null}
+				<div class="flex items-center gap-3.5">
+					<a href="#members-title" class="flex w-16 shrink-0 flex-col text-ink no-underline">
+						<span class="font-display text-[34px] leading-none font-extrabold"
+							>{toScale(data.ratings.average, scale)}<span class="sr-only">/{scale}</span></span
+						>
+						<span class="mt-0.5 text-[11px] text-muted">{m.common.ratings(data.ratings.count)}</span
+						>
+					</a>
+					<ul class="flex flex-1 flex-col gap-1" aria-label={m.media.byStars}>
+						{#each starRows as r (r.stars)}
+							<li
+								class="flex h-2.5 items-center gap-1.5"
+								aria-label={m.media.starRow(r.stars, r.n)}
+							>
+								<span aria-hidden="true" class="w-2 text-right text-[10px] text-muted tabular-nums"
+									>{r.stars}</span
+								>
+								<span aria-hidden="true" class="h-1.25 flex-1 rounded-full bg-surface-2"
+									><span
+										class="block h-full rounded-full bg-accent"
+										style:width="{(r.n / starMax) * 100}%"
+									></span></span
+								>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{:else}
+				<p class="text-sm text-muted">{m.media.noRating}</p>
+			{/if}
+			{#if providerRatings.length}
+				<ul
+					class="flex justify-between gap-2 border-t border-line pt-2.5 text-sm"
+					aria-label={m.media.providerRatings}
+				>
+					{#each providerRatings as r (r.source)}
+						{@const votes =
+							r.votes !== null
+								? m.media.providerVotes(r.source, r.votes, compact.format(r.votes))
+								: null}
+						<li>
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link -->
+							<a
+								href={r.url}
+								rel="external"
+								class="flex items-center gap-1.5 text-muted no-underline hover:text-ink"
+								title={[m.media.providerRatingTitle(m.media.providerName[r.source]), votes]
+									.filter(Boolean)
+									.join(' · ')}
+							>
+								<ProviderLogo source={r.source} class="h-5 w-auto shrink-0" />
+								<span class="sr-only">{m.media.providerName[r.source]}</span>
+								<span class="font-bold text-ink"
+									>{providerScore(r.score)}<span class="sr-only">/{scale}</span></span
+								>
+								{#if votes}<span class="sr-only">{votes}</span>{/if}
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</aside>
+	{/if}
+{/snippet}
+
 <Meta
 	title={year ? `${work.title} (${year})` : work.title}
 	description={work.overview}
@@ -676,7 +786,8 @@
 			</div>
 		{/if}
 	{/each}
-	<div class="relative isolate flex flex-col">
+	<!-- z-30 on phones: the add bar fixed inside it stays above the rest of the page -->
+	<div class="relative isolate flex flex-col max-md:z-30">
 		{#if ambient}
 			<!-- A faint glow of the poster's colour behind the header, fading into the page -->
 			<div
@@ -688,194 +799,305 @@
 			></div>
 		{/if}
 		{#if work.backdropUrl}
-			<!-- The bottom fades into the page so the poster and title sit on it. Phones: edge to
-				 edge, right under the header (cancels the gutters and top padding of <main>) -->
+			<!-- Edge to edge and up under the header (cancels the gutters and top padding of <main>,
+				 plus the header's height, `--header-h` from the app layout); the picture fades
+				 out at both ends (`backdrop-fade`: a mask, so it melts into the poster's glow too) -->
 			<div
-				class="relative overflow-hidden rounded-3xl max-sm:-mx-4 max-sm:-mt-10 max-sm:rounded-none"
+				class="relative overflow-hidden max-sm:-mx-4 max-sm:-mt-[calc(var(--header-h,69px)+2.5rem)] sm:mx-[calc(50%-50vw)] sm:-mt-[calc(var(--header-h,73px)+3rem)]"
 			>
 				<img
 					src={work.backdropUrl}
 					alt=""
 					referrerpolicy="no-referrer"
 					use:blankOnError
-					class="h-52 w-full bg-surface-2 object-cover sm:h-80"
+					class="h-[calc(13rem+var(--header-h,69px))] w-full bg-surface-2 backdrop-fade object-cover sm:h-[calc(24rem+var(--header-h,73px))] lg:h-[calc(28rem+var(--header-h,73px))]"
 				/>
+				<!-- Below the header, its right edge on the page's (the header's sign-in / avatar): the
+					 trailer (#184), which plays from the picture like a player -->
 				<div
-					class="absolute inset-0 bg-linear-to-t from-bg via-bg/30 via-35% to-transparent"
-					aria-hidden="true"
-				></div>
-				<!-- The trailer (#184) plays from the picture, like a player -->
-				{#if extra.trailer}
-					<TrailerButton trailer={extra.trailer} title={work.title} onImage />
-				{/if}
+					class="pointer-events-none absolute inset-x-0 top-[var(--header-h,69px)] sm:top-[var(--header-h,73px)]"
+				>
+					<div class="mx-auto flex max-w-(--page-w) justify-end px-4 pt-4 sm:px-6 sm:pt-6">
+						{#if extra.trailer}
+							<TrailerButton trailer={extra.trailer} title={work.title} onImage />
+						{/if}
+					</div>
+				</div>
 			</div>
 		{/if}
-		<!-- Phones: title and facts on the left, a smaller poster on the right -->
+		<!-- Phones: the tags on their own line, above the poster -->
+		<div
+			class="flex flex-wrap items-center gap-2 sm:hidden {work.backdropUrl ? 'mt-2' : ''} mb-2.5"
+		>
+			{@render statusTags()}
+		</div>
+		<!-- Phones: a smaller poster on the left, title and facts beside it -->
 		<section
 			class="relative flex items-start gap-x-4 gap-y-6 sm:flex-wrap sm:gap-x-10 {work.backdropUrl
-				? '-mt-14 sm:-mt-44'
+				? 'sm:-mt-44'
 				: ''}"
 		>
-			<Poster
-				main
-				src={entry?.coverUrl ?? entry?.edition?.cover ?? work.posterUrl}
-				title={work.title}
-				type={work.type}
-				class="w-28 rounded-xl max-sm:order-last sm:w-60 sm:rounded-2xl {work.backdropUrl
-					? 'border-4 border-bg shadow-xl sm:ml-8'
-					: ''}"
-			/>
+			<!-- Phones: the poster's top on the title's. Wider: it sits on the section's bottom line, with
+				 the last line beside it (genres or buttons), however many lines the title takes -->
+			<div class="w-28 shrink-0 sm:w-60 sm:self-end {work.backdropUrl ? 'sm:ml-8' : ''}">
+				<Poster
+					main
+					src={entry?.coverUrl ?? entry?.edition?.cover ?? work.posterUrl}
+					title={work.title}
+					type={work.type}
+					class="w-full rounded-xl sm:rounded-2xl {work.backdropUrl
+						? 'border-4 border-bg shadow-xl'
+						: ''}"
+				/>
+			</div>
 			<div
 				class="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-[1_1_420px] sm:gap-3.5 {work.backdropUrl
-					? 'pt-8 sm:pt-0 md:pt-48'
+					? 'md:pt-48'
 					: ''}"
 			>
-				<div class="flex flex-wrap items-center gap-2">
-					<TypeTag type={work.type} />
-					{#if work.status}<span
-							class="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted"
-							>{m.releaseStatus[
-								data.nextSeason && ['releasing', 'hiatus'].includes(work.status)
-									? 'betweenSeasons'
-									: work.status
-							]}</span
-						>{/if}
-				</div>
-				<h1
-					class="font-display leading-[1.05] font-extrabold tracking-tight text-balance sm:text-[48px] {work
-						.title.length > 28
-						? 'text-[22px]'
-						: 'text-[26px]'}"
-				>
-					{work.title}
-				</h1>
-				<Marquee class="text-muted">
-					{[
-						work.originalTitle !== work.title ? work.originalTitle : null,
-						year,
-						work.totalUnits && workUnit ? `${work.totalUnits} ${workUnit}` : null,
-						work.runtimeMinutes ? `${work.runtimeMinutes} min` : null,
-						makers.slice(0, 2).join(', ')
-					]
-						.filter(Boolean)
-						.join(' · ')}
-				</Marquee>
-				{#if data.ratings.count && data.ratings.average !== null}
-					<a href="#members-title" class="flex items-center gap-2 text-sm text-muted no-underline">
-						<span
-							class="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-0.5 font-bold text-accent-ink"
-							><span aria-hidden="true">★</span>
-							{toScale(data.ratings.average, scale)}<span class="font-semibold opacity-70"
-								>/{scale}</span
-							></span
-						>
-						{m.cards.ratings(data.ratings.count)}
-					</a>
-				{/if}
-				{#if providerRatings.length}
-					<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label={m.media.providerRatings}>
-						{#each providerRatings as r (r.source)}
-							<li>
-								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link -->
-								<a
-									href={r.url}
-									rel="external"
-									class="flex items-baseline gap-1.5 text-muted no-underline hover:text-ink"
-									title={m.media.providerRatingTitle(m.media.providerName[r.source])}
-								>
-									<ProviderLogo source={r.source} class="h-6 w-auto shrink-0 self-center" />
-									<span class="sr-only">{m.media.providerName[r.source]}</span>
-									<span class="font-bold text-ink"
-										>{providerScore(r.score)}<span class="font-semibold text-muted">/{scale}</span
-										></span
-									>
-									{#if r.votes !== null}<span class="text-[13px]"
-											>{m.media.providerVotes(r.source, r.votes, compact.format(r.votes))}</span
-										>{/if}
-								</a>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-				{#if extra.genres?.length}
-					<ul class="flex flex-wrap gap-1.5" aria-label={m.media.genres}>
-						{#each extra.genres as g (g)}
-							<li class="rounded-full border border-line bg-surface px-3 py-1 text-[13px]">{g}</li>
-						{/each}
-					</ul>
-				{/if}
-				{#if extra.trailer && !work.backdropUrl}
-					<div><TrailerButton trailer={extra.trailer} title={work.title} /></div>
-				{/if}
-				{#if data.upcoming}
-					<p class="flex items-center gap-2 text-sm">
-						<svg
+				<!-- Phones: above the poster instead -->
+				<div class="flex flex-wrap items-center gap-2 max-sm:hidden">{@render statusTags()}</div>
+				<!-- Wide screens: the ratings card floats on the right, level with the title when the title
+					 fits beside it on one line, else under the title's first line (a spacer one title line
+					 high pushes it down), which keeps the whole width; the rest wraps beside it -->
+				<div bind:clientWidth={titleBoxWidth} class="relative flow-root">
+					<span
+						bind:offsetWidth={titleWidth}
+						aria-hidden="true"
+						class="pointer-events-none invisible absolute top-0 left-0 whitespace-nowrap max-lg:hidden {titleClass}"
+						>{work.title}</span
+					>
+					{#if !titleFits}
+						<div
 							aria-hidden="true"
-							class="shrink-0 text-accent-ink"
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							><rect x="3" y="5" width="18" height="16" rx="2"></rect><path
-								d="M3 10h18M8 3v4M16 3v4"
-							></path></svg
-						>
-						<span
-							>{m.media.nextRelease} <strong>{data.upcoming.episode}</strong>, {data.upcoming
-								.day}{data.upcoming.time ? m.notify.at(data.upcoming.time) : ''}</span
-						>
-					</p>
-				{:else if data.nextSeason}
-					<!-- Announced, no episode dated yet (#152) -->
-					<p class="flex items-center gap-2 text-sm">
-						<svg
-							aria-hidden="true"
-							class="shrink-0 text-accent-ink"
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							><rect x="3" y="5" width="18" height="16" rx="2"></rect><path
-								d="M3 10h18M8 3v4M16 3v4"
-							></path></svg
-						>
-						<span>{m.home.nextSeason(data.nextSeason.number, data.nextSeason.date)}</span>
-					</p>
-				{/if}
-				{#if data.volumes.length}
-					<!-- The other volumes of the series in the catalogue (#137), this one highlighted -->
-					<nav aria-label={m.media.seriesVolumes} class="flex flex-col gap-1.5">
-						<span class="text-xs font-semibold text-muted">{m.media.seriesVolumes}</span>
-						<ol class="scroll-row gap-1.5" use:edgefade>
-							{#each data.volumes as v (v.mediaId)}
-								{@const current = v.mediaId === work.id}
-								<li>
+							class="float-right h-[calc(1.05em+1rem)] max-lg:hidden {titleClass}"
+						></div>
+					{/if}
+					{@render ratingsCard()}
+					<h1 class="leading-[1.05] text-pretty {titleClass}">
+						{work.title}
+					</h1>
+					<!-- A plain block, not a flex column: each line (facts, genres, buttons) only narrows
+						 where it is beside the ratings card, and takes the whole width below it -->
+					<div class="mt-2.5 space-y-2.5 sm:mt-3.5 sm:space-y-3.5">
+						<Marquee class="text-muted">
+							{[
+								work.originalTitle !== work.title ? work.originalTitle : null,
+								year,
+								work.totalUnits && workUnit ? `${work.totalUnits} ${workUnit}` : null,
+								work.runtimeMinutes ? `${work.runtimeMinutes} min` : null,
+								makers.slice(0, 2).join(', ')
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						</Marquee>
+						{#if (data.ratings.count && data.ratings.average !== null) || providerRatings.length}
+							<!-- One quiet line: Vulu's rating first, the providers' after it, votes in the tooltip -->
+							<!-- Phones: one line that scrolls, like the genres -->
+							<div
+								class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm max-sm:-mr-4 max-sm:[scrollbar-width:none] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pr-4 max-sm:whitespace-nowrap lg:hidden"
+								use:edgefade
+							>
+								{#if data.ratings.count && data.ratings.average !== null}
 									<a
-										href={resolve('/(app)/media/[id]', { id: String(v.mediaId) })}
-										aria-current={current ? 'page' : undefined}
-										aria-label={m.media.volume(v.number)}
-										class="{current ? 'chip-on' : 'chip'} min-w-10 justify-center px-3 tabular-nums"
-										use:workmenu={{
-											work: {
-												mediaId: v.mediaId,
-												type: work.type,
-												title: m.media.volume(v.number),
-												posterUrl: v.posterUrl
-											},
-											disabled: current
-										}}>{v.number}</a
+										href="#members-title"
+										class="flex shrink-0 items-center gap-1 text-muted no-underline hover:text-ink"
+										title={m.cards.ratings(data.ratings.count)}
 									>
-								</li>
-							{/each}
-						</ol>
-					</nav>
-				{/if}
+										<span aria-hidden="true" class="text-accent-ink">★</span>
+										<span class="font-bold text-ink"
+											>{toScale(data.ratings.average, scale)}<span class="sr-only">/{scale}</span
+											></span
+										>
+										<span aria-hidden="true">({data.ratings.count})</span>
+										<span class="sr-only">{m.cards.ratings(data.ratings.count)}</span>
+									</a>
+								{/if}
+								{#if providerRatings.length}
+									<ul
+										class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 max-sm:flex-nowrap"
+										aria-label={m.media.providerRatings}
+									>
+										{#each providerRatings as r (r.source)}
+											{@const votes =
+												r.votes !== null
+													? m.media.providerVotes(r.source, r.votes, compact.format(r.votes))
+													: null}
+											<li>
+												<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link -->
+												<a
+													href={r.url}
+													rel="external"
+													class="flex items-center gap-1.5 text-muted no-underline hover:text-ink"
+													title={[
+														m.media.providerRatingTitle(m.media.providerName[r.source]),
+														votes
+													]
+														.filter(Boolean)
+														.join(' · ')}
+												>
+													<ProviderLogo source={r.source} class="h-5 w-auto shrink-0" />
+													<span class="sr-only">{m.media.providerName[r.source]}</span>
+													<span class="font-bold text-ink"
+														>{providerScore(r.score)}<span class="sr-only">/{scale}</span></span
+													>
+													{#if votes}<span class="sr-only">{votes}</span>{/if}
+												</a>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</div>
+						{/if}
+						{#if extra.genres?.length}
+							<!-- Phones: one line that scrolls, out to the screen's right edge -->
+							<ul
+								class="flex flex-wrap gap-1.5 max-sm:-mr-4 max-sm:[scrollbar-width:none] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pr-4"
+								aria-label={m.media.genres}
+								use:edgefade
+							>
+								{#each extra.genres as g (g)}
+									<li
+										class="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-[13px] whitespace-nowrap"
+									>
+										{g}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if extra.trailer && !work.backdropUrl}
+							<div><TrailerButton trailer={extra.trailer} title={work.title} /></div>
+						{/if}
+						{#if !entry}
+							<!-- Adding sits with the title; phones: a bar fixed above the tab bar -->
+							<form
+								method="post"
+								action="?/add"
+								use:enhance={() =>
+									async ({ result, update }) => {
+										await update();
+										const added = data.entry;
+										if (result.type === 'success' && added?.status === 'completed')
+											askRating(
+												{
+													mediaId: work.id,
+													title: work.title,
+													type: work.type,
+													posterUrl: work.posterUrl
+												},
+												added.score,
+												{
+													later: true
+												}
+											);
+										if (result.type === 'success' && added) done();
+									}}
+								use:bottombar
+								class="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:gap-y-4 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom] md:pt-1"
+							>
+								<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
+								{#if !data.user}
+									<!-- Signed out: the buttons lead to the login page, say so (after them on wide screens) -->
+									<p class="text-sm text-muted max-md:-mb-2 max-md:w-full md:order-last">
+										{m.media.freeAccount}
+									</p>
+								{/if}
+								<div class="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap">
+									<button
+										name="status"
+										value="planned"
+										class="btn-accent px-5 max-md:flex-auto max-md:px-3"
+										>{statusName(m, 'planned', work.type)}</button
+									>
+									{#if work.type !== 'movie'}
+										<button
+											name="status"
+											value="in_progress"
+											class="btn-ghost max-md:flex-auto max-md:px-2">{m.status.in_progress}</button
+										>
+									{/if}
+									<button
+										name="status"
+										value="completed"
+										class="btn-ghost max-md:flex-auto max-md:px-2"
+										>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
+									>
+								</div>
+							</form>
+						{/if}
+						{#if data.upcoming}
+							<p class="flex items-center gap-2 text-sm">
+								<svg
+									aria-hidden="true"
+									class="shrink-0 text-accent-ink"
+									width="18"
+									height="18"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									><rect x="3" y="5" width="18" height="16" rx="2"></rect><path
+										d="M3 10h18M8 3v4M16 3v4"
+									></path></svg
+								>
+								<span
+									>{m.media.nextRelease} <strong>{data.upcoming.episode}</strong>, {data.upcoming
+										.day}{data.upcoming.time ? m.notify.at(data.upcoming.time) : ''}</span
+								>
+							</p>
+						{:else if data.nextSeason}
+							<!-- Announced, no episode dated yet (#152) -->
+							<p class="flex items-center gap-2 text-sm">
+								<svg
+									aria-hidden="true"
+									class="shrink-0 text-accent-ink"
+									width="18"
+									height="18"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									><rect x="3" y="5" width="18" height="16" rx="2"></rect><path
+										d="M3 10h18M8 3v4M16 3v4"
+									></path></svg
+								>
+								<span>{m.home.nextSeason(data.nextSeason.number, data.nextSeason.date)}</span>
+							</p>
+						{/if}
+						{#if data.volumes.length}
+							<!-- The other volumes of the series in the catalogue (#137), this one highlighted -->
+							<nav aria-label={m.media.seriesVolumes} class="flex flex-col gap-1.5">
+								<span class="text-xs font-semibold text-muted">{m.media.seriesVolumes}</span>
+								<ol class="scroll-row gap-1.5" use:edgefade>
+									{#each data.volumes as v (v.mediaId)}
+										{@const current = v.mediaId === work.id}
+										<li>
+											<a
+												href={resolve('/(app)/media/[id]', { id: String(v.mediaId) })}
+												aria-current={current ? 'page' : undefined}
+												aria-label={m.media.volume(v.number)}
+												class="{current
+													? 'chip-on'
+													: 'chip'} min-w-10 justify-center px-3 tabular-nums"
+												use:workmenu={{
+													work: {
+														mediaId: v.mediaId,
+														type: work.type,
+														title: m.media.volume(v.number),
+														posterUrl: v.posterUrl
+													},
+													disabled: current
+												}}>{v.number}</a
+											>
+										</li>
+									{/each}
+								</ol>
+							</nav>
+						{/if}
+					</div>
+				</div>
 			</div>
 		</section>
 	</div>
@@ -945,55 +1167,7 @@
 		</section>
 	{/if}
 
-	{#if !entry}
-		<form
-			method="post"
-			action="?/add"
-			use:enhance={() =>
-				async ({ result, update }) => {
-					await update();
-					const added = data.entry;
-					if (result.type === 'success' && added?.status === 'completed')
-						askRating(
-							{ mediaId: work.id, title: work.title, type: work.type, posterUrl: work.posterUrl },
-							added.score,
-							{
-								later: true
-							}
-						);
-					if (result.type === 'success' && added) done();
-				}}
-			use:bottombar
-			class="flex flex-wrap items-center gap-x-7 gap-y-4 card rounded-[22px] px-6 py-5 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom]"
-		>
-			<!-- Phones: a bar fixed above the tab bar, so the synopsis stays in view -->
-			{#if data.user}
-				<div class="flex-[1_1_260px] max-md:sr-only">
-					<h2 class="h2 text-xl">{m.quickAdd.addToLibrary}</h2>
-					<p class="text-sm text-muted">{m.media.pickWhere}</p>
-				</div>
-			{:else}
-				<!-- Signed out: the buttons lead to the login page, say so before -->
-				<div class="flex-[1_1_260px] max-md:-mb-2">
-					<h2 class="h2 text-xl max-md:sr-only">{m.quickAdd.addToLibrary}</h2>
-					<p class="text-sm text-muted">{m.media.freeAccount}</p>
-				</div>
-			{/if}
-			<div class="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap">
-				<button name="status" value="planned" class="btn-accent px-5 max-md:flex-auto max-md:px-3"
-					>{statusName(m, 'planned', work.type)}</button
-				>
-				{#if work.type !== 'movie'}
-					<button name="status" value="in_progress" class="btn-ghost max-md:flex-auto max-md:px-2"
-						>{m.status.in_progress}</button
-					>
-				{/if}
-				<button name="status" value="completed" class="btn-ghost max-md:flex-auto max-md:px-2"
-					>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
-				>
-			</div>
-		</form>
-	{:else}
+	{#if entry}
 		<form
 			bind:this={entryForm}
 			id="entry"
