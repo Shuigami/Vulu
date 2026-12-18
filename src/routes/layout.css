@@ -94,6 +94,20 @@
 		/* How far the tab bar's add button rises above it (-mt-5), ring included */
 		--add-rise: 1.5rem;
 	}
+	/* Width of the header, pages and footer; the wide layout (settings, `layout` cookie) takes the
+	   window but a 4rem margin each side on wide screens (6rem from 1536px) */
+	html {
+		--page-w: 72rem;
+	}
+	html[data-layout='wide'] {
+		--page-w: none;
+		@media (width >= 64rem) {
+			--page-w: calc(100% - 8rem);
+		}
+		@media (width >= 96rem) {
+			--page-w: calc(100% - 12rem);
+		}
+	}
 	html.nav-hidden {
 		--nav-h: 0px;
 		--nav-pad: env(safe-area-inset-bottom);
@@ -101,6 +115,8 @@
 	}
 	body {
 		@apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased;
+		/* Full-bleed blocks (100vw, the media page backdrop) count the scrollbar: no sideways scroll */
+		overflow-x: clip;
 		/* viewport-fit=cover: keep content clear of the notch in landscape */
 		padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 	}
@@ -191,6 +207,27 @@
 }
 /* A row of filters: wraps on wide screens; on phones and tablets a single line scrolled
    sideways, running to the screen edges (cancels the page gutter of <main>) */
+/* The media page's backdrop: the picture itself fades out at both ends (eased stops, no visible
+   edge), so it melts into whatever is behind it, the page or the poster's colour glow. The top
+   clears the header's links (--header-h from the app layout) */
+@utility backdrop-fade {
+	--h: var(--header-h, 73px);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) calc(var(--h) * 0.5),
+		rgb(0 0 0 / 0.4) var(--h),
+		rgb(0 0 0 / 0.75) calc(var(--h) * 1.5),
+		#000 calc(var(--h) * 2.1),
+		#000 42%,
+		rgb(0 0 0 / 0.82) 55%,
+		rgb(0 0 0 / 0.6) 66%,
+		rgb(0 0 0 / 0.38) 76%,
+		rgb(0 0 0 / 0.19) 85%,
+		rgb(0 0 0 / 0.06) 93%,
+		transparent 100%
+	);
+}
 @utility scroll-row {
 	@apply flex gap-2 max-md:-mx-4 max-md:[scrollbar-width:none] max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 sm:max-md:-mx-6 sm:max-md:px-6 md:flex-wrap;
 	& > * {

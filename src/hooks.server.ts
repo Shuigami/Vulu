@@ -15,11 +15,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Set by the theme toggle; empty means "follow the system" (layout.css).
 	const cookie = event.cookies.get('theme');
 	const theme = cookie === 'light' || cookie === 'dark' ? cookie : '';
+	// Page width, per device (settings > appearance): "wide" uses the whole window
+	const layout = event.cookies.get('layout') === 'wide' ? 'wide' : '';
 	const themed: typeof resolve = (e, opts) =>
 		resolve(e, {
 			...opts,
 			transformPageChunk: ({ html }) =>
-				html.replace('%vulu.theme%', theme).replace('%vulu.lang%', event.locals.locale)
+				html
+					.replace('%vulu.theme%', theme)
+					.replace('%vulu.layout%', layout)
+					.replace('%vulu.lang%', event.locals.locale)
 		});
 	// Serves /api/auth/* and passes every other request to SvelteKit; queries built while
 	// serving it read works in its language (#180), streamed promises included

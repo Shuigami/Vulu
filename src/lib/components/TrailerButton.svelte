@@ -16,7 +16,7 @@
 	}: {
 		trailer: Trailer;
 		title: string;
-		/** Over the backdrop: a translucent pill in its corner, like a player's. */
+		/** Over the backdrop: a translucent pill, like a player's (the page places it). */
 		onImage?: boolean;
 	} = $props();
 	let dialog = $state<HTMLDialogElement>();
@@ -43,11 +43,13 @@
 <button
 	type="button"
 	class={onImage
-		? 'absolute top-3 right-3 flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-black/55 px-4 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/70 sm:top-5 sm:right-5'
+		? 'pointer-events-auto flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-black/55 px-4 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/70'
 		: 'btn-ghost gap-2'}
 	onclick={() => {
 		open = true;
 		dialog?.showModal();
+		// The dialog itself takes the focus, not its first button (the close button looked chosen)
+		dialog?.focus();
 	}}
 >
 	<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"
@@ -58,18 +60,26 @@
 
 <!-- A dark screen like a cinema's: the video as large as the window allows (16:9 within its
 	 height too), a still of it while the player loads, and the video's own page when the site
-	 refuses embedding. Phones: a sheet from the bottom, dragged down to close. -->
+	 refuses embedding. Phones: a sheet from the bottom, dragged down to close, up to fill the
+	 screen. The button that opens it may sit in a layer that lets clicks through
+	 (pointer-events: none, inherited): the dialog takes them back. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -- links to the video's own page -->
 <dialog
 	bind:this={dialog}
-	use:sheetdrag
+	use:sheetdrag={{ expandable: true }}
+	tabindex="-1"
 	aria-label={m.media.trailerOf(title)}
-	onclose={() => (open = false)}
+	onclose={() => {
+		open = false;
+		dialog?.removeAttribute('data-expanded');
+	}}
 	onclick={(e) => e.target === dialog && dialog.close()}
-	class="max-h-none max-w-none overflow-hidden border-0 bg-neutral-950 p-0 text-white shadow-[0_32px_90px_-12px_rgb(0_0_0/0.8)] backdrop:bg-black/85 backdrop:backdrop-blur-sm motion-safe:transition-[translate,opacity,scale] motion-safe:duration-300 motion-safe:ease-out max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:rounded-t-[26px] md:m-auto md:w-[min(72rem,92vw,calc((100dvh-10rem)*16/9))] md:rounded-2xl max-md:motion-safe:starting:open:translate-y-full md:motion-safe:starting:open:scale-95 md:motion-safe:starting:open:opacity-0"
+	class="pointer-events-auto max-h-none max-w-none overflow-hidden border-0 bg-neutral-950 p-0 text-white shadow-[0_32px_90px_-12px_rgb(0_0_0/0.8)] outline-none backdrop:bg-black/85 backdrop:backdrop-blur-sm motion-safe:transition-[translate,opacity,scale] motion-safe:duration-300 motion-safe:ease-out max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:rounded-t-[26px] max-md:data-expanded:top-0 max-md:data-expanded:h-dvh max-md:data-expanded:rounded-none max-md:motion-safe:transition-[translate,opacity,scale,top,border-radius] md:m-auto md:w-[min(72rem,92vw,calc((100dvh-10rem)*16/9))] md:rounded-2xl max-md:motion-safe:starting:open:translate-y-full md:motion-safe:starting:open:scale-95 md:motion-safe:starting:open:opacity-0"
 >
+	<!-- Expanded (dragged up on a phone): the whole screen, the title bar at the top, the video
+		 in the space left, the link to its page at the bottom -->
 	<div
-		class="flex flex-col gap-2 p-2 pb-[var(--sheet-pb,calc(0.5rem+env(safe-area-inset-bottom)))] md:p-3"
+		class="flex h-full flex-col gap-2 p-2 pb-[var(--sheet-pb,calc(0.5rem+env(safe-area-inset-bottom)))] in-data-expanded:pt-[max(0.5rem,env(safe-area-inset-top))] md:p-3"
 	>
 		<span aria-hidden="true" class="h-1.5 w-10 self-center rounded-full bg-white/25 md:hidden"
 		></span>
@@ -101,21 +111,23 @@
 				></button
 			>
 		</div>
-		<div
-			class="relative aspect-video w-full overflow-hidden rounded-xl bg-black bg-cover bg-center"
-			style:background-image={open && still ? `url(${still})` : undefined}
-		>
-			{#if open}
-				<!-- Closing removes the player, which stops the video -->
-				<iframe
-					{src}
-					title={m.media.trailerOf(title)}
-					class="absolute inset-0 size-full"
-					allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-					allowfullscreen
-					referrerpolicy="strict-origin-when-cross-origin"
-				></iframe>
-			{/if}
+		<div class="in-data-expanded:flex in-data-expanded:flex-1 in-data-expanded:items-center">
+			<div
+				class="relative aspect-video w-full overflow-hidden rounded-xl bg-black bg-cover bg-center"
+				style:background-image={open && still ? `url(${still})` : undefined}
+			>
+				{#if open}
+					<!-- Closing removes the player, which stops the video -->
+					<iframe
+						{src}
+						title={m.media.trailerOf(title)}
+						class="absolute inset-0 size-full"
+						allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+						allowfullscreen
+						referrerpolicy="strict-origin-when-cross-origin"
+					></iframe>
+				{/if}
+			</div>
 		</div>
 		<a
 			href={page}

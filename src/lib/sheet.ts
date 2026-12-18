@@ -1,5 +1,7 @@
 // Bottom sheets (<dialog> shown from the bottom on phones): dragged down, they follow the
-// finger and close past a distance or on a quick flick; otherwise they spring back.
+// finger and close past a distance or on a quick flick; otherwise they spring back. An
+// `expandable` sheet dragged up takes the whole screen (`data-expanded`, styled by the sheet);
+// dragged down from there it shrinks back first.
 
 /** Drags starting on these keep their own behaviour (typing, the stars, sliders). */
 const IGNORED = 'input, textarea, select, [data-no-swipe]';
@@ -36,9 +38,11 @@ function unlockPage() {
 	scrollTo({ top: lockedAt, behavior: 'instant' });
 }
 
-export function sheetdrag(dialog: HTMLDialogElement) {
+export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boolean } = {}) {
 	let start: { y: number; at: number; id: number } | null = null;
 	let dy = 0;
+	let up = 0;
+	const expanded = () => dialog.hasAttribute('data-expanded');
 	let dragging = false;
 	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -46,12 +50,20 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 		if (e.pointerType === 'mouse' || !e.isPrimary || !matchMedia(PHONE).matches) return;
 		if ((e.target as Element | null)?.closest(IGNORED)) return;
 		start = { y: e.clientY, at: e.timeStamp, id: e.pointerId };
-		dy = 0;
+		dy = up = 0;
 		dragging = false;
 	}
 	function onMove(e: PointerEvent) {
 		if (start?.id !== e.pointerId) return;
 		dy = Math.max(0, e.clientY - start.y);
+		up = Math.max(0, start.y - e.clientY);
+		if (options.expandable && !expanded() && up >= 6) {
+			// Up: the sheet stretches a little under the finger, then grows to the full screen
+			dragging = true;
+			dialog.style.transition = 'none';
+			dialog.style.translate = `0 ${-Math.min(40, up / 3)}px`;
+			return;
+		}
 		if (!dragging && dy < 6) return;
 		dragging = true;
 		dialog.style.transition = 'none';
@@ -59,10 +71,22 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 	}
 	function onUp(e: PointerEvent) {
 		if (start?.id !== e.pointerId) return;
-		const speed = dy / Math.max(1, e.timeStamp - start.at);
+		const at = start.at;
+		const speed = dy / Math.max(1, e.timeStamp - at);
 		start = null;
 		if (!dragging) return;
 		dragging = false;
+		const lift = up / Math.max(1, e.timeStamp - at);
+		if (options.expandable && (up > 0 || expanded())) {
+			const grow = !expanded() && e.type === 'pointerup' && (up > 60 || lift > FLICK);
+			const shrink = expanded() && e.type === 'pointerup' && (dy > 60 || speed > FLICK);
+			if (grow) dialog.setAttribute('data-expanded', '');
+			if (shrink) dialog.removeAttribute('data-expanded');
+			dialog.style.transition = reduced() ? '' : 'translate 220ms cubic-bezier(0.34, 1.4, 0.64, 1)';
+			dialog.style.translate = '';
+			setTimeout(() => (dialog.style.transition = ''), 220);
+			return;
+		}
 		const close = e.type === 'pointerup' && (dy > CLOSE_PX || speed > FLICK);
 		const ms = reduced() ? 0 : close ? 180 : 220;
 		dialog.style.transition = `translate ${ms}ms ${close ? 'ease-in' : 'cubic-bezier(0.34, 1.4, 0.64, 1)'}`;
@@ -75,10 +99,10 @@ export function sheetdrag(dialog: HTMLDialogElement) {
 	}
 	// A drag is not a tap: the click that ends it does not reach a button
 	function onClick(e: MouseEvent) {
-		if (dy > 6) {
+		if (dy > 6 || up > 6) {
 			e.preventDefault();
 			e.stopPropagation();
-			dy = 0;
+			dy = up = 0;
 		}
 	}
 

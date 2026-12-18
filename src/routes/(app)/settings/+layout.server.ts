@@ -39,6 +39,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
 	return {
 		...u,
 		theme,
+		wide: cookies.get('layout') === 'wide',
 		// Without VAPID keys the notifications offer e-mail only
 		notifications: { ...notifications, devices, vapidPublicKey: VAPID_PUBLIC_KEY ?? null },
 		goals: { year, count: goals.length }
