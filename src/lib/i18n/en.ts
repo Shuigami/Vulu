@@ -166,7 +166,9 @@ export default {
 			read ? 'Finished! How was the read?' : 'Finished! How was it?',
 		review: 'A word about it? (optional, a review other members can read)',
 		later: 'Later',
-		failed: 'The rating could not be saved.'
+		failed: 'The rating could not be saved.',
+		editTitle: 'My rating and review',
+		reviewEdit: 'My review (optional, other members can read it)'
 	},
 	completion: {
 		title: (read: boolean): string => (read ? 'When did you read it?' : 'When did you watch it?'),
@@ -1294,6 +1296,12 @@ export default {
 			'Not interested: its new episodes stay out of your calendar, notifications and Continue shelf.',
 		removeQ: 'Remove this work from your library?',
 		removeFromLibrary: 'Remove from my library',
+		moreActions: 'More actions',
+		writeReview: 'Write a review',
+		myReview: 'My review',
+		startDate: 'Start date',
+		seasonCount: (season: number, seen: number, count: number) =>
+			`S${season} · ${seen}/${count} seen`,
 		minusOne: 'Remove one',
 		markLabel: (label: string) => `Mark ${label} seen`,
 		seasonProgress: (n: number) => `Progress of season ${n}`,

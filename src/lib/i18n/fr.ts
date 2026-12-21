@@ -152,7 +152,9 @@ const fr: Messages = {
 		title: (read: boolean) => (read ? 'Terminé ! Ta lecture ?' : 'Terminé ! Ton avis ?'),
 		review: 'Un mot dessus ? (facultatif, une critique que les autres membres peuvent lire)',
 		later: 'Plus tard',
-		failed: 'La note n’a pas pu être enregistrée.'
+		failed: 'La note n’a pas pu être enregistrée.',
+		editTitle: 'Ma note et ma critique',
+		reviewEdit: 'Ma critique (facultative, lisible par les autres membres)'
 	},
 	completion: {
 		title: (read: boolean) => (read ? 'Lu quand ?' : 'Vu quand ?'),
@@ -1271,6 +1273,11 @@ const fr: Messages = {
 			'Plus intéressé : ses nouveaux épisodes restent hors de ton calendrier, de tes notifications et de Reprendre.',
 		removeQ: 'Retirer cette œuvre de ta bibliothèque ?',
 		removeFromLibrary: 'Retirer de ma bibliothèque',
+		moreActions: 'Plus d’actions',
+		writeReview: 'Écrire une critique',
+		myReview: 'Ma critique',
+		startDate: 'Date de début',
+		seasonCount: (season, seen, count) => `S${season} · ${seen}/${count} vus`,
 		minusOne: 'Retirer un',
 		markLabel: (label) => `Marquer ${label} vu`,
 		seasonProgress: (n) => `Progression de la saison ${n}`,

@@ -15,6 +15,8 @@ export type RatingTarget = {
 	posterUrl?: string | null;
 	/** An episode seen, rated on its own (stars only), instead of the work. */
 	episode?: EpisodeToRate | null;
+	/** Opened from the media page to change the work's own rating and review: filled with them. */
+	edit?: { halves: number; review: string; spoiler: boolean };
 };
 
 /** The page whose stars rate the target: no need to ask there. */

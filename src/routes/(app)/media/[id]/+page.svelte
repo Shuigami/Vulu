@@ -36,7 +36,8 @@
 	import { editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
+	import { askRating, forgetRating, rating } from '#lib/rating.svelte.ts';
+	import { sheetdrag } from '#lib/sheet.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import type {
 		Credits,
@@ -446,6 +447,52 @@
 	// Series with several seasons: progress shown within the current season
 	const position = $derived(seasonPosition(rangesOf(data.seasons), progress));
 	let confirmRemove = $state(false);
+	// The "⋯" menu of the tracking card: sharing, hiding, notes, dates, removing
+	let actions = $state<HTMLDialogElement>();
+	const typeText: Record<string, string> = {
+		movie: 'text-movie',
+		tv: 'text-tv',
+		anime: 'text-anime',
+		manga: 'text-manga',
+		book: 'text-book'
+	};
+	// The quiet line under the title
+	const headerFacts = $derived(
+		[
+			work.originalTitle !== work.title ? work.originalTitle : null,
+			year,
+			work.totalUnits && workUnit ? `${work.totalUnits} ${workUnit}` : null,
+			work.runtimeMinutes ? `${work.runtimeMinutes} min` : null,
+			makers.slice(0, 2).join(', ')
+		].filter(Boolean)
+	);
+	const typeBg: Record<string, string> = {
+		movie: 'bg-movie',
+		tv: 'bg-tv',
+		anime: 'bg-anime',
+		manga: 'bg-manga',
+		book: 'bg-book'
+	};
+	/** A toggle of the menu: its checkbox lives in the form (outside the open dialog, inert). */
+	async function toggle(set: () => void) {
+		set();
+		await tick();
+		save();
+	}
+	/** The review is written in the rating sheet, filled with the entry's rating and review. */
+	function openReview() {
+		rating.target = {
+			mediaId: work.id,
+			title: work.title,
+			type: work.type,
+			posterUrl: work.posterUrl,
+			edit: {
+				halves: rated,
+				review: entry?.review ?? '',
+				spoiler: entry?.reviewSpoiler ?? false
+			}
+		};
+	}
 	let expanded = $state(false);
 	// Closed again once the entry changes (removed, re-added, or another work opened)
 	$effect(() => {
@@ -648,12 +695,7 @@
 			);
 		}
 	};
-	// The details line: start (not for movies), earlier runs, the edition's count
-	const startedLabel = $derived(
-		entry?.startedOn && work.type !== 'movie' && entry.status !== 'planned'
-			? m.media.startedOn(dayFormat.format(new Date(entry.startedOn)))
-			: null
-	);
+	// The details line: earlier runs, the edition's count (the start date is in the menu)
 	const runsLabel = $derived(
 		!entry
 			? null
@@ -669,6 +711,17 @@
 			: null
 	);
 </script>
+
+{#snippet phoneGenres()}
+	{#if extra.genres?.length}
+		<!-- Phones: the genres leave the header for the synopsis -->
+		<ul class="flex flex-wrap gap-1.5 sm:hidden" aria-label={m.media.genres}>
+			{#each extra.genres as g (g)}
+				<li class="rounded-full border border-line bg-surface px-3 py-1 text-[13px]">{g}</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
 
 {#snippet statusTags()}
 	<TypeTag type={work.type} />
@@ -825,12 +878,7 @@
 				</div>
 			</div>
 		{/if}
-		<!-- Phones: the tags on their own line, above the poster -->
-		<div
-			class="flex flex-wrap items-center gap-2 sm:hidden {work.backdropUrl ? 'mt-2' : ''} mb-2.5"
-		>
-			{@render statusTags()}
-		</div>
+		{#if work.backdropUrl}<div class="h-2 sm:hidden"></div>{/if}
 		<!-- Phones: a smaller poster on the left, title and facts beside it -->
 		<section
 			class="relative flex items-start gap-x-4 gap-y-6 sm:flex-wrap sm:gap-x-10 {work.backdropUrl
@@ -880,16 +928,20 @@
 					<!-- A plain block, not a flex column: each line (facts, genres, buttons) only narrows
 						 where it is beside the ratings card, and takes the whole width below it -->
 					<div class="mt-2.5 space-y-2.5 sm:mt-3.5 sm:space-y-3.5">
+						<!-- Phones: the type and the release status lead the line (no tags line above) -->
 						<Marquee class="text-muted">
-							{[
-								work.originalTitle !== work.title ? work.originalTitle : null,
-								year,
-								work.totalUnits && workUnit ? `${work.totalUnits} ${workUnit}` : null,
-								work.runtimeMinutes ? `${work.runtimeMinutes} min` : null,
-								makers.slice(0, 2).join(', ')
-							]
-								.filter(Boolean)
-								.join(' · ')}
+							<span class="font-semibold sm:hidden {typeText[work.type]}">{m.type[work.type]}</span
+							><span class="sm:hidden"
+								>{work.status
+									? ` · ${
+											m.releaseStatus[
+												data.nextSeason && ['releasing', 'hiatus'].includes(work.status)
+													? 'betweenSeasons'
+													: work.status
+											]
+										}`
+									: ''}{headerFacts.length ? ' · ' : ''}</span
+							>{headerFacts.join(' · ')}
 						</Marquee>
 						{#if (data.ratings.count && data.ratings.average !== null) || providerRatings.length}
 							<!-- One quiet line: Vulu's rating first, the providers' after it, votes in the tooltip -->
@@ -950,9 +1002,9 @@
 							</div>
 						{/if}
 						{#if extra.genres?.length}
-							<!-- Phones: one line that scrolls, out to the screen's right edge -->
+							<!-- Phones: under the synopsis instead -->
 							<ul
-								class="flex flex-wrap gap-1.5 max-sm:-mr-4 max-sm:[scrollbar-width:none] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pr-4"
+								class="flex flex-wrap gap-1.5 max-sm:hidden"
 								aria-label={m.media.genres}
 								use:edgefade
 							>
@@ -1197,29 +1249,75 @@
 					value={entry.progressSecondary}
 				/>{/if}
 
-			<!-- Everything in sight (Claude Design canvas): statuses, progress, rating, the details
-			     line and the actions; no folded section, no "⋯" menu -->
-			<div class="flex flex-col gap-4 p-4 sm:gap-5 sm:p-5">
-				<!-- Statuses as chips, one tap each; on phones they scroll, faded where more wait -->
-				<div
-					role="radiogroup"
-					aria-label={m.quickAdd.status}
-					use:edgefade
-					class="scroll-row -my-1 py-1"
-				>
-					{#each ENTRY_STATUSES as s (s)}
-						<label
-							class="relative chip cursor-pointer has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-accent"
+			<!-- Compact (Claude Design canvas): the status as one menu, the next step, the rating; what
+			     is used rarely sits in the "⋯" menu -->
+			<div class="flex flex-col gap-3 p-3.5 sm:p-4">
+				<div class="flex items-center gap-1">
+					<label class="relative">
+						<span class="sr-only">{m.quickAdd.status}</span>
+						<span
+							aria-hidden="true"
+							class="pointer-events-none absolute top-1/2 left-3 size-2 -translate-y-1/2 rounded-full {typeBg[
+								work.type
+							]}"
+						></span>
+						<select
+							name="status"
+							value={entry.status}
+							class="min-h-9 cursor-pointer appearance-none rounded-full border border-line bg-surface pr-8 pl-7 text-[13px] font-semibold text-ink hover:border-muted"
 						>
-							<input
-								type="radio"
-								name="status"
-								value={s}
-								checked={entry.status === s}
-								class="sr-only"
-							/>{statusName(m, s, work.type)}</label
+							{#each ENTRY_STATUSES as s (s)}
+								<option value={s} selected={entry.status === s}
+									>{statusName(m, s, work.type)}</option
+								>
+							{/each}
+						</select>
+						<svg
+							aria-hidden="true"
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted"
+							><path d="m6 9 6 6 6-6"></path></svg
 						>
-					{/each}
+					</label>
+					<label
+						for="entry-favorite"
+						title={m.library.favorite}
+						class="ml-auto grid size-10 cursor-pointer place-items-center rounded-full hover:bg-surface-2 {fav
+							? 'text-anime'
+							: 'text-muted'}"
+						><span class="sr-only">{m.library.favorite}</span><svg
+							aria-hidden="true"
+							width="19"
+							height="19"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class={fav ? 'fill-current' : 'fill-none'}
+							><path
+								d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
+							></path></svg
+						></label
+					>
+					<button
+						type="button"
+						aria-label={m.media.moreActions}
+						aria-haspopup="dialog"
+						class="-mr-1.5 grid size-10 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"
+						onclick={() => actions?.showModal()}
+						><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"
+							><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"
+							></circle><circle cx="19" cy="12" r="1.8"></circle></svg
+						></button
+					>
 				</div>
 				<!-- One input each for the toggles, whichever of their buttons (phone, desktop) is used -->
 				<input
@@ -1267,35 +1365,62 @@
 				{#if unit}
 					<div class="flex flex-col gap-2">
 						{#if nextUp}
-							<div class="flex items-center gap-3 pb-1">
+							<div class="flex items-center gap-3">
 								<a
 									href={episodeHref(nextUp.id)}
 									tabindex="-1"
 									aria-hidden="true"
-									class="w-24 shrink-0 sm:w-32"
+									class="w-16 shrink-0 sm:w-20"
 									><Spoiler hidden={spoil} class="rounded-lg"
 										><EpisodeStill src={nextUp.stillUrl} class="rounded-lg" /></Spoiler
 									></a
 								>
-								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-									<span class="text-[11px] font-bold tracking-widest text-accent-ink uppercase"
-										>{m.media.upNext}</span
-									>
+								<div class="flex min-w-0 flex-1 flex-col">
 									<a
 										href={episodeHref(nextUp.id)}
-										class="line-clamp-2 leading-snug font-semibold text-ink no-underline hover:underline"
+										aria-label="{m.media.upNext} · {nextUp.label} · {epTitle(nextUp)}"
+										class="truncate text-sm font-semibold text-ink no-underline hover:underline"
 										>{nextUp.label} · {epTitle(nextUp)}</a
 									>
-									<span class="text-xs text-muted"
-										>{[nextUp.airDate, nextUp.runtime && `${nextUp.runtime} min`]
-											.filter(Boolean)
-											.join(' · ')}</span
+									<span class="truncate text-xs text-muted"
+										>{position
+											? [
+													m.media.seasonCount(position.season, position.seen, position.count),
+													total && progress < total && work.runtimeMinutes
+														? m.media.leftAbout(duration((total - progress) * work.runtimeMinutes))
+														: null
+												]
+													.filter(Boolean)
+													.join(' · ')
+											: [nextUp.airDate, nextUp.runtime && `${nextUp.runtime} min`]
+													.filter(Boolean)
+													.join(' · ')}</span
 									>
 								</div>
+								<button
+									type="button"
+									class="btn-accent min-h-9 shrink-0 px-3 text-[13px]"
+									disabled={marking}
+									aria-busy={marking}
+									aria-label={m.media.markLabel(nextUp.label)}
+									onclick={() =>
+										mark('episode', { episodeId: nextUp.id, seen: 'true' }, nextUp.absolute)}
+									><svg
+										aria-hidden="true"
+										width="15"
+										height="15"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="3"
+										stroke-linecap="round"
+										stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
+									>{m.media.seen}</button
+								>
 							</div>
 						{:else if data.nextSeason && entry.status !== 'completed' && lastAired && progress >= (lastAired.absolute ?? 0)}
 							<!-- Caught up between seasons: up to date, not paused (#152) -->
-							<p class="flex flex-col gap-0.5 pb-1">
+							<p class="flex flex-col gap-0.5">
 								<span class="text-[11px] font-bold tracking-widest text-accent-ink uppercase"
 									>{m.home.upToDate}</span
 								>
@@ -1304,117 +1429,94 @@
 								>
 							</p>
 						{/if}
-						<div class="flex items-center gap-3">
-							{#if !position}<label for="progress" class="sr-only"
-									>{m.quickAdd.progress} · {unit}</label
-								>{/if}
-							<p
-								class="flex min-w-0 items-baseline gap-1.5 font-display text-[28px] leading-none font-extrabold tabular-nums sm:text-[34px]"
-							>
-								{#if position}
-									<!-- Series: the season being watched; episodes are marked in the list below -->
-									<input type="hidden" name="progress" value={progress} />
-									<span>S{position.season}</span>
-									<span class="font-sans text-[15px] font-semibold text-muted">·</span>
-									<span
-										><span class="font-sans text-[15px] font-semibold text-muted">{m.home.ep}</span>
-										{position.seen}</span
-									>
-									<span class="truncate font-sans text-[15px] font-semibold text-muted"
-										>/ {position.count}</span
-									>
-								{:else}
-									<input
-										id="progress"
-										name="progress"
-										type="number"
-										min="0"
-										max={total ?? undefined}
-										bind:value={progress}
-										style:width="{String(progress).length + 0.6}ch"
-										class="rounded-lg bg-transparent text-right outline-offset-4"
-									/>
-									<span class="truncate font-sans text-[15px] font-semibold text-muted"
-										>{#if total || byChapter}/ {#if editableTotal && editingTotal}<input
-													type="number"
-													min="1"
-													value={total ?? data.chapterHint?.chapters ?? ''}
-													aria-label={m.media.editionUnits(unit ?? '')}
-													style:width="{String(total).length + 1.5}ch"
-													class="rounded bg-transparent tabular-nums"
-													{@attach (el) => el.select()}
-													onchange={(e) => e.stopPropagation()}
-													onkeydown={(e) => {
-														if (e.key === 'Enter') {
-															e.preventDefault();
-															e.currentTarget.blur();
-														} else if (e.key === 'Escape') setTotal(e.currentTarget, false);
-													}}
-													onblur={(e) => editingTotal && setTotal(e.currentTarget, true)}
-												/>{:else if editableTotal}<button
-													type="button"
-													class="cursor-text"
-													aria-label={total
-														? m.media.editionUnits(unit ?? '')
-														: m.books.setChapters}
-													onclick={() => (editingTotal = true)}>{total ?? '?'}</button
-												>{:else}{total}{/if}{/if}
-										{unit}</span
-									>
-								{/if}
-							</p>
-							<div class="ml-auto flex shrink-0 gap-2">
-								<button
-									type="button"
-									class="btn-ghost w-11 px-0 text-xl"
-									aria-label={m.media.minusOne}
-									onclick={() => setProgress(progress - 1)}>−</button
+						{#if position && nextUp}
+							<input type="hidden" name="progress" value={progress} />
+						{:else}
+							<div class="flex items-center gap-3">
+								{#if !position}<label for="progress" class="sr-only"
+										>{m.quickAdd.progress} · {unit}</label
+									>{/if}
+								<p
+									class="flex min-w-0 items-baseline gap-1.5 font-display text-[22px] leading-none font-extrabold tabular-nums"
 								>
-								{#if nextUp}
+									{#if position}
+										<!-- Series: the season being watched; episodes are marked in the list below -->
+										<input type="hidden" name="progress" value={progress} />
+										<span>S{position.season}</span>
+										<span class="font-sans text-[15px] font-semibold text-muted">·</span>
+										<span
+											><span class="font-sans text-[15px] font-semibold text-muted"
+												>{m.home.ep}</span
+											>
+											{position.seen}</span
+										>
+										<span class="truncate font-sans text-[15px] font-semibold text-muted"
+											>/ {position.count}</span
+										>
+									{:else}
+										<input
+											id="progress"
+											name="progress"
+											type="number"
+											min="0"
+											max={total ?? undefined}
+											bind:value={progress}
+											style:width="{String(progress).length + 0.6}ch"
+											class="rounded-lg bg-transparent text-right outline-offset-4"
+										/>
+										<span class="truncate font-sans text-[15px] font-semibold text-muted"
+											>{#if total || byChapter}/ {#if editableTotal && editingTotal}<input
+														type="number"
+														min="1"
+														value={total ?? data.chapterHint?.chapters ?? ''}
+														aria-label={m.media.editionUnits(unit ?? '')}
+														style:width="{String(total).length + 1.5}ch"
+														class="rounded bg-transparent tabular-nums"
+														{@attach (el) => el.select()}
+														onchange={(e) => e.stopPropagation()}
+														onkeydown={(e) => {
+															if (e.key === 'Enter') {
+																e.preventDefault();
+																e.currentTarget.blur();
+															} else if (e.key === 'Escape') setTotal(e.currentTarget, false);
+														}}
+														onblur={(e) => editingTotal && setTotal(e.currentTarget, true)}
+													/>{:else if editableTotal}<button
+														type="button"
+														class="cursor-text"
+														aria-label={total
+															? m.media.editionUnits(unit ?? '')
+															: m.books.setChapters}
+														onclick={() => (editingTotal = true)}>{total ?? '?'}</button
+													>{:else}{total}{/if}{/if}
+											{unit}</span
+										>
+									{/if}
+								</p>
+								{#if !nextUp}
 									<button
 										type="button"
-										class="btn-accent px-3.5"
-										disabled={marking}
-										aria-busy={marking}
-										aria-label={m.media.markLabel(nextUp.label)}
-										onclick={() =>
-											mark('episode', { episodeId: nextUp.id, seen: 'true' }, nextUp.absolute)}
-										><svg
-											aria-hidden="true"
-											width="18"
-											height="18"
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="3"
-											stroke-linecap="round"
-											stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
-										>{m.media.seen}</button
-									>
-								{:else}
-									<button
-										type="button"
-										class="btn-accent px-3.5"
+										class="ml-auto btn-accent min-h-9 shrink-0 px-3 text-[13px]"
 										onclick={() => setProgress(progress + 1)}
 										>+1<span class="max-[360px]:sr-only">{singular(unit)}</span></button
 									>
 								{/if}
 							</div>
-						</div>
+						{/if}
 						{#if position}
 							<Progress
 								value={position.seen}
 								max={position.count}
 								label={m.media.seasonProgress(position.season)}
 							/>
-							<span class="text-xs text-muted tabular-nums"
-								>{m.media.seasonLine(
-									position.season,
-									Math.round((position.seen / position.count) * 100),
-									`${progress}${total ? `/${total}` : ''} ${unit}`
-								)}{#if total && progress < total && work.runtimeMinutes}
-									{` · ${m.media.leftAbout(duration((total - progress) * work.runtimeMinutes))}`}{/if}</span
-							>
+							{#if !nextUp}<span class="text-xs text-muted tabular-nums"
+									>{m.media.seasonLine(
+										position.season,
+										Math.round((position.seen / position.count) * 100),
+										`${progress}${total ? `/${total}` : ''} ${unit}`
+									)}{#if total && progress < total && work.runtimeMinutes}
+										{` · ${m.media.leftAbout(duration((total - progress) * work.runtimeMinutes))}`}{/if}</span
+								>{/if}
 						{:else if total}
 							<!-- Drag to set the progress (#138): the figure follows, saved on release -->
 							<input
@@ -1574,102 +1676,26 @@
 					</div>
 				{/if}
 
-				<div class="flex items-center justify-between gap-3">
-					<div class="flex items-center">
-						<span class="sr-only">{m.quickAdd.myRating}</span>
-						<StarRating {rated} onrate={rate} size={28} />
-						<!-- The stars are the only control; the score travels in the user's scale -->
-						<input type="hidden" name="score" value={score ?? ''} />
-					</div>
-					<!-- Phones: the toggles as icons beside the stars -->
-					<div class="-mr-2 flex md:hidden">
-						<label
-							for="entry-favorite"
-							title={m.library.favorite}
-							class="grid size-11 cursor-pointer place-items-center rounded-full {fav
-								? 'text-anime'
-								: 'text-muted'}"
-							><span class="sr-only">{m.library.favorite}</span><svg
-								aria-hidden="true"
-								width="20"
-								height="20"
-								viewBox="0 0 24 24"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								class={fav ? 'fill-current' : 'fill-none'}
-								><path
-									d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
-								></path></svg
-							></label
-						>
-						<ShareButton
-							title={work.title}
-							path={sharePath}
-							label={m.common.share}
-							class="grid size-11 cursor-pointer place-items-center rounded-full text-muted"
-							><svg
-								aria-hidden="true"
-								width="20"
-								height="20"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"></path><path d="m16 6-4-4-4 4"
-								></path><path d="M12 2v13"></path></svg
-							></ShareButton
-						>
-						<label
-							for="entry-private"
-							title={m.media.hide}
-							class="grid size-11 cursor-pointer place-items-center rounded-full {hidden
-								? 'text-ink'
-								: 'text-muted'}"
-							><span class="sr-only">{m.media.hide}</span><svg
-								aria-hidden="true"
-								width="20"
-								height="20"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								><rect x="4" y="11" width="16" height="10" rx="2"></rect><path
-									d="M8 11V7a4 4 0 0 1 8 0v4"
-								></path></svg
-							></label
-						>
-					</div>
-					{#if entry.status === 'completed'}
-						<button
-							type="button"
-							class="btn-accent max-md:hidden"
-							onclick={() => editCompletion({ ...dateTarget, add: true })}
-							><svg
-								aria-hidden="true"
-								width="18"
-								height="18"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5"></path><path
-									d="M21 12a9 9 0 0 1-15.5 6.2L3 16"
-								></path><path d="M3 21v-5h5"></path></svg
-							>{m.views.add(read)}</button
-						>
-					{/if}
+				<!-- The one place to rate (stars save at once); the review is written in the rating sheet -->
+				<div class="flex items-center gap-2">
+					<span class="sr-only">{m.quickAdd.myRating}</span>
+					<StarRating {rated} onrate={rate} size={22} />
+					<input type="hidden" name="score" value={score ?? ''} />
+					{#if score != null}<span class="text-[13px] font-bold tabular-nums"
+							>{score}<span class="font-normal text-muted">/{scale}</span></span
+						>{/if}
+					<button
+						type="button"
+						class="ml-auto min-h-9 cursor-pointer text-[13px] {entry.review
+							? 'font-semibold text-ink'
+							: 'text-muted hover:text-ink'}"
+						onclick={openReview}
+						>{#if entry.review}{m.media.myReview}&nbsp;›{:else}✎ {m.media.writeReview}{/if}</button
+					>
 				</div>
 
 				<!-- The details on one quiet line, each part a click away from its editor -->
-				{#if completionLabel || startedLabel || runsLabel || editionLabel || entry.status !== 'planned'}
+				{#if completionLabel || runsLabel || editionLabel}
 					<div
 						class="-mt-2 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:text-sm"
 					>
@@ -1678,15 +1704,6 @@
 								type="button"
 								class="min-h-9 cursor-pointer font-semibold text-ink hover:underline"
 								onclick={() => editCompletion(dateTarget)}>{completionLabel}</button
-							>
-						{/if}
-						{#if startedLabel}
-							{#if completionLabel}<span aria-hidden="true">·</span>{/if}
-							<button
-								type="button"
-								class="min-h-9 cursor-pointer hover:text-ink"
-								aria-label={m.views.changeStarted}
-								onclick={() => startedInput?.showPicker?.()}>{startedLabel}</button
 							>
 						{/if}
 						{#if runsLabel}
@@ -1705,17 +1722,11 @@
 								onclick={() => (editingTotal = true)}>{editionLabel}</button
 							>
 						{/if}
-						<!-- Wide screens only: phones keep the line short -->
-						<span class="max-md:hidden"
-							>{#if completionLabel || startedLabel || runsLabel || editionLabel}<span
-									aria-hidden="true">·&nbsp;</span
-								>{/if}{m.views.addedOn(dayFormat.format(new Date(entry.createdAt)))}</span
-						>
 						{#if entry.status === 'completed'}
-							<!-- Phones: "I rewatched it" at the end of the line it adds to -->
+							<!-- "I rewatched it" at the end of the line it adds to -->
 							<button
 								type="button"
-								class="ml-auto btn-accent min-h-9 rounded-lg px-3 text-[13px] md:hidden"
+								class="ml-auto btn-accent min-h-9 rounded-lg px-3 text-[13px]"
 								onclick={() => editCompletion({ ...dateTarget, add: true })}
 								><svg
 									aria-hidden="true"
@@ -1736,105 +1747,6 @@
 					</div>
 				{/if}
 
-				<!-- Wide screens: every action in one row; phones keep the icons above and this link -->
-				<div class="flex flex-wrap items-center gap-2 border-t border-line pt-4 max-md:hidden">
-					<label for="entry-favorite" class="btn-ghost min-h-10 text-sm {fav ? 'border-anime' : ''}"
-						><svg
-							aria-hidden="true"
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							class={fav ? 'fill-anime text-anime' : 'fill-none'}
-							><path
-								d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
-							></path></svg
-						>{m.library.favorite}</label
-					>
-					<ShareButton title={work.title} path={sharePath} class="btn-ghost min-h-10 text-sm"
-						><svg
-							aria-hidden="true"
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"></path><path d="m16 6-4-4-4 4"
-							></path><path d="M12 2v13"></path></svg
-						>{m.common.share}</ShareButton
-					>
-					{#if entry && !entry.isPrivate && data.user}
-						<!-- "I finished X" (#93): the viewer's own entry as a story -->
-						<StoryButton
-							href="{resolve('/(app)/media/[id]/card.png', {
-								id: String(work.id)
-							})}?par={encodeURIComponent(data.user.username)}&format=story"
-							file="vulu-{work.id}.png"
-							title={work.title}
-							class="btn-ghost min-h-10 text-sm"
-						/>
-					{/if}
-					<label for="entry-private" class="btn-ghost min-h-10 text-sm {hidden ? 'border-ink' : ''}"
-						><svg
-							aria-hidden="true"
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							><rect x="4" y="11" width="16" height="10" rx="2"></rect><path
-								d="M8 11V7a4 4 0 0 1 8 0v4"
-							></path></svg
-						>{m.media.hide}</label
-					>
-					{#if airs}
-						<label
-							for="entry-muted"
-							title={m.library.notInterestedHint}
-							class="btn-ghost min-h-10 text-sm {muted ? 'border-ink' : ''}"
-							><svg
-								aria-hidden="true"
-								width="18"
-								height="18"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"><path d={BELL_OFF} /></svg
-							>{m.media.notInterested}</label
-						>
-					{/if}
-					{#if !confirmRemove}
-						<button
-							type="button"
-							class="ml-auto btn min-h-10 text-sm text-danger hover:bg-surface-2"
-							onclick={() => (confirmRemove = true)}
-							><svg
-								aria-hidden="true"
-								width="18"
-								height="18"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M6 6l1 14h10l1-14"
-								></path></svg
-							>{m.lists.remove}</button
-						>
-					{/if}
-				</div>
 				{#if muted}
 					<p class="flex items-start gap-2 text-[13px] text-muted">
 						<svg
@@ -1850,23 +1762,6 @@
 							class="mt-0.5 shrink-0"><path d={BELL_OFF} /></svg
 						>{m.media.mutedNote}
 					</p>
-				{/if}
-				{#if !confirmRemove}
-					<div class="flex justify-center gap-6 md:hidden">
-						{#if airs}
-							<label
-								for="entry-muted"
-								class="flex min-h-11 cursor-pointer items-center text-[13px] {muted
-									? 'font-semibold text-ink'
-									: 'text-muted'}">{muted ? m.entryMenu.interested : m.media.notInterested}</label
-							>
-						{/if}
-						<button
-							type="button"
-							class="min-h-11 cursor-pointer text-[13px] text-muted hover:text-danger"
-							onclick={() => (confirmRemove = true)}>{m.media.removeFromLibrary}</button
-						>
-					</div>
 				{/if}
 				<!-- Confirmed in the page: native confirm() is blocked in some browsers and webviews -->
 				{#if confirmRemove}
@@ -1889,6 +1784,137 @@
 			<!-- Saving is instant and visible in the card itself: announced to screen readers only -->
 			{#if form?.saved}<p role="status" class="sr-only">{m.common.saved}.</p>{/if}
 		</form>
+		<!-- What the card no longer shows: a sheet on phones, a centred dialog on wider screens -->
+		<dialog
+			bind:this={actions}
+			use:sheetdrag
+			aria-labelledby="actions-title"
+			onclick={(e) => e.target === actions && actions.close()}
+			class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
+		>
+			<div
+				class="flex flex-col p-4 pb-[var(--sheet-pb,calc(1.5rem+env(safe-area-inset-bottom)))] sm:p-5"
+			>
+				<span aria-hidden="true" class="mb-2 h-1.5 w-10 self-center rounded-full bg-line md:hidden"
+				></span>
+				<div class="flex items-center justify-between gap-3 pb-2">
+					<h2 id="actions-title" class="truncate font-display text-lg font-bold">{work.title}</h2>
+					<button
+						type="button"
+						class="-mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted hover:text-ink"
+						aria-label={m.common.close}
+						onclick={() => actions?.close()}
+						><svg
+							aria-hidden="true"
+							width="20"
+							height="20"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2.2"
+							stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg
+						></button
+					>
+				</div>
+				<ul class="flex flex-col">
+					<li>
+						<ShareButton
+							title={work.title}
+							path={sharePath}
+							class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-ink no-underline"
+							>{m.common.share}</ShareButton
+						>
+					</li>
+					{#if !entry.isPrivate && data.user}
+						<li>
+							<StoryButton
+								href="{resolve('/(app)/media/[id]/card.png', {
+									id: String(work.id)
+								})}?par={encodeURIComponent(data.user.username)}&format=story"
+								file="vulu-{work.id}.png"
+								title={work.title}
+								class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-ink no-underline"
+							/>
+						</li>
+					{/if}
+					<li>
+						<button
+							type="button"
+							class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-ink no-underline"
+							aria-pressed={hidden}
+							onclick={() => toggle(() => (hidden = !hidden))}
+							>{m.media.hide}{#if hidden}<span class="ml-auto text-accent-ink" aria-hidden="true"
+									>✓</span
+								>{/if}</button
+						>
+					</li>
+					{#if airs}
+						<li>
+							<button
+								type="button"
+								class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-ink no-underline"
+								title={m.library.notInterestedHint}
+								onclick={() => toggle(() => (muted = !muted))}
+								>{muted ? m.entryMenu.interested : m.media.notInterested}</button
+							>
+						</li>
+					{/if}
+					{#if unit && progress > 0}
+						<li>
+							<button
+								type="button"
+								class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-ink no-underline"
+								onclick={() => setProgress(progress - 1)}
+								>{m.media.minusOne}<span class="ml-auto text-sm text-muted tabular-nums"
+									>{progress} → {progress - 1}</span
+								></button
+							>
+						</li>
+					{/if}
+					{#if work.type !== 'movie' && entry.status !== 'planned'}
+						<li>
+							<button
+								type="button"
+								class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-ink no-underline"
+								onclick={() => {
+									actions?.close();
+									startedInput?.showPicker?.();
+								}}
+								>{m.media.startDate}<span class="ml-auto text-sm text-muted"
+									>{entry.startedOn ? dayFormat.format(new Date(entry.startedOn)) : '—'}</span
+								></button
+							>
+						</li>
+					{/if}
+					<li class="border-t border-line">
+						<details open={!!entry.notes}>
+							<summary class="flex min-h-12 cursor-pointer items-center gap-1.5 text-[15px]"
+								>{m.media.notes}
+								<span class="text-sm text-muted">· {m.media.notesHelp}</span></summary
+							>
+							<textarea
+								form="entry"
+								name="notes"
+								rows="3"
+								aria-label={m.media.notes}
+								onchange={save}
+								class="mb-3 field w-full py-2.5">{entry.notes ?? ''}</textarea
+							>
+						</details>
+					</li>
+					<li>
+						<button
+							type="button"
+							class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-danger no-underline"
+							onclick={() => {
+								actions?.close();
+								confirmRemove = true;
+							}}>{m.media.removeFromLibrary}</button
+						>
+					</li>
+				</ul>
+			</div>
+		</dialog>
 	{/if}
 
 	<div class="flex flex-wrap items-start gap-x-12 gap-y-10">
@@ -1912,7 +1938,10 @@
 							>{expanded ? m.media.less : m.media.more}</button
 						>
 					{/if}
+					{@render phoneGenres()}
 				</section>
+			{:else}
+				{@render phoneGenres()}
 			{/if}
 
 			{#if shelves?.watch}
@@ -2139,46 +2168,6 @@
 							</li>
 						{/each}
 					</ol>
-				</section>
-			{/if}
-
-			{#if entry}
-				<section aria-labelledby="review-title" class="flex flex-col gap-3.5">
-					<h2 id="review-title" class="h2">{m.media.review}</h2>
-					<textarea
-						form="entry"
-						name="review"
-						rows="4"
-						aria-labelledby="review-title"
-						placeholder={m.media.reviewPlaceholder}
-						onchange={save}
-						class="field rounded-2xl px-4 py-3">{entry.review ?? ''}</textarea
-					>
-					<label class="flex items-center gap-2.5 text-sm">
-						<input
-							form="entry"
-							name="reviewSpoiler"
-							type="checkbox"
-							checked={entry.reviewSpoiler}
-							onchange={save}
-							class="size-4 accent-accent"
-						/>
-						{m.media.spoilers} <span class="text-muted">· {m.media.spoilersHidden}</span>
-					</label>
-					<details class="card px-5" open={!!entry.notes}>
-						<summary class="flex min-h-13 cursor-pointer items-center font-semibold"
-							>{m.media.notes}
-							<span class="ml-2 font-normal text-muted">· {m.media.notesHelp}</span></summary
-						>
-						<textarea
-							form="entry"
-							name="notes"
-							rows="3"
-							aria-label={m.media.notes}
-							onchange={save}
-							class="mb-4 field w-full py-2.5">{entry.notes ?? ''}</textarea
-						>
-					</details>
 				</section>
 			{/if}
 		</div>
