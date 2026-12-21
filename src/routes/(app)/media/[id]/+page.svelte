@@ -1097,117 +1097,125 @@
 	</div>
 
 	{#if !entry}
-		<!-- Not in the library: adding takes the tracking card's place, on every screen -->
-		<form
-			method="post"
-			action="?/add"
-			use:enhance={() =>
-				async ({ result, update }) => {
-					await update();
-					const added = data.entry;
-					if (result.type === 'success' && added?.status === 'completed')
-						askRating(
-							{
-								mediaId: work.id,
-								title: work.title,
-								type: work.type,
-								posterUrl: work.posterUrl
-							},
-							added.score,
-							{
-								later: true
-							}
-						);
-					if (result.type === 'success' && added) done();
-				}}
-			class="flex flex-wrap items-center gap-x-4 gap-y-2 card rounded-[22px] p-3.5 sm:p-4"
-		>
-			<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
-			{#if !data.user}
-				<!-- Signed out: the buttons lead to the login page, say so (after them on wide screens) -->
-				<p class="text-sm text-muted max-sm:w-full sm:order-last">
-					{m.media.freeAccount}
-				</p>
-			{/if}
-			<div class="flex gap-2 max-sm:w-full">
-				<button name="status" value="planned" class="btn-accent px-5 max-sm:flex-auto max-sm:px-3"
-					>{statusName(m, 'planned', work.type)}</button
-				>
-				{#if work.type !== 'movie'}
-					<button name="status" value="in_progress" class="btn-ghost max-sm:flex-auto max-sm:px-2"
-						>{m.status.in_progress}</button
-					>
-				{/if}
-				<button name="status" value="completed" class="btn-ghost max-sm:flex-auto max-sm:px-2"
-					>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
-				>
-			</div>
-		</form>
-	{/if}
-
-	{#if data.user && nextUp && !entry}
-		<!-- In the library, the next episode lives in the tracking card below -->
-		<section
-			aria-labelledby="next-up"
-			class="flex flex-wrap items-center gap-4 card rounded-[22px] p-4 sm:gap-5 sm:p-5"
-		>
-			<a
-				href={episodeHref(nextUp.id)}
-				tabindex="-1"
-				aria-hidden="true"
-				class="w-32 shrink-0 sm:w-44"
-				><Spoiler hidden={spoil} class="rounded-xl"
-					><EpisodeStill src={nextUp.stillUrl} class="rounded-xl" /></Spoiler
-				></a
+		<!-- Not in the library: adding takes the tracking card's place, on every screen, with the next
+		     episode in the same compact row as in the tracking card -->
+		<div class="flex flex-col gap-3 card rounded-[22px] p-3.5 sm:p-4">
+			<form
+				method="post"
+				action="?/add"
+				use:enhance={() =>
+					async ({ result, update }) => {
+						await update();
+						const added = data.entry;
+						if (result.type === 'success' && added?.status === 'completed')
+							askRating(
+								{
+									mediaId: work.id,
+									title: work.title,
+									type: work.type,
+									posterUrl: work.posterUrl
+								},
+								added.score,
+								{
+									later: true
+								}
+							);
+						if (result.type === 'success' && added) done();
+					}}
+				class="flex flex-wrap items-center gap-x-4 gap-y-2"
 			>
-			<div class="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
-				<h2 id="next-up" class="text-xs font-bold tracking-widest text-accent-ink uppercase">
-					{m.media.upNext}
-				</h2>
-				<a
-					href={episodeHref(nextUp.id)}
-					class="font-display text-lg leading-tight font-bold text-ink no-underline hover:underline sm:text-xl"
-					>{nextUp.label} · {epTitle(nextUp)}</a
-				>
-				<span class="text-[13px] text-muted"
-					>{[
-						nextUp.airDate && m.media.aired(nextUp.airDate),
-						nextUp.runtime && `${nextUp.runtime} min`
-					]
-						.filter(Boolean)
-						.join(' · ')}</span
-				>
-			</div>
-			<div class="flex flex-wrap gap-2 max-sm:w-full">
-				{#if lastAired && lastAired.id !== nextUp.id}
-					<!-- Series-wide, so it sits with the next episode, away from the season controls -->
-					<button
-						type="button"
-						class="btn-ghost text-sm max-sm:flex-1"
-						disabled={marking}
-						onclick={() => mark('episode', { episodeId: lastAired.id, seen: 'true' })}
-						>{m.media.markAll}</button
-					>
+				<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
+				{#if !data.user}
+					<!-- Signed out: the buttons lead to the login page, say so (after them on wide screens) -->
+					<p class="text-sm text-muted max-sm:w-full sm:order-last">
+						{m.media.freeAccount}
+					</p>
 				{/if}
-				<button
-					type="button"
-					class="btn-accent max-sm:flex-1"
-					disabled={marking}
-					onclick={() => mark('episode', { episodeId: nextUp.id, seen: 'true' }, nextUp.absolute)}
-					><svg
-						aria-hidden="true"
-						width="18"
-						height="18"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="3"
-						stroke-linecap="round"
-						stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
-					>{m.media.markSeen}</button
-				>
-			</div>
-		</section>
+				<div class="flex gap-2 max-sm:w-full">
+					<!-- One line each: text sized to fit three buttons on a phone -->
+					<button
+						name="status"
+						value="planned"
+						class="btn-accent px-5 whitespace-nowrap max-sm:min-h-10 max-sm:min-w-0 max-sm:flex-auto max-sm:px-2.5 max-sm:text-[13px] max-[22.5rem]:px-1.5 max-[22.5rem]:text-xs"
+						>{statusName(m, 'planned', work.type)}</button
+					>
+					{#if work.type !== 'movie'}
+						<button
+							name="status"
+							value="in_progress"
+							class="btn-ghost whitespace-nowrap max-sm:min-h-10 max-sm:min-w-0 max-sm:flex-auto max-sm:px-2.5 max-sm:text-[13px] max-[22.5rem]:px-1.5 max-[22.5rem]:text-xs"
+							>{m.status.in_progress}</button
+						>
+					{/if}
+					<button
+						name="status"
+						value="completed"
+						class="btn-ghost whitespace-nowrap max-sm:min-h-10 max-sm:min-w-0 max-sm:flex-auto max-sm:px-2.5 max-sm:text-[13px] max-[22.5rem]:px-1.5 max-[22.5rem]:text-xs"
+						>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
+					>
+				</div>
+			</form>
+			{#if data.user && nextUp}
+				<div class="flex flex-col gap-1.5 border-t border-line pt-3">
+					<h2 class="text-[11px] font-bold tracking-widest text-accent-ink uppercase">
+						{m.media.upNext}
+					</h2>
+					<div class="flex items-center gap-3">
+						<a
+							href={episodeHref(nextUp.id)}
+							tabindex="-1"
+							aria-hidden="true"
+							class="w-16 shrink-0 sm:w-20"
+							><Spoiler hidden={spoil} class="rounded-lg"
+								><EpisodeStill src={nextUp.stillUrl} class="rounded-lg" /></Spoiler
+							></a
+						>
+						<div class="flex min-w-0 flex-1 flex-col">
+							<a
+								href={episodeHref(nextUp.id)}
+								class="truncate text-sm font-semibold text-ink no-underline hover:underline"
+								>{nextUp.label} · {epTitle(nextUp)}</a
+							>
+							<span class="truncate text-xs text-muted"
+								>{[nextUp.airDate, nextUp.runtime && `${nextUp.runtime} min`]
+									.filter(Boolean)
+									.join(' · ')}</span
+							>
+						</div>
+						<button
+							type="button"
+							class="btn-accent min-h-9 shrink-0 px-3 text-[13px]"
+							disabled={marking}
+							aria-busy={marking}
+							aria-label={m.media.markLabel(nextUp.label)}
+							onclick={() =>
+								mark('episode', { episodeId: nextUp.id, seen: 'true' }, nextUp.absolute)}
+							><svg
+								aria-hidden="true"
+								width="15"
+								height="15"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="3"
+								stroke-linecap="round"
+								stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
+							>{m.media.seen}</button
+						>
+					</div>
+					{#if lastAired && lastAired.id !== nextUp.id}
+						<!-- Series-wide: a quiet link under the next episode -->
+						<button
+							type="button"
+							class="self-start text-xs font-semibold text-muted underline-offset-2 hover:text-ink hover:underline"
+							disabled={marking}
+							onclick={() => mark('episode', { episodeId: lastAired.id, seen: 'true' })}
+							>{m.media.markAll}</button
+						>
+					{/if}
+				</div>
+			{/if}
+		</div>
 	{/if}
 
 	{#if entry}
