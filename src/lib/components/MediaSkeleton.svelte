@@ -119,12 +119,6 @@
 								<div class="h-[30px] shimmer rounded-full" style:width="{w}px"></div>
 							{/each}
 						</div>
-						<!-- Phones: the add bar is fixed at the bottom of the real page -->
-						<div class="flex gap-2 pt-1 max-md:hidden">
-							{#each [112, 104, 116] as w (w)}
-								<div class="h-11 shimmer rounded-xl" style:width="{w}px"></div>
-							{/each}
-						</div>
 					</div>
 					<div class="h-[124px] w-64 shrink-0 card max-lg:hidden"></div>
 				</div>

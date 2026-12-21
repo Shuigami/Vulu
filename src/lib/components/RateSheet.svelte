@@ -15,14 +15,16 @@
 	let pending = $state(false);
 	let halves = $state(0);
 	let review = $state('');
+	let spoiler = $state(false);
 
 	const target = $derived(rating.target);
 	const read = $derived(target?.type === 'manga' || target?.type === 'book');
 
 	$effect(() => {
 		if (target && !dialog?.open) {
-			halves = 0;
-			review = '';
+			halves = target.edit?.halves ?? 0;
+			review = target.edit?.review ?? '';
+			spoiler = target.edit?.spoiler ?? false;
 			dialog?.showModal();
 			// Not on the first half star: its focus ring would look like a rating already picked
 			heading?.focus();
@@ -37,7 +39,11 @@
 		const action = t.episode
 			? `${resolve('/(app)/media/[id]/episodes/[episodeId]', { id: String(t.mediaId), episodeId: String(t.episode.id) })}?/rate`
 			: `${resolve('/(app)/media/[id]', { id: String(t.mediaId) })}?/rate`;
-		const fields: Record<string, string | number> = t.episode ? { halves } : { halves, review };
+		const fields: Record<string, string | number> = t.episode
+			? { halves }
+			: t.edit
+				? { halves, review, edit: 1, ...(spoiler && { reviewSpoiler: 'on' }) }
+				: { halves, review };
 		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? deserialize(await res.text()) : null;
 		pending = false;
@@ -67,7 +73,11 @@
 		<span aria-hidden="true" class="h-1.5 w-10 self-center rounded-full bg-line md:hidden"></span>
 		<div class="flex flex-col gap-1">
 			<h2 id="rate-title" class="h2 outline-none" tabindex="-1" bind:this={heading}>
-				{target?.episode ? m.rate.episodeTitle(target.episode.label) : m.rate.title(read)}
+				{target?.episode
+					? m.rate.episodeTitle(target.episode.label)
+					: target?.edit
+						? m.rate.editTitle
+						: m.rate.title(read)}
 			</h2>
 			<p class="line-clamp-2 text-sm text-muted">
 				{target?.title}{#if target?.episode?.title}{` · ${target.episode.title}`}{/if}
@@ -77,16 +87,23 @@
 			<StarRating rated={halves} onrate={(h) => (halves = h === halves ? 0 : h)} size={40} />
 		</div>
 		{#if !target?.episode}<label class="flex flex-col gap-1.5 text-sm text-muted">
-				{m.rate.review}
+				{target?.edit ? m.rate.reviewEdit : m.rate.review}
 				<textarea
 					bind:value={review}
 					name="review"
-					rows="2"
+					rows={target?.edit ? 5 : 2}
 					maxlength="5000"
 					class="field min-h-20 resize-y py-2 text-ink"></textarea>
 			</label>{/if}
+		{#if target?.edit}
+			<label class="flex items-center gap-2.5 text-sm">
+				<input type="checkbox" bind:checked={spoiler} class="size-4 accent-accent" />
+				{m.media.spoilers} <span class="text-muted">· {m.media.spoilersHidden}</span>
+			</label>
+		{/if}
 		<div class="grid grid-cols-2 gap-2">
-			<button type="button" class="btn-ghost" onclick={() => dialog?.close()}>{m.rate.later}</button
+			<button type="button" class="btn-ghost" onclick={() => dialog?.close()}
+				>{target?.edit ? m.common.cancel : m.rate.later}</button
 			>
 			<button class="btn-accent" disabled={!halves || pending} aria-busy={pending}
 				>{m.common.save}</button
