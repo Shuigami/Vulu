@@ -712,17 +712,6 @@
 	);
 </script>
 
-{#snippet phoneGenres()}
-	{#if extra.genres?.length}
-		<!-- Phones: the genres leave the header for the synopsis -->
-		<ul class="flex flex-wrap gap-1.5 sm:hidden" aria-label={m.media.genres}>
-			{#each extra.genres as g (g)}
-				<li class="rounded-full border border-line bg-surface px-3 py-1 text-[13px]">{g}</li>
-			{/each}
-		</ul>
-	{/if}
-{/snippet}
-
 {#snippet statusTags()}
 	<TypeTag type={work.type} />
 	{#if work.status}<span
@@ -1001,9 +990,9 @@
 							</div>
 						{/if}
 						{#if extra.genres?.length}
-							<!-- Phones: under the synopsis instead -->
+							<!-- Phones: one line that scrolls, out to the screen's right edge -->
 							<ul
-								class="flex flex-wrap gap-1.5 max-sm:hidden"
+								class="flex flex-wrap gap-1.5 max-sm:-mr-4 max-sm:[scrollbar-width:none] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pr-4"
 								aria-label={m.media.genres}
 								use:edgefade
 							>
@@ -1937,10 +1926,7 @@
 							>{expanded ? m.media.less : m.media.more}</button
 						>
 					{/if}
-					{@render phoneGenres()}
 				</section>
-			{:else}
-				{@render phoneGenres()}
 			{/if}
 
 			{#if shelves?.watch}
