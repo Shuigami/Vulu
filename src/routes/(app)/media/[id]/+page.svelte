@@ -839,8 +839,7 @@
 			</div>
 		{/if}
 	{/each}
-	<!-- z-30 on phones: the add bar fixed inside it stays above the rest of the page -->
-	<div class="relative isolate flex flex-col max-md:z-30">
+	<div class="relative isolate flex flex-col">
 		{#if ambient}
 			<!-- A faint glow of the poster's colour behind the header, fading into the page -->
 			<div
@@ -1020,63 +1019,6 @@
 						{#if extra.trailer && !work.backdropUrl}
 							<div><TrailerButton trailer={extra.trailer} title={work.title} /></div>
 						{/if}
-						{#if !entry}
-							<!-- Adding sits with the title; phones: a bar fixed above the tab bar -->
-							<form
-								method="post"
-								action="?/add"
-								use:enhance={() =>
-									async ({ result, update }) => {
-										await update();
-										const added = data.entry;
-										if (result.type === 'success' && added?.status === 'completed')
-											askRating(
-												{
-													mediaId: work.id,
-													title: work.title,
-													type: work.type,
-													posterUrl: work.posterUrl
-												},
-												added.score,
-												{
-													later: true
-												}
-											);
-										if (result.type === 'success' && added) done();
-									}}
-								use:bottombar
-								class="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-h) max-md:z-30 max-md:gap-y-4 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--nav-pad))] max-md:backdrop-blur max-md:transition-[bottom] md:pt-1"
-							>
-								<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
-								{#if !data.user}
-									<!-- Signed out: the buttons lead to the login page, say so (after them on wide screens) -->
-									<p class="text-sm text-muted max-md:-mb-2 max-md:w-full md:order-last">
-										{m.media.freeAccount}
-									</p>
-								{/if}
-								<div class="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap">
-									<button
-										name="status"
-										value="planned"
-										class="btn-accent px-5 max-md:flex-auto max-md:px-3"
-										>{statusName(m, 'planned', work.type)}</button
-									>
-									{#if work.type !== 'movie'}
-										<button
-											name="status"
-											value="in_progress"
-											class="btn-ghost max-md:flex-auto max-md:px-2">{m.status.in_progress}</button
-										>
-									{/if}
-									<button
-										name="status"
-										value="completed"
-										class="btn-ghost max-md:flex-auto max-md:px-2"
-										>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
-									>
-								</div>
-							</form>
-						{/if}
 						{#if data.upcoming}
 							<p class="flex items-center gap-2 text-sm">
 								<svg
@@ -1153,6 +1095,55 @@
 			</div>
 		</section>
 	</div>
+
+	{#if !entry}
+		<!-- Not in the library: adding takes the tracking card's place, on every screen -->
+		<form
+			method="post"
+			action="?/add"
+			use:enhance={() =>
+				async ({ result, update }) => {
+					await update();
+					const added = data.entry;
+					if (result.type === 'success' && added?.status === 'completed')
+						askRating(
+							{
+								mediaId: work.id,
+								title: work.title,
+								type: work.type,
+								posterUrl: work.posterUrl
+							},
+							added.score,
+							{
+								later: true
+							}
+						);
+					if (result.type === 'success' && added) done();
+				}}
+			class="flex flex-wrap items-center gap-x-4 gap-y-2 card rounded-[22px] p-3.5 sm:p-4"
+		>
+			<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
+			{#if !data.user}
+				<!-- Signed out: the buttons lead to the login page, say so (after them on wide screens) -->
+				<p class="text-sm text-muted max-sm:w-full sm:order-last">
+					{m.media.freeAccount}
+				</p>
+			{/if}
+			<div class="flex gap-2 max-sm:w-full">
+				<button name="status" value="planned" class="btn-accent px-5 max-sm:flex-auto max-sm:px-3"
+					>{statusName(m, 'planned', work.type)}</button
+				>
+				{#if work.type !== 'movie'}
+					<button name="status" value="in_progress" class="btn-ghost max-sm:flex-auto max-sm:px-2"
+						>{m.status.in_progress}</button
+					>
+				{/if}
+				<button name="status" value="completed" class="btn-ghost max-sm:flex-auto max-sm:px-2"
+					>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
+				>
+			</div>
+		</form>
+	{/if}
 
 	{#if data.user && nextUp && !entry}
 		<!-- In the library, the next episode lives in the tracking card below -->
