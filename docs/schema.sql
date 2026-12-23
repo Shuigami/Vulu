@@ -160,6 +160,13 @@ CREATE TABLE media_titles (
 );
 CREATE INDEX media_titles_trgm_idx ON media_titles USING gin (f_unaccent(lower(title)) gin_trgm_ops);
 
+-- Œuvres fusionnées dans une autre (notices en double d'un même livre) : leurs anciens liens y mènent
+CREATE TABLE media_redirects (
+  from_id   bigint PRIMARY KEY,
+  media_id  bigint NOT NULL REFERENCES media (id) ON DELETE CASCADE
+);
+CREATE INDEX media_redirects_media_idx ON media_redirects (media_id);
+
 CREATE TABLE genres (
   id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   slug  text NOT NULL UNIQUE,
@@ -220,6 +227,7 @@ CREATE TABLE library_entries (
   book_unit           text CHECK (book_unit IN ('pages', 'chapters')),  -- livres (#167) : NULL = pages, figé à l'ajout
   edition             jsonb,                  -- livres (#168) : édition Open Library lue (couverture, titre, pages)
   cover_url           text,                   -- livres : photo de son exemplaire (entry_covers), /covers/<id>?v=
+  toc                 jsonb,                  -- livres : chapitres lus dans l'EPUB du lecteur, avant ceux de l'œuvre (media.extra.toc)
   started_on          date,
   completed_on        date,                   -- 1er du mois / de l'année selon la précision, NULL si inconnue
   completed_precision date_precision NOT NULL DEFAULT 'day',

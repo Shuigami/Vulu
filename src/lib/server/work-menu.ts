@@ -1,10 +1,16 @@
 // The long press menu on any work (#151): the viewer's entry for a work, and the status change or
 // addition made from it, through the usual library rules.
 import { and, eq } from 'drizzle-orm';
-import { entryTotal, type EntryStatus, type MediaType } from '../labels';
+import { type EntryStatus, type MediaType } from '../labels';
 import type { Db } from './db';
 import { libraryEntries, media } from './db/schema';
-import { addToLibrary, changeEntry, setNotInterested, type EntryChange } from './library';
+import {
+	addToLibrary,
+	changeEntry,
+	entryTotalSql,
+	setNotInterested,
+	type EntryChange
+} from './library';
 
 /** What the menu needs of the viewer's entry for a work. */
 export type MenuEntry = {
@@ -26,9 +32,7 @@ export async function menuEntry(db: Db, userId: string, mediaId: number) {
 			status: libraryEntries.status,
 			type: media.type,
 			progress: libraryEntries.progress,
-			override: libraryEntries.totalUnitsOverride,
-			bookUnit: libraryEntries.bookUnit,
-			total: media.totalUnits,
+			total: entryTotalSql,
 			score: libraryEntries.score,
 			notInterested: libraryEntries.notInterested
 		})
@@ -36,11 +40,8 @@ export async function menuEntry(db: Db, userId: string, mediaId: number) {
 		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, mediaId)));
 	if (!row) return null;
-	const { override, total, bookUnit, ...entry } = row;
-	return {
-		...entry,
-		totalUnits: entryTotal({ bookUnit, totalUnitsOverride: override }, total)
-	} satisfies MenuEntry;
+	const { total, ...entry } = row;
+	return { ...entry, totalUnits: total } satisfies MenuEntry;
 }
 
 /**

@@ -37,12 +37,14 @@ export const unitType = (type: MediaType, bookUnit?: string | null): MediaType =
 
 /**
  * An entry's total in its unit: the reader's (their edition's pages #85, their chapter count
- * #167), else the catalogue's; a book by chapter has only the reader's count.
+ * #167), else the catalogue's: its pages, or for a book by chapter the length of its table of
+ * contents (`chapters`). 0 in the override says "unknown": the reader went past the catalogue's.
  */
 export const entryTotal = (
 	e: { bookUnit?: string | null; totalUnitsOverride: number | null },
-	catalogue: number | null
-) => (e.bookUnit === 'chapters' ? e.totalUnitsOverride : (e.totalUnitsOverride ?? catalogue));
+	catalogue: number | null,
+	chapters: number | null = null
+) => (e.totalUnitsOverride ?? (e.bookUnit === 'chapters' ? chapters : catalogue)) || null;
 
 /**
  * Progress carried to another total (another unit #167, another edition #168): pro rata, rounded

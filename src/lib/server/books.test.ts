@@ -5,14 +5,16 @@ import { rescale } from '../labels';
 import {
 	chapterSuggestion,
 	getCover,
+	parseChapters,
 	removeCover,
 	saveCover,
 	setBookUnit,
+	setChapters,
 	setEdition
 } from './books';
 import { createDb } from './db';
 import { activityEvents, libraryEntries, media, users } from './db/schema';
-import { addToLibrary, listEntries, updateEntry } from './library';
+import { addToLibrary, listEntries, rewindable, setBookPlace, updateEntry } from './library';
 import type { BookEdition } from './providers/types';
 
 const db = createDb(process.env.DATABASE_URL!);
@@ -119,15 +121,97 @@ describe('books by chapter (#167)', () => {
 		expect(await entry(userId)).toMatchObject({
 			bookUnit: 'pages',
 			totalUnitsOverride: null,
-			progress: 147
+			// The page they were at, not one worked out from the chapter
+			progress: 160,
+			progressSecondary: 6
 		});
-		// No count given: it starts over
 		await setBookUnit(db, userId, id, 'chapters', null);
-		expect(await entry(userId)).toMatchObject({ progress: 0, status: 'in_progress' });
+		expect(await entry(userId)).toMatchObject({ progress: 6, status: 'in_progress' });
 		expect(await kinds(userId)).toEqual(before);
 
 		const other = await fixture();
 		expect(await setBookUnit(db, other.userId, id, 'pages', null)).toBe(false);
+	});
+
+	it('takes a page or a chapter, each kept, whatever the book is counted in', async () => {
+		const { userId, mediaId } = await fixture();
+		const id = await addToLibrary(db, userId, mediaId);
+		// The first marker given picks the unit; no count is asked
+		await setBookPlace(db, userId, id, 'chapters', 4);
+		expect(await entry(userId)).toMatchObject({
+			bookUnit: 'chapters',
+			progress: 4,
+			status: 'in_progress'
+		});
+		await setBookPlace(db, userId, id, 'pages', 120);
+		expect(await entry(userId)).toMatchObject({ progress: 4, progressSecondary: 120 });
+		expect(await kinds(userId)).toEqual(['chapter 4', 'started', 'pages 120']);
+		// The page is not what the latest row can be taken back to
+		expect(await rewindable(db, userId, mediaId)).toBeNull();
+		// The last page ends the book
+		await setBookPlace(db, userId, id, 'pages', 320);
+		expect(await entry(userId)).toMatchObject({ status: 'completed' });
+	});
+
+	it('moves both markers when the table of contents places the chapters', async () => {
+		const { userId, mediaId } = await fixture();
+		const toc = [0, 0.25, 0.5, 0.75].map((at, i) => ({ title: `Ch ${i + 1}`, at }));
+		await db
+			.update(media)
+			.set({ extra: { toc: { en: toc } } })
+			.where(eq(media.id, mediaId));
+		const id = await addToLibrary(db, userId, mediaId);
+		await setBookPlace(db, userId, id, 'pages', 170);
+		expect(await entry(userId)).toMatchObject({ progress: 170, progressSecondary: 2 });
+		await setBookPlace(db, userId, id, 'chapters', 3);
+		expect(await entry(userId)).toMatchObject({
+			bookUnit: 'pages',
+			progress: 240,
+			progressSecondary: 3
+		});
+		// By chapter, its length is the count; a chapter past it means another edition
+		await setBookUnit(db, userId, id, 'chapters', null);
+		expect((await listEntries(db, userId))[0]).toMatchObject({ progress: 3, totalUnits: 4 });
+		await setBookPlace(db, userId, id, 'chapters', 6);
+		expect((await listEntries(db, userId))[0]).toMatchObject({
+			progress: 6,
+			totalUnits: null,
+			status: 'in_progress'
+		});
+	});
+
+	it("keeps the chapters of the reader's EPUB on their entry", async () => {
+		const { userId, mediaId } = await fixture('chapters');
+		const id = await addToLibrary(db, userId, mediaId);
+		await setBookPlace(db, userId, id, 'chapters', 1);
+		const posted = [
+			{ title: ' One ', at: 0 },
+			{ title: 'Two', at: 0.5 }
+		];
+		expect(await setChapters(db, userId, id, parseChapters(posted))).toBe(true);
+		expect(await entry(userId)).toMatchObject({
+			toc: [
+				{ title: 'One', at: 0 },
+				{ title: 'Two', at: 0.5 }
+			],
+			progress: 1,
+			progressSecondary: 160
+		});
+		expect((await listEntries(db, userId))[0]).toMatchObject({ totalUnits: 2 });
+		await setChapters(db, userId, id, null);
+		expect((await listEntries(db, userId))[0]).toMatchObject({ totalUnits: null });
+		expect(parseChapters([{ title: 1 }, { title: 'b' }])).toBeNull();
+		expect(parseChapters('x')).toBeNull();
+		// Out of order: names only
+		expect(
+			parseChapters([
+				{ title: 'a', at: 0.5 },
+				{ title: 'b', at: 0.2 }
+			])
+		).toEqual([
+			{ title: 'a', at: null },
+			{ title: 'b', at: null }
+		]);
 	});
 
 	it('suggests the count most readers entered, else the edition’s contents', async () => {

@@ -21,7 +21,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
-import type { BookEdition, Credits } from '../providers/types';
+import type { BookEdition, Chapter, Credits } from '../providers/types';
 
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
@@ -246,6 +246,16 @@ export const mediaExternalIds = pgTable(
 	]
 );
 
+// Works merged into another (duplicate records of a book): their old links lead to it
+export const mediaRedirects = pgTable(
+	'media_redirects',
+	{
+		fromId: bigint({ mode: 'number' }).primaryKey(),
+		mediaId: mediaRef()
+	},
+	(t) => [index('media_redirects_media_idx').on(t.mediaId)]
+);
+
 export const mediaTitles = pgTable(
 	'media_titles',
 	{
@@ -335,7 +345,7 @@ export const libraryEntries = pgTable(
 		status: entryStatus().notNull().default('planned'),
 		score: smallint(), // out of 100, displayed in users.rating_scale
 		progress: integer().notNull().default(0), // episodes / chapters / pages
-		progressSecondary: integer().notNull().default(0), // seasons / volumes
+		progressSecondary: integer().notNull().default(0), // seasons / volumes; books: the other unit's marker
 		repeatCount: integer().notNull().default(0),
 		// The reader's total, in the entry's unit: their edition's page count when it differs from
 		// the catalogue's (#85), the chapter count of a book tracked by chapter (#167)
@@ -344,6 +354,8 @@ export const libraryEntries = pgTable(
 		bookUnit: text(),
 		// Books (#168): the edition read (Open Library), for its cover, title and page count
 		edition: jsonb().$type<BookEdition>(),
+		// Books: the chapters of the reader's own EPUB, before the work's (`media.extra.toc`)
+		toc: jsonb().$type<Chapter[]>(),
 		// Books: the reader's own photo of their copy (`entry_covers`), /covers/<id>?v=<version>;
 		// shown before the edition's cover and the work's
 		coverUrl: text(),
