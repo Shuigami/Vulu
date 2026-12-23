@@ -95,9 +95,30 @@ const fr: Messages = {
 		search: 'Rechercher',
 		language: 'Langue'
 	},
+	scan: {
+		open: 'Scanner un livre',
+		title: 'Scanner le code-barres',
+		help: 'Place le code-barres du dos du livre dans le cadre.',
+		searching: (isbn) => `${isbn} trouvé, recherche du livre…`,
+		notABook: 'Ce code-barres n’est pas celui d’un livre (il commence par 978 ou 979).',
+		notFound: 'Aucun catalogue ne connaît ce livre. Essaie par son titre.',
+		failed: 'La recherche n’a pas marché, réessaie.',
+		noCamera: 'Pas de caméra, ou accès refusé. Saisis le numéro sous le code-barres.',
+		type: 'ISBN',
+		find: 'Chercher'
+	},
 	books: {
+		marker: (unit, n) => (unit === 'pages' ? `p. ${n}` : `ch. ${n}`),
+		chapter: (n) => `Chapitre ${n}`,
+		nextChapter: (n, title) => `Ensuite : chapitre ${n}${title && ` · ${title}`}`,
+		chaptersTitle: 'Chapitres',
+		chaptersTap: 'Touche le dernier que tu as lu',
+		readUpTo: (n, title) => `Lu jusqu’au chapitre ${n}, ${title}`,
+		where: 'J’en suis où',
+		addEpub: 'Récupérer les chapitres de mon EPUB',
+		changeEpub: 'Chapitres de mon EPUB (changer)',
+		epubUnreadable: 'Pas de table des matières lisible dans ce fichier',
 		inSeries: (series, n) => `${series}, tome ${n}`,
-		noChapters: 'Combien de chapitres ?',
 		setChapters: 'Indiquer le nombre de chapitres',
 		suggested: (n, from) =>
 			from === 'members' ? `${n}, comme la plupart des lecteurs` : `${n}, d’après ton édition`,

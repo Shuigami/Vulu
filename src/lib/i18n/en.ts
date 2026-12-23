@@ -107,9 +107,30 @@ export default {
 		language: 'Language'
 	},
 	// When a work was watched or read (#102); `read`: manga and books
+	scan: {
+		open: 'Scan a book',
+		title: 'Scan the bar code',
+		help: 'Hold the bar code on the back of the book in the frame.',
+		searching: (isbn: string) => `${isbn} found, looking for the book…`,
+		notABook: 'This bar code is not a book’s (it starts with 978 or 979).',
+		notFound: 'No catalogue knows this book. Try its title.',
+		failed: 'The search did not work, try again.',
+		noCamera: 'No camera available, or access refused. Type the number under the bar code.',
+		type: 'ISBN',
+		find: 'Find'
+	},
 	books: {
+		marker: (unit: 'pages' | 'chapters', n: number) => (unit === 'pages' ? `p. ${n}` : `ch. ${n}`),
+		chapter: (n: number) => `Chapter ${n}`,
+		nextChapter: (n: number, title: string) => `Next: chapter ${n}${title && ` · ${title}`}`,
+		chaptersTitle: 'Chapters',
+		chaptersTap: 'Tap the last one you read',
+		readUpTo: (n: number, title: string) => `Read up to chapter ${n}, ${title}`,
+		where: 'Where am I?',
+		addEpub: 'Get the chapters from my EPUB',
+		changeEpub: 'Chapters from my EPUB (change)',
+		epubUnreadable: 'No table of contents found in this file',
 		inSeries: (series: string, n: number) => `${series}, vol. ${n}`,
-		noChapters: 'How many chapters?',
 		setChapters: 'Set the number of chapters',
 		suggested: (n: number, from: 'members' | 'edition') =>
 			from === 'members' ? `${n}, like most readers` : `${n}, from your edition`,

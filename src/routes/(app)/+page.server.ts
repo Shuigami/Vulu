@@ -14,7 +14,7 @@ import {
 	upcomingEpisodes
 } from '#lib/server/calendar.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { isEntryStatus, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
+import { isBookUnit, isEntryStatus, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
 import {
 	comingSoon,
 	popularOnVulu,
@@ -30,6 +30,7 @@ import {
 	incrementProgress,
 	listEntries,
 	setNotInterested,
+	setBookPlace,
 	setProgress
 } from '#lib/server/library.ts';
 import { feed, feedView } from '#lib/server/social.ts';
@@ -236,7 +237,12 @@ export const actions: Actions = {
 		const m = messages(locals.locale).errors;
 		if (!Number.isInteger(progress) || progress < 0 || progress > 1_000_000)
 			return fail(400, { message: m.invalidProgress });
-		const change = await setProgress(db, userId, Number(form.get('entryId')), progress);
+		// Books say whether it is a page or a chapter
+		const unit = form.get('unit');
+		const entryId = Number(form.get('entryId'));
+		const change = isBookUnit(unit)
+			? await setBookPlace(db, userId, entryId, unit, progress)
+			: await setProgress(db, userId, entryId, progress);
 		if (!change) error(404, m.entryNotFound);
 		return change;
 	},

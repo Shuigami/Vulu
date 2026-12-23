@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
-	import { tick, untrack } from 'svelte';
+	import { flushSync, tick, untrack } from 'svelte';
 	import MediaShelf from '#lib/components/MediaShelf.svelte';
 	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
 	import { deserialize, enhance } from '$app/forms';
@@ -26,7 +26,18 @@
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
-	import { BELL_OFF, ENTRY_STATUSES, entryTotal, rescale, toScale, unitType } from '#lib/labels.ts';
+	import {
+		BELL_OFF,
+		ENTRY_STATUSES,
+		entryTotal,
+		rescale,
+		toScale,
+		unitType,
+		type BookUnit
+	} from '#lib/labels.ts';
+	import { chaptersOf, markers, otherUnit, type Toc } from '#lib/book-progress.ts';
+	import { epubChapters } from '#lib/epub.ts';
+	import ProgressSheet from '#lib/components/ProgressSheet.svelte';
 	import EditionSheet from '#lib/components/EditionSheet.svelte';
 	import { neighbours, peekOf, step } from '#lib/browse.svelte.ts';
 	import { haptic } from '#lib/haptics.ts';
@@ -87,6 +98,7 @@
 			ratings?: ProviderRating[];
 			trailer?: Trailer | null;
 			streaming?: WatchOption[];
+			toc?: Toc | null;
 		}
 	);
 	// Related and similar works (#173), fetched once the page shows (its own response never waits
@@ -360,8 +372,78 @@
 		rated: 'bg-anime'
 	};
 
+	// The chapters of a book: from the reader's EPUB, else an edition's table of contents
+	const chapters = $derived(
+		work.type === 'book' ? chaptersOf(entry?.toc, extra.toc, i18n.locale) : null
+	);
+	let progress = $derived(entry?.progress ?? 0);
+	const place = $derived(entry && work.type === 'book' ? markers({ ...entry, progress }) : null);
+	const chapterName = (n: number) => chapters?.[n - 1]?.title || m.books.chapter(n);
+	let placeOpen = $state(false);
+	/** The page or the chapter reached, whichever the reader gives. */
+	async function savePlace(n: number, unit: BookUnit) {
+		bookBusy = true;
+		try {
+			const res = await postAction('?/place', { unit, progress: n });
+			const result = deserialize(await res.text());
+			if (result.type !== 'success') throw new Error();
+			await invalidateAll();
+			done();
+			if (result.data?.completed)
+				askRating(
+					{ mediaId: work.id, title: work.title, type: work.type, posterUrl: work.posterUrl },
+					result.data.score as number | null,
+					{ later: true }
+				);
+		} catch {
+			toastError(m.home.progressFailed);
+		}
+		bookBusy = false;
+	}
+	/** The reader's EPUB: read here, only its chapters' titles and places are sent. */
+	async function pickEpub(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const toc = await epubChapters(file);
+		if (!toc) return toastError(m.books.epubUnreadable);
+		await bookAction('?/chapters', { toc: JSON.stringify(toc) });
+	}
+	// Its other records and languages are being gathered by the worker: shown once they are here
+	const gathering = $derived(data.gathering);
+	const workId = $derived(work.id);
+	$effect(() => {
+		void workId;
+		if (!gathering) return;
+		const timers = [8, 20, 40, 70].map((s) =>
+			setTimeout(() => {
+				// Not under someone's typing
+				if (!document.activeElement?.matches('input, textarea, select')) void invalidateAll();
+			}, s * 1000)
+		);
+		return () => timers.forEach(clearTimeout);
+	});
+	// Opened by scanning a copy: once in the library, its edition is that one
+	const scanned = $derived(page.url.searchParams.get('isbn'));
+	let scanDone = '';
+	$effect(() => {
+		const key = `${workId}:${scanned}`;
+		if (!scanned || !entry || entry.edition || gathering || scanDone === key) return;
+		scanDone = key;
+		// Quietly: an edition no catalogue lists leaves the work's
+		postAction('?/edition', { isbn: scanned })
+			.then(() => invalidateAll())
+			.catch(() => {});
+	});
+
 	// The reader's edition can have another page count (#85); by chapter, only the reader's count
-	const total = $derived(entry ? entryTotal(entry, work.totalUnits) : work.totalUnits);
+	const total = $derived(
+		entry ? entryTotal(entry, work.totalUnits, chapters?.length) : work.totalUnits
+	);
+	const bookPages = $derived(
+		(!byChapter && total) || entry?.edition?.pages || work.totalUnits || null
+	);
 	// Books and manga (#85): their count depends on the edition; clicking it edits it in place
 	const editableTotal = $derived(work.type === 'book' || work.type === 'manga');
 	let editingTotal = $state(false);
@@ -390,7 +472,11 @@
 	/** The progress once switched: carried when both totals are known, else 0. */
 	const switched = $derived.by(() => {
 		if (!entry) return 0;
-		const to = byChapter ? (entry.edition?.pages ?? work.totalUnits) : chaptersTyped || null;
+		// The marker last given in that unit stays; else pro rata
+		if (entry.progressSecondary) return entry.progressSecondary;
+		const to = byChapter
+			? (entry.edition?.pages ?? work.totalUnits)
+			: chaptersTyped || chapters?.length || null;
 		return rescale(entry.progress, total, to);
 	});
 	async function bookAction(action: string, fields: Record<string, string | number | Blob>) {
@@ -437,13 +523,13 @@
 		void work.id;
 		unitAsk = false;
 		editionsOpen = false;
+		placeOpen = false;
 	});
 	$effect(() => {
 		// Opening the switch: the suggested count, when there is one
 		if (unitAsk) chaptersTyped = data.chapterHint?.chapters ?? null;
 	});
 	let entryForm: HTMLFormElement | undefined = $state();
-	let progress = $derived(entry?.progress ?? 0);
 	// Series with several seasons: progress shown within the current season
 	const position = $derived(seasonPosition(rangesOf(data.seasons), progress));
 	let confirmRemove = $state(false);
@@ -1453,7 +1539,7 @@
 											class="rounded-lg bg-transparent text-right outline-offset-4"
 										/>
 										<span class="truncate font-sans text-[15px] font-semibold text-muted"
-											>{#if total || byChapter}/ {#if editableTotal && editingTotal}<input
+											>{#if total || editingTotal}/ {#if editableTotal && editingTotal}<input
 														type="number"
 														min="1"
 														value={total ?? data.chapterHint?.chapters ?? ''}
@@ -1481,7 +1567,14 @@
 										>
 									{/if}
 								</p>
-								{#if !nextUp}
+								{#if work.type === 'book'}
+									<!-- A page or a chapter, whichever the reader has in mind -->
+									<button
+										type="button"
+										class="ml-auto btn-accent min-h-9 shrink-0 px-3 text-[13px]"
+										onclick={() => flushSync(() => (placeOpen = true))}>{m.books.where}</button
+									>
+								{:else if !nextUp}
 									<button
 										type="button"
 										class="ml-auto btn-accent min-h-9 shrink-0 px-3 text-[13px]"
@@ -1539,18 +1632,25 @@
 							>
 						{:else if byChapter && !editingTotal}
 							<!-- By chapter without a count (#167): no bar until the reader gives one -->
-							<p class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+							<!-- Never asked for: only offered, when others know it -->
+							{#if data.chapterHint}
 								<button
 									type="button"
-									class="cursor-pointer font-semibold text-ink hover:underline"
-									onclick={() => (editingTotal = true)}>{m.books.noChapters}</button
+									class="chip min-h-8 self-start text-xs"
+									onclick={() => setChapters(data.chapterHint!.chapters)}
+									>{m.books.suggested(data.chapterHint.chapters, data.chapterHint.from)}</button
 								>
-								{#if data.chapterHint}
-									<button
-										type="button"
-										class="chip min-h-8 text-xs"
-										onclick={() => setChapters(data.chapterHint!.chapters)}
-										>{m.books.suggested(data.chapterHint.chapters, data.chapterHint.from)}</button
+							{/if}
+						{/if}
+						{#if place && (entry.progressSecondary > 0 || (chapters && entry.status !== 'completed'))}
+							<!-- The other marker, and the chapter to read next by its name -->
+							<p class="flex flex-wrap items-baseline gap-x-1.5 text-[13px] text-muted">
+								{#if entry.progressSecondary > 0}<span class="font-semibold text-ink tabular-nums"
+										>{m.books.marker(otherUnit(entry.bookUnit), entry.progressSecondary)}</span
+									>{/if}
+								{#if chapters && place.chapter < chapters.length && entry.status !== 'completed'}
+									<span class="min-w-0 truncate"
+										>{m.books.nextChapter(place.chapter + 1, chapters[place.chapter].title)}</span
 									>
 								{/if}
 							</p>
@@ -1585,6 +1685,14 @@
 									onclick={() => (unitAsk = !unitAsk)}
 									>{byChapter ? m.books.byPage : m.books.byChapter}</button
 								>
+								{#if byChapter && !total}
+									<span aria-hidden="true">·</span>
+									<button
+										type="button"
+										class="min-h-9 cursor-pointer hover:text-ink"
+										onclick={() => (editingTotal = true)}>{m.books.setChapters}</button
+									>
+								{/if}
 								<!-- The reader's own photo of their copy, shown instead of any cover: a line of its own -->
 								<span class="flex basis-full items-center gap-x-2">
 									<label class="min-h-9 cursor-pointer content-center hover:text-ink"
@@ -1603,6 +1711,28 @@
 											class="min-h-9 cursor-pointer hover:text-ink"
 											disabled={bookBusy}
 											onclick={() => bookAction('?/removeCover', {})}>{m.books.removePhoto}</button
+										>
+									{/if}
+								</span>
+								<!-- E-reader: the chapters' names from the file, which stays on the device -->
+								<span class="flex basis-full items-center gap-x-2">
+									<label class="min-h-9 cursor-pointer content-center hover:text-ink"
+										>{entry.toc ? m.books.changeEpub : m.books.addEpub}<input
+											type="file"
+											accept=".epub,application/epub+zip"
+											class="sr-only"
+											disabled={bookBusy}
+											onchange={pickEpub}
+										/></label
+									>
+									{#if entry.toc}
+										<span aria-hidden="true">·</span>
+										<button
+											type="button"
+											class="min-h-9 cursor-pointer hover:text-ink"
+											disabled={bookBusy}
+											onclick={() => bookAction('?/chapters', { toc: '' })}
+											>{m.books.removePhoto}</button
 										>
 									{/if}
 								</span>
@@ -1958,6 +2088,49 @@
 
 			{#if extra.credits && (extra.credits.crew.length || extra.credits.cast.length)}
 				<CreditsRow credits={extra.credits} type={work.type} />
+			{/if}
+
+			{#if chapters}
+				<!-- The chapters by name; a tap says "read up to here" -->
+				<section aria-labelledby="chapters-title" class="flex flex-col gap-3.5">
+					<div class="flex flex-wrap items-baseline justify-between gap-3">
+						<h2 id="chapters-title" class="h2">{m.books.chaptersTitle}</h2>
+						{#if place}<span class="text-[13px] text-muted">{m.books.chaptersTap}</span>{/if}
+					</div>
+					<ol class="grid gap-x-6 sm:grid-cols-2">
+						{#each chapters as c, i (i)}
+							{@const n = i + 1}
+							{@const read = !!place && (n <= place.chapter || entry?.status === 'completed')}
+							{@const next = !!place && !read && n === place.chapter + 1}
+							<li class="min-w-0 border-b border-line">
+								{#snippet row()}
+									<span
+										class="w-7 shrink-0 text-right text-[13px] tabular-nums {next
+											? 'font-bold text-accent-ink'
+											: 'text-muted'}">{n}</span
+									>
+									<span class="min-w-0 flex-1 truncate {read ? 'text-muted' : 'text-ink'}"
+										>{c.title || m.books.chapter(n)}</span
+									>
+									{#if read}<span aria-hidden="true" class="text-accent-ink">✓</span>{/if}
+								{/snippet}
+								{#if place}
+									<button
+										type="button"
+										class="flex min-h-11 w-full cursor-pointer items-center gap-3 text-left text-sm hover:bg-surface-2"
+										aria-pressed={read}
+										aria-label={m.books.readUpTo(n, chapterName(n))}
+										disabled={bookBusy}
+										onclick={() => savePlace(n === place.chapter ? n - 1 : n, 'chapters')}
+										>{@render row()}</button
+									>
+								{:else}
+									<span class="flex min-h-11 items-center gap-3 text-sm">{@render row()}</span>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+				</section>
 			{/if}
 
 			{#if showGrid && total && unit}
@@ -2616,11 +2789,44 @@
 						: `${progress}${total ? ` / ${total}` : ''} ${unit}`}</span
 				>
 			</div>
-			<button type="button" class="btn-accent shrink-0" onclick={() => setProgress(progress + 1)}
-				>+1 {singular(unit)}</button
-			>
+			{#if place}
+				<button
+					type="button"
+					class="btn-accent shrink-0"
+					onclick={() => flushSync(() => (placeOpen = true))}>{m.books.where}</button
+				>
+			{:else}
+				<button type="button" class="btn-accent shrink-0" onclick={() => setProgress(progress + 1)}
+					>+1 {singular(unit)}</button
+				>
+			{/if}
 		{/if}
 	</div>
+{/if}
+
+{#if placeOpen && entry && place}
+	<ProgressSheet
+		title={work.title}
+		type={unitType(work.type, entry.bookUnit)}
+		{progress}
+		{total}
+		confirmComplete={total && progress < total && entry.status !== 'completed'
+			? m.home.completeJump(byChapter ? 'manga' : 'book', progress + 1, total)
+			: null}
+		book={{
+			...place,
+			pages: bookPages,
+			chapters: chapters?.length ?? (byChapter ? total : null),
+			names: chapters?.map((c) => c.title)
+		}}
+		onsave={(n, u) => savePlace(n, u ?? 'pages')}
+		oncomplete={() => {
+			const field = entryForm?.elements.namedItem('status');
+			if (field instanceof HTMLSelectElement) field.value = 'completed';
+			save();
+		}}
+		onclose={() => (placeOpen = false)}
+	/>
 {/if}
 
 {#if editionsOpen && entry}

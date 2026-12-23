@@ -2,7 +2,13 @@
 // Every name carries a unique suffix, so tests run in parallel on a reused database.
 import { expect, test, type Page } from '@playwright/test';
 import { createDb } from '../src/lib/server/db/index.ts';
-import { episodes, media, mediaTitles, seasons } from '../src/lib/server/db/schema.ts';
+import {
+	episodes,
+	media,
+	mediaExternalIds,
+	mediaTitles,
+	seasons
+} from '../src/lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
 
@@ -42,6 +48,17 @@ export async function seedMedia(
 		.returning({ id: media.id });
 	await db.insert(mediaTitles).values({ mediaId: row.id, title, locale: 'en' });
 	return row.id;
+}
+
+/** An edition of a book, by an ISBN of its own. */
+export async function seedIsbn(mediaId: number) {
+	const body = `979${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`;
+	const sum = [...body].reduce((s, c, i) => s + Number(c) * (i % 2 ? 3 : 1), 0);
+	const isbn = `${body}${(10 - (sum % 10)) % 10}`;
+	await db
+		.insert(mediaExternalIds)
+		.values({ mediaId, provider: 'isbn13', externalId: isbn, isPrimary: true });
+	return isbn;
 }
 
 /** A library entry being watched (logs "started", shown on the profile). */

@@ -1,6 +1,7 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
 import { expect, test, type Page } from '@playwright/test';
 import {
+	seedIsbn,
 	seedEpisodes,
 	seedInProgress,
 	seedMedia,
@@ -10,6 +11,7 @@ import {
 	signUp,
 	unique
 } from './fixtures.ts';
+import { container, opf, zipOf } from '../src/lib/epub.fixture.ts';
 
 /** The media page's "⋯" menu, opened once the page is hydrated (before, the button does nothing). */
 async function openActions(page: Page, title: string) {
@@ -880,4 +882,67 @@ test("a reader's own photo of their book replaces its cover, then is removed", a
 	await page.getByRole('button', { name: 'Remove it' }).click();
 	await expect(page.getByText('Use my photo')).toBeVisible();
 	await expect(page.locator('img[src^="/covers/"]')).toHaveCount(0);
+});
+
+test('a book takes a chapter then a page, with the chapters of an EPUB by name', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Epub ${unique()}`;
+	const mediaId = await seedMedia('book', title, 200);
+	await seedInProgress(user.id, mediaId);
+
+	// The first marker given picks the unit; no chapter count is asked
+	await page.goto(`/media/${mediaId}`);
+	await page.getByRole('button', { name: 'Where am I?' }).first().click();
+	const sheet = page.getByRole('dialog', { name: /reached/ });
+	await sheet.getByRole('radio', { name: 'Chapter' }).click();
+	await sheet.getByRole('spinbutton').fill('1');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(page.locator('#progress')).toHaveValue('1');
+	await expect(page.getByText('How many chapters')).toHaveCount(0);
+
+	// The names and places of the chapters come from the file, read in the browser
+	const doc = (id: string) => `<li><a href="text/${id}.xhtml">Chapter ${id} tale</a></li>`;
+	const ids = ['1', '2', '3', '4'];
+	const epub = zipOf({
+		'META-INF/container.xml': container,
+		'OEBPS/book.opf': opf(ids, '<item id="nav" properties="nav" href="nav.xhtml"/>'),
+		'OEBPS/nav.xhtml': `<nav epub:type="toc"><ol>${ids.map(doc).join('')}</ol></nav>`,
+		...Object.fromEntries(ids.map((id) => [`OEBPS/text/${id}.xhtml`, 'x'.repeat(500)]))
+	});
+	await page.getByLabel('Get the chapters from my EPUB').setInputFiles({
+		name: 'book.epub',
+		mimeType: 'application/epub+zip',
+		buffer: Buffer.from(await epub.arrayBuffer())
+	});
+	await expect(page.getByRole('heading', { name: 'Chapters' })).toBeVisible();
+	await expect(page.getByText('p. 50', { exact: true })).toBeVisible();
+
+	// A chapter by its name, then a page: each moves the other
+	await page.getByRole('button', { name: 'Read up to chapter 3, tale' }).click();
+	await expect(page.locator('#progress')).toHaveValue('3');
+	await expect(page.getByText('p. 150', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Where am I?' }).first().click();
+	await sheet.getByRole('radio', { name: 'Page' }).click();
+	await sheet.getByRole('spinbutton').fill('110');
+	await sheet.getByRole('spinbutton').press('Enter');
+	await expect(page.locator('#progress')).toHaveValue('2');
+	await expect(page.getByText('p. 110', { exact: true })).toBeVisible();
+});
+
+test('a scanned or typed ISBN opens the book it is an edition of', async ({ page }) => {
+	const mediaId = await seedMedia('book', `Scan ${unique()}`, 200);
+	const isbn = await seedIsbn(mediaId);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Scan a book' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Scan the bar code' });
+	// No camera here: the number under the bars
+	await expect(sheet).toContainText('Type the number');
+	await sheet.getByRole('textbox', { name: 'ISBN' }).fill('4006381333931');
+	await sheet.getByRole('button', { name: 'Find' }).click();
+	await expect(sheet).toContainText('not a book');
+	await sheet.getByRole('textbox', { name: 'ISBN' }).fill(isbn);
+	await sheet.getByRole('button', { name: 'Find' }).click();
+	await expect(page).toHaveURL(`/media/${mediaId}?isbn=${isbn}`);
 });

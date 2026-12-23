@@ -21,7 +21,7 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import Tonight from '#lib/components/Tonight.svelte';
 	import type { TonightPick } from '#lib/server/tonight.ts';
-	import { MEDIA_TYPES, toScale, unitType, type EntryStatus } from '#lib/labels.ts';
+	import { MEDIA_TYPES, toScale, unitType, type BookUnit, type EntryStatus } from '#lib/labels.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
@@ -30,6 +30,7 @@
 	import { seasonPosition } from '#lib/seasons.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import type { PageProps } from './$types';
+	import { markers, otherUnit } from '#lib/book-progress.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import {
@@ -156,11 +157,16 @@
 	let sheet = $state<Resume | null>(null);
 	// Mounted within the tap, so its field can take the focus there (iOS keyboard)
 	const openSheet = (e: Resume) => flushSync(() => (sheet = e));
-	async function saveProgress(e: Resume, progress: number) {
-		bumped[e.id] = progress;
+	async function saveProgress(e: Resume, progress: number, unit?: BookUnit) {
+		// A book's other marker (a chapter, counting pages) does not move the figure by itself
+		if (!unit || unit === (e.bookUnit ?? 'pages')) bumped[e.id] = progress;
 		pending = e.id;
 		try {
-			const change = (await post('?/progress', { entryId: e.id, progress })) as EntryChange;
+			const change = (await post('?/progress', {
+				entryId: e.id,
+				progress,
+				...(unit && { unit })
+			})) as EntryChange;
 			done();
 			rateIfDone(e, change);
 			await invalidateAll();
@@ -476,7 +482,8 @@
 													{#key progress}<strong in:pop class="inline-block font-semibold text-ink"
 															>{progress}</strong
 														>{/key}{e.totalUnits ? ` / ${e.totalUnits}` : ''}
-													{unit}
+													{unit}{#if e.type === 'book' && e.progressSecondary}
+														· {m.books.marker(otherUnit(e.bookUnit), e.progressSecondary)}{/if}
 												</button>
 											{/if}
 										</div>
@@ -564,7 +571,10 @@
 				progress={shown(e)}
 				total={e.totalUnits}
 				confirmComplete={completeJump(e)}
-				onsave={(n) => saveProgress(e, n)}
+				book={e.type === 'book'
+					? { ...markers({ ...e, progress: shown(e) }), pages: e.pages, chapters: e.chapters }
+					: null}
+				onsave={(n, unit) => saveProgress(e, n, unit)}
 				oncomplete={() => setStatus(e, 'completed')}
 				onclose={() => (sheet = null)}
 			/>

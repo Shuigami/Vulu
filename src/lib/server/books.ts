@@ -128,7 +128,10 @@ export async function setChapters(db: Db, userId: string, entryId: number, toc: 
 			: chapterAt(cur.progress, pages, chapters);
 		return {
 			toc,
-			...(byChapter && { totalUnitsOverride: null }),
+			// Already past them: they are another edition's, the count stays unknown
+			...(byChapter && {
+				totalUnitsOverride: cur.progress > (chapters?.length ?? Infinity) ? 0 : null
+			}),
 			...(cur.progress > 0 && other !== null && { progressSecondary: other }),
 			rescaled: true
 		};

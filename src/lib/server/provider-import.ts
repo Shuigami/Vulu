@@ -1,7 +1,9 @@
 // App-only (reads app.ts): imports a provider result posted by a page (search results, quick
 // start cards) through the worker, which alone calls providers.
 import { error, fail } from '@sveltejs/kit';
-import { getBoss } from './app';
+import { and, eq } from 'drizzle-orm';
+import { db, getBoss } from './app';
+import { mediaExternalIds } from './db/schema';
 import { QUEUES, requestJob, type ImportOutput } from './jobs';
 import { isMediaType } from '../labels';
 import { messages, type Locale } from '../i18n';
@@ -23,6 +25,17 @@ export async function importResult(form: FormData, locale: Locale) {
 		!/^[\w-]{1,64}$/.test(externalId)
 	) {
 		error(400, m.errors.invalidWork);
+	}
+
+	// The ISBN of a book already here: no need to ask the providers
+	if (provider === 'isbn13') {
+		const [known] = await db
+			.select({ id: mediaExternalIds.mediaId })
+			.from(mediaExternalIds)
+			.where(
+				and(eq(mediaExternalIds.provider, 'isbn13'), eq(mediaExternalIds.externalId, externalId))
+			);
+		if (known) return known.id;
 	}
 
 	let mediaId: number | null;

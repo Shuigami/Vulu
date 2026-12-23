@@ -34,6 +34,7 @@ import {
 	removeEntry,
 	removeView,
 	rewatchEntry,
+	setBookPlace,
 	rewindJournal,
 	rewindable,
 	updateEntry,
@@ -60,11 +61,14 @@ import { fromScale, isBookUnit, isEntryStatus } from '#lib/labels.ts';
 import {
 	bookEditions,
 	chapterSuggestion,
+	parseChapters,
 	removeCover,
 	saveCover,
 	setBookUnit,
+	setChapters,
 	setEdition
 } from '#lib/server/books.ts';
+import { isbn13 } from '#lib/book-titles.ts';
 import type { BookEdition } from '#lib/server/providers/types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -178,8 +182,14 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		media: { ...m, ...localWork(m, locals.locale) },
 		entry: entry ?? null,
 		// A book by chapter without its count (#167): what to suggest
+		// Its other records and languages are being gathered (books.ts): the page reloads for them
+		gathering: !!primary && m.type === 'book' && staleCredits(m.extra, m.type),
 		chapterHint:
-			m.type === 'book' && entry?.bookUnit === 'chapters' && !entry.totalUnitsOverride
+			m.type === 'book' &&
+			entry?.bookUnit === 'chapters' &&
+			!entry.totalUnitsOverride &&
+			!entry.toc &&
+			!m.extra.toc
 				? await chapterSuggestion(db, id, entry.edition)
 				: null,
 		// The primary first; a book's other records and ISBNs only serve to recognise it
@@ -264,7 +274,10 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 		progress,
 		progressSecondary,
 		...(repeatCount !== undefined && { repeatCount }),
-		...(override !== undefined && { totalUnitsOverride: override || null }),
+		// 0 stands for "unknown" (a chapter past the table of contents): not the catalogue's again
+		...(override !== undefined && {
+			totalUnitsOverride: form.get('totalUnitsOverride') === '' ? null : override
+		}),
 		score: rawScore === '' ? null : fromScale(scoreValue, ratingScale),
 		startedOn,
 		// Each written in its own place (the actions menu, the rating sheet): only when a form sends it
@@ -479,17 +492,51 @@ export const actions: Actions = {
 	// copy); an empty key goes back to the work
 	edition: async ({ params, request, locals, url }) => {
 		const userId = requireUser(locals, url).id;
-		const key = String((await request.formData()).get('key') ?? '');
+		const form = await request.formData();
+		const key = String(form.get('key') ?? '');
+		// The copy scanned: its edition, when it is one of the work's
+		const isbn = isbn13(String(form.get('isbn') ?? ''));
 		const mediaId = parseId(params.id, locals.locale);
 		const entryId = await entryOf(userId, mediaId);
 		if (!entryId) error(404, messages(locals.locale).errors.entryNotFound);
 		let edition: BookEdition | null = null;
-		if (key) {
+		if (key || isbn) {
 			const editions = await bookEditions(await getBoss(), mediaId).catch(() => null);
-			edition = editions?.find((e) => e.key === key) ?? null;
+			edition = editions?.find((e) => (key ? e.key === key : isbn13(e.isbn) === isbn)) ?? null;
 			if (!edition) return fail(400);
 		}
 		if (!(await setEdition(db, userId, entryId, edition)))
+			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// The page or the chapter reached, whichever the reader gives
+	place: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const unit = form.get('unit');
+		const n = Number(form.get('progress'));
+		if (!isBookUnit(unit) || !Number.isInteger(n) || n < 0 || n > 1_000_000) return fail(400);
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		const change = entryId && (await setBookPlace(db, userId, entryId, unit, n));
+		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
+		return { completed: change.completed, score: change.score };
+	},
+
+	// The chapters read in the reader's EPUB (the file stays on their device); none: the work's again
+	chapters: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const raw = String((await request.formData()).get('toc') ?? '');
+		let toc: ReturnType<typeof parseChapters> = null;
+		if (raw) {
+			try {
+				toc = parseChapters(JSON.parse(raw));
+			} catch {
+				// Refused below
+			}
+			if (!toc) return fail(400);
+		}
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		if (!entryId || !(await setChapters(db, userId, entryId, toc)))
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 

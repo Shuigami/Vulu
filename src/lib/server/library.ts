@@ -213,7 +213,7 @@ export function applyChange(
 		next.bookUnit === 'chapters' &&
 		next.totalUnitsOverride === null &&
 		chapters &&
-		(patch.progress ?? 0) > chapters.length
+		next.progress > chapters.length
 	)
 		next.totalUnitsOverride = 0;
 	const total = entryTotal(next, m.totalUnits, chapters?.length);

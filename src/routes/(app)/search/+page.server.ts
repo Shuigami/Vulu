@@ -91,6 +91,9 @@ export const actions: Actions = {
 							)
 						)
 				: [];
-		redirect(303, `/media/${mediaId}${season ? `?saison=${season.id}` : ''}`);
+		// A scanned copy: adding the book then picks that edition
+		const isbn = form.get('provider') === 'isbn13' && String(form.get('externalId'));
+		const query = season ? `?saison=${season.id}` : isbn ? `?isbn=${isbn}` : '';
+		redirect(303, `/media/${mediaId}${query}`);
 	}
 };

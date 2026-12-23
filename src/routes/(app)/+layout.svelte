@@ -20,10 +20,11 @@
 	import QuickAdd from '#lib/components/QuickAdd.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import WorkMenu from '#lib/components/WorkMenu.svelte';
+	import ScanSheet from '#lib/components/ScanSheet.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import { navigationStarted, opening } from '#lib/opening.svelte.ts';
-	import { openSearch, searchUi } from '#lib/search-ui.svelte.ts';
+	import { openSearch, scanUi, searchUi } from '#lib/search-ui.svelte.ts';
 	import type { LayoutProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
@@ -337,6 +338,7 @@
 {/if}
 <CommandPalette signedIn={!!data.user} />
 <Celebration />
+{#if scanUi.open}<ScanSheet />{/if}
 <WorkMenu signedIn={!!data.user} />
 
 {#snippet navLink(link: (typeof links)[number])}

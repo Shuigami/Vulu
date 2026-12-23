@@ -14,6 +14,7 @@
 		recentSearches,
 		searchType
 	} from '#lib/recent-searches.svelte.ts';
+	import { scanUi } from '#lib/search-ui.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -186,6 +187,31 @@
 		onblur={() => (open = focused = false)}
 		{onkeydown}
 	/>
+	{#if !q}
+		<!-- A paper book: its bar code finds the exact edition. mousedown is prevented so the tap lands -->
+		<button
+			type="button"
+			aria-label={m.scan.open}
+			title={m.scan.open}
+			class="-mr-1.5 grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
+			onmousedown={(e) => e.preventDefault()}
+			onclick={() => {
+				input?.blur();
+				scanUi.open = true;
+			}}
+			><svg
+				aria-hidden="true"
+				width="20"
+				height="20"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M13.5 9v6M16 9v6"></path></svg
+			></button
+		>
+	{/if}
 	{#if !q && !focused}
 		<kbd
 			class="hidden rounded-md border border-line px-1.5 font-sans text-xs text-muted md:block"
