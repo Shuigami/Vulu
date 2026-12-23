@@ -939,13 +939,24 @@ test('the reader marks where chapters end, on a book without a table of contents
 	await card.getByRole('button', { name: 'End of chapter' }).click();
 	await expect(card.getByRole('button', { name: 'Chapter 6 starts here' })).toBeVisible();
 
-	// Dragged with the mouse, the ruler saves the page it stops on
+	// Dragged with the mouse, the ruler ticks along, falls into the notch of the page it stops on
+	// (let go 2 px past it) and saves it
+	await page.evaluate(() => {
+		const w = window as unknown as { ticks: number };
+		w.ticks = 0;
+		navigator.vibrate = () => !!++w.ticks;
+	});
 	const saved = page.waitForResponse((r) => r.url().includes('?/place') && r.ok());
 	const box = (await ruler.boundingBox())!;
 	await page.mouse.move(box.x + box.width / 2, box.y + 30);
 	await page.mouse.down();
-	await page.mouse.move(box.x + box.width / 2 - 120, box.y + 30, { steps: 5 });
+	await page.mouse.move(box.x + box.width / 2 - 122, box.y + 30, { steps: 5 });
+	expect(await ruler.evaluate((e) => e.scrollLeft)).toBe(650);
+	expect(await page.evaluate(() => (window as unknown as { ticks: number }).ticks)).toBeGreaterThan(
+		0
+	);
 	await page.mouse.up();
+	await expect.poll(() => ruler.evaluate((e) => e.scrollLeft)).toBe(648);
 	await saved;
 	await expect(card.locator('[data-place]')).toHaveText('Page 108');
 	await expect(card.getByRole('button', { name: 'Chapter 6 since p. 88' })).toBeVisible();

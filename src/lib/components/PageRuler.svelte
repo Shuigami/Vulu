@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A ruler of a book's pages under a fixed cursor: it scrolls like any strip (finger, trackpad,
 	// a mouse drag), and the page under the cursor is the one reached. Chapters show where they start.
+	import { haptic } from '#lib/haptics.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
 	const m = $derived(i18n.m);
@@ -28,6 +29,52 @@
 	$effect(() => {
 		if (rail && Math.round(rail.scrollLeft / STEP) !== page) rail.scrollLeft = page * STEP;
 	});
+	/** Vibrations closer than this would blur into one: a fling ticks steadily instead. */
+	const TICK_MS = 50;
+	/** No scroll event for this long, nothing holding the strip: it has stopped. */
+	const IDLE_MS = 120;
+	let strip = $state<HTMLDivElement>();
+	let touching = false;
+	/** Which way the reader last moved the strip; 0 once it has settled. */
+	let heading = 0;
+	let ticked = 0;
+	let idle: ReturnType<typeof setTimeout> | undefined;
+	let notch: Animation | undefined;
+	$effect(() => () => clearTimeout(idle));
+
+	function scrolled(left: number) {
+		const at = near(Math.round(left / STEP));
+		if (at !== page) {
+			heading = Math.sign(at - page);
+			onmove(at);
+			const now = performance.now();
+			if (now - ticked >= TICK_MS) {
+				ticked = now;
+				haptic('tap');
+			}
+		}
+		rest();
+	}
+	function rest() {
+		clearTimeout(idle);
+		idle = setTimeout(settle, IDLE_MS);
+	}
+	/** Let go between two pages: falls into the nearest one's notch, a little past it then back. */
+	function settle() {
+		clearTimeout(idle);
+		if (!rail || touching || hold) return;
+		const off = page * STEP - rail.scrollLeft;
+		const way = heading;
+		heading = 0;
+		if (Math.abs(off) >= 0.5) rail.scrollLeft = page * STEP;
+		else if (!way) return;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		notch = strip?.animate(
+			[off, -4 * way, 1.5 * way, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+			{ duration: 320, easing: 'ease-out' }
+		);
+	}
+
 	let hold: { x: number; left: number } | null = $state(null);
 	const keys: Record<string, (p: number) => number> = {
 		ArrowLeft: (p) => p - 1,
@@ -55,12 +102,22 @@
 		class="[scrollbar-width:none] overflow-x-auto overflow-y-hidden overscroll-x-contain outline-offset-[-2px] select-none [&::-webkit-scrollbar]:hidden {hold
 			? 'cursor-grabbing'
 			: 'cursor-grab'}"
-		onscroll={(e) => {
-			const at = near(Math.round(e.currentTarget.scrollLeft / STEP));
-			if (at !== page) onmove(at);
+		onscroll={(e) => scrolled(e.currentTarget.scrollLeft)}
+		ontouchstart={() => {
+			touching = true;
+			notch?.cancel();
+		}}
+		ontouchend={(e) => {
+			touching = e.touches.length > 0;
+			rest();
+		}}
+		ontouchcancel={() => {
+			touching = false;
+			rest();
 		}}
 		onpointerdown={(e) => {
 			if (e.pointerType !== 'mouse' || e.button !== 0) return;
+			notch?.cancel();
 			hold = { x: e.clientX, left: e.currentTarget.scrollLeft };
 			e.currentTarget.setPointerCapture(e.pointerId);
 		}}
@@ -68,10 +125,15 @@
 			if (hold) e.currentTarget.scrollLeft = hold.left - (e.clientX - hold.x);
 		}}
 		onpointerup={() => {
-			if (hold) onsettle?.();
+			if (!hold) return;
 			hold = null;
+			settle();
+			onsettle?.();
 		}}
-		onpointercancel={() => (hold = null)}
+		onpointercancel={() => {
+			hold = null;
+			rest();
+		}}
 		onkeydown={(e) => {
 			const to = keys[e.key];
 			if (!to || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -80,7 +142,7 @@
 		}}
 	>
 		<!-- Half the width on each side: the first and the last page reach the cursor -->
-		<div class="box-content h-[70px] px-[50%]" style:width="{max * STEP}px">
+		<div bind:this={strip} class="box-content h-[70px] px-[50%]" style:width="{max * STEP}px">
 			<div aria-hidden="true" class="relative h-full text-muted">
 				<div
 					class="absolute inset-x-0 bottom-5 h-5 bg-[repeating-linear-gradient(90deg,currentColor_0_1px,transparent_1px_30px)]"
