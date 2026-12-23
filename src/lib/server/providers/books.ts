@@ -164,7 +164,10 @@ export function mergeResults(
 			series: work?.series ?? edition?.series ?? own?.series ?? null,
 			aliases: [
 				...ds.map((d) => `openlibrary:${d.workId}`),
-				...[...id.isbns].slice(0, 30).map((i) => `isbn13:${i}`)
+				// The BnF's first: a book with many editions has more ISBNs than are kept
+				...[...new Set([...ws.flatMap((w) => w.records.map((r) => r.isbn)), ...id.isbns])]
+					.slice(0, 30)
+					.map((i) => `isbn13:${i}`)
 			]
 		};
 	});
@@ -547,7 +550,33 @@ export function createBooksClient(
 
 		async volumes(series: BookSeries, author: string) {
 			const key = seriesKey(series.name);
-			const works = groupRecords(await bnf.byTitle(series.name, surnameOf(author)));
+			// The BnF has no covers, and Open Library often none under the latest ISBN: its records' own
+			const [records, docs] = await Promise.all([
+				bnf.byTitle(series.name, surnameOf(author)),
+				ol.worksBy(author, language).catch(() => [])
+			]);
+			const works = groupRecords(records);
+			// By title or ISBN whatever the number: publishers number a series differently
+			const coverOf = (w: BnfWork) => {
+				const keys = new Set([w.title, w.originalTitle].flatMap((t) => (t ? [titleKey(t)] : [])));
+				const isbns = new Set(w.records.map((r) => r.isbn));
+				const same = docs.filter(
+					(d) =>
+						hasAuthor(d.authors, w.surname) &&
+						([d.title, d.edition?.title].some(
+							(t) => t && keys.has(titleKey(parseTitle(t).title))
+						) ||
+							d.isbns.some((i) => isbns.has(i)))
+				);
+				const inLanguage = (code: string) =>
+					same.find((d) => d.edition?.cover && d.edition.languages.includes(code))?.edition?.cover;
+				return openLibraryCover(
+					inLanguage(LANGUAGES[language]) ??
+						inLanguage('eng') ??
+						same.find((d) => d.cover)?.cover ??
+						null
+				);
+			};
 			const byNumber = new Map<number, BnfWork>();
 			for (const w of works) {
 				if (!w.series || !w.records.some((r) => r.series && seriesKey(r.series.name) === key))
@@ -566,7 +595,7 @@ export function createBooksClient(
 						title: w.title,
 						originalTitle: w.originalTitle,
 						year: w.year,
-						posterUrl: isbnImage(latest.isbn),
+						posterUrl: coverOf(w) ?? isbnImage(latest.isbn),
 						isAdult: false,
 						relation: 'collection',
 						position,

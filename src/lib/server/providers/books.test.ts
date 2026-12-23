@@ -108,7 +108,14 @@ function fakes({ bnfDown = false, calls = [] as string[] } = {}) {
 			]
 		}
 	});
-	const main = doc('OL1W', 'Miecz przeznaczenia', 28);
+	// More ISBNs than a result keeps
+	const isbn = Array.from({ length: 40 }, (_, i) => `97800000${String(i).padStart(4, '0')}`);
+	const main = doc('OL1W', 'Miecz przeznaczenia', 28, {
+		cover_i: 77,
+		isbn: isbn.map(
+			(i) => i + ((10 - ([...i].reduce((n, d, k) => n + +d * (k % 2 ? 3 : 1), 0) % 10)) % 10)
+		)
+	});
 	const other = doc('OL3W', 'Krew elfów', 29);
 	const box = doc('OL4W', 'Witcher 7 Books Collection Set', 1, { isbn: ['9782811205072'] });
 	const json = (body: unknown) => new Response(JSON.stringify(body));
@@ -145,6 +152,7 @@ function fakes({ bnfDown = false, calls = [] as string[] } = {}) {
 			});
 		if (url.includes('q=key:/works/OL2W')) return json({ docs: [orphan] });
 		if (url.includes('q=key:/works/OL1W')) return json({ docs: [main] });
+		if (url.includes('q=author:')) return json({ docs: [main] });
 		if (url.includes('q=author_key:')) return json({ docs: [other, main, orphan, box] });
 		return json({ docs: [orphan] });
 	}) as typeof globalThis.fetch;
@@ -207,6 +215,14 @@ describe('books client', () => {
 		const results = await client.search('sorceleur', 'book');
 		expect(results).toMatchObject({ partial: true, 0: { title: "L'Épée de la providence" } });
 		expect((await client.get('OL2W', 'book'))?.media.extra).not.toHaveProperty('books');
+	});
+
+	it('shows the volumes of a series with the covers of Open Library', async () => {
+		const volumes = await fakes().volumes!({ name: 'Sorceleur', number: 1 }, 'Andrzej Sapkowski');
+		expect(volumes.find((v) => v.position === 2)).toMatchObject({
+			title: "L'épée de la providence",
+			posterUrl: 'https://covers.openlibrary.org/b/id/77-M.jpg'
+		});
 	});
 
 	it('lists the editions of every record, completed by the BnF', async () => {

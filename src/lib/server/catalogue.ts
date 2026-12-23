@@ -260,7 +260,7 @@ export async function relatedProvider(
 				).map((s) => s.id!)
 			: [];
 	const ids = [...new Set([primary.externalId, ...seasonIds])];
-	const key = `${cacheName(providers, name)}:related${series ? '2' : ''}:${work.type}:${primary.externalId}`;
+	const key = `${cacheName(providers, name)}:related${series ? '3' : ''}:${work.type}:${primary.externalId}`;
 	return (
 		(await cached(db, key, DAY, async () => {
 			const [own, links] = await Promise.all([

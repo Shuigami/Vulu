@@ -303,6 +303,16 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 			);
 		},
 
+		/** The works under an author's name, with the edition of each in `language` ("fr"). */
+		async worksBy(author: string, language: string) {
+			const words = author.replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim();
+			if (!words) return [];
+			const fields = `${DOC_FIELDS},isbn,${EDITION_FIELDS}`;
+			return (
+				await searchDocs(`author:(${words})`, 200, undefined, 'editions', fields, language, true)
+			).map(toDoc);
+		},
+
 		/** What the editions of a work say of it. */
 		async editionDetails(id: string, waiting = false): Promise<EditionDetails> {
 			const entries = (await allEditions(id, waiting)) ?? [];
