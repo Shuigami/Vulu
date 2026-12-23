@@ -108,6 +108,7 @@ export default {
 	},
 	// When a work was watched or read (#102); `read`: manga and books
 	books: {
+		inSeries: (series: string, n: number) => `${series}, vol. ${n}`,
 		noChapters: 'How many chapters?',
 		setChapters: 'Set the number of chapters',
 		suggested: (n: number, from: 'members' | 'edition') =>

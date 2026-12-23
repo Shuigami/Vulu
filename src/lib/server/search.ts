@@ -2,16 +2,30 @@ import { titleSql } from './titles';
 import type { PgBoss } from 'pg-boss';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { MEDIA_TYPES, type MediaType } from '../labels';
+import type { BookSeries } from '../book-titles';
 import type { Db } from './db';
 import { media, mediaExternalIds, mediaTitles } from './db/schema';
 import { QUEUES, requestJob, type SearchOutput } from './jobs';
-import type { SearchResult } from './providers/types';
+import type { Provider, SearchResult } from './providers/types';
 
 /** Has Latin letters: a query in Latin script ranks titles in other scripts last (#179). */
 const LATIN = /\p{Script=Latin}/u;
 
 /** Below this many local results, providers are queried too (docs/v1-spec.md). */
 export const LOCAL_ENOUGH = 5;
+
+/**
+ * The types to ask providers for: all of them when the catalogue has little, and books whatever
+ * it has, since a few volumes of a series would hide the one missing.
+ */
+export const remoteTypes = (local: number, type?: MediaType): MediaType[] =>
+	local < LOCAL_ENOUGH
+		? type
+			? [type]
+			: [...MEDIA_TYPES]
+		: !type || type === 'book'
+			? ['book']
+			: [];
 
 /**
  * Accent- and case-insensitive fuzzy search over all known titles of a media.
@@ -36,6 +50,11 @@ export async function searchMedia(
 			title: titleSql(),
 			posterUrl: media.posterUrl,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
+			// Books: "Andrzej Sapkowski", volume 2 of "Sorceleur"
+			authors: sql<
+				string[] | null
+			>`case when ${media.type} = 'book' then ${media.extra} -> 'authors' end`,
+			series: sql<BookSeries | null>`${media.extra} -> 'series'`,
 			score
 		})
 		.from(mediaTitles)
@@ -55,6 +74,12 @@ export async function searchMedia(
 	if (!LATIN.test(query)) return rows;
 	return [...rows.filter((r) => LATIN.test(r.title)), ...rows.filter((r) => !LATIN.test(r.title))];
 }
+
+/** `openlibrary:OL1W` as an external id. */
+const aliasId = (alias: string) => {
+	const [provider, externalId] = alias.split(':');
+	return { provider: provider as Provider, externalId };
+};
 
 export type LocalResult = Awaited<ReturnType<typeof searchMedia>>[number];
 
@@ -76,7 +101,8 @@ export async function searchProviderType(
 			boss,
 			QUEUES.search,
 			{ type, query },
-			undefined,
+			// Two catalogues for books, slower ones
+			type === 'book' ? 16_000 : undefined,
 			signal
 		));
 	} catch (err) {
@@ -91,7 +117,9 @@ export async function searchProviderType(
 		...results.map((r) => ({ provider: r.provider, externalId: r.externalId })),
 		...results.flatMap((r) =>
 			r.seasonOf ? [{ provider: r.provider, externalId: r.seasonOf }] : []
-		)
+		),
+		// A book's other records: it may be in the catalogue under one of them
+		...results.flatMap((r) => (r.aliases ?? []).map(aliasId))
 	];
 	const known = await db
 		.select({ provider: mediaExternalIds.provider, externalId: mediaExternalIds.externalId })
@@ -110,7 +138,10 @@ export async function searchProviderType(
 	return {
 		type,
 		results: arrangeResults(
-			results.filter((r) => !isKnown.has(`${r.provider}:${r.externalId}`)),
+			results.filter(
+				(r) =>
+					!isKnown.has(`${r.provider}:${r.externalId}`) && !r.aliases?.some((a) => isKnown.has(a))
+			),
 			query,
 			isKnown
 		),

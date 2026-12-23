@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { db, getBoss } from '#lib/server/app.ts';
+import { getBoss } from '#lib/server/app.ts';
 import { bookEditions } from '#lib/server/books.ts';
 import type { RequestHandler } from './$types';
 
@@ -7,7 +7,7 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ params }) => {
 	const id = Number(params.id);
 	if (!Number.isInteger(id) || id <= 0) error(404);
-	const editions = await bookEditions(db, await getBoss(), id).catch((err) => {
+	const editions = await bookEditions(await getBoss(), id).catch((err) => {
 		console.error('[editions] provider unavailable', err);
 		return undefined;
 	});

@@ -1,5 +1,5 @@
 import { localWork } from '#lib/server/titles.ts';
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { volumeSiblings } from '#lib/server/volumes.ts';
 import { and, desc, eq, sum } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
@@ -13,7 +13,13 @@ import {
 	startOfToday,
 	timeAgo
 } from '#lib/server/calendar.ts';
-import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/server/db/schema.ts';
+import {
+	activityEvents,
+	libraryEntries,
+	media,
+	mediaExternalIds,
+	mediaRedirects
+} from '#lib/server/db/schema.ts';
 import { staleCredits } from '#lib/server/catalogue.ts';
 import { shownRatings } from '#lib/server/ratings.ts';
 import {
@@ -71,7 +77,15 @@ const parseId = (raw: string, locale: Locale) => {
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const id = parseId(params.id, locals.locale);
 	const [m] = await db.select().from(media).where(eq(media.id, id));
-	if (!m) error(404, messages(locals.locale).errors.workNotFound);
+	if (!m) {
+		// Merged into another record of the same book: its page
+		const [moved] = await db
+			.select({ to: mediaRedirects.mediaId })
+			.from(mediaRedirects)
+			.where(eq(mediaRedirects.fromId, id));
+		if (moved) redirect(308, `/media/${moved.to}${url.search}`);
+		error(404, messages(locals.locale).errors.workNotFound);
+	}
 	const [entry] = await db
 		.select()
 		.from(libraryEntries)
@@ -83,7 +97,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			isPrimary: mediaExternalIds.isPrimary
 		})
 		.from(mediaExternalIds)
-		.where(eq(mediaExternalIds.mediaId, id));
+		.where(eq(mediaExternalIds.mediaId, id))
+		.orderBy(desc(mediaExternalIds.isPrimary));
 	const [next, seasonNext] = await Promise.all([
 		nextEpisode(db, id, startOfToday()),
 		m.type === 'tv' || m.type === 'anime' ? nextSeasons(db, [id]) : new Map()
@@ -167,7 +182,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			m.type === 'book' && entry?.bookUnit === 'chapters' && !entry.totalUnitsOverride
 				? await chapterSuggestion(db, id, entry.edition)
 				: null,
-		externalIds,
+		// The primary first; a book's other records and ISBNs only serve to recognise it
+		externalIds: externalIds.slice(0, 1),
 		upcoming,
 		/** Between seasons, the announced one (#152) */
 		nextSeason: formatNextSeason(seasonNext.get(id), locals.locale),
@@ -469,7 +485,7 @@ export const actions: Actions = {
 		if (!entryId) error(404, messages(locals.locale).errors.entryNotFound);
 		let edition: BookEdition | null = null;
 		if (key) {
-			const editions = await bookEditions(db, await getBoss(), mediaId).catch(() => null);
+			const editions = await bookEditions(await getBoss(), mediaId).catch(() => null);
 			edition = editions?.find((e) => e.key === key) ?? null;
 			if (!edition) return fail(400);
 		}

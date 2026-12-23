@@ -359,10 +359,7 @@ describe('Open Library client', () => {
 					})
 			]
 		]);
-		const result = await createOpenLibraryClient({ fetch, limiter: noWait }).get(
-			'OL893415W',
-			'book'
-		);
+		const result = await createOpenLibraryClient({ fetch, limiter: noWait }).get('OL893415W');
 
 		expect(calls.find((c) => c.url.includes('/search.json'))?.url).toContain(
 			'q=key%3A%2Fworks%2FOL893414W'
@@ -974,7 +971,7 @@ describe('trending and recommendations', () => {
 			]
 		]);
 		const client = createOpenLibraryClient({ fetch, limiter: noWait });
-		expect(await client.trending!('book')).toMatchObject([
+		expect(await client.trending()).toMatchObject([
 			{
 				externalId: 'OL893414W',
 				title: 'Dune',
@@ -1470,7 +1467,7 @@ describe('provider ratings (#165)', () => {
 					})
 			]
 		]);
-		const result = await createOpenLibraryClient({ fetch, limiter: noWait }).get('OL1W', 'book');
+		const result = await createOpenLibraryClient({ fetch, limiter: noWait }).get('OL1W');
 		expect(calls).toHaveLength(2);
 		expect(calls[1].url).toContain('ratings_average');
 		expect(result?.media.extra?.ratings).toEqual([

@@ -30,24 +30,49 @@ export class ProviderError extends Error {
 
 const RETRIES = 3;
 
+type ProviderInit = RequestInit & { fetch: Fetch; limiter: RateLimiter; timeoutMs?: number };
+
 /**
- * Fetches JSON through the limiter. Retries on 429 (honouring Retry-After) and 5xx;
- * returns null on 404 so callers can tell "not found" from a failure.
+ * Fetches JSON through the limiter. Retries on 429 (honouring Retry-After), 5xx and dropped
+ * connections; returns null on 404 so callers can tell "not found" from a failure.
  */
 export async function fetchJson<T>(
 	provider: string,
 	url: string,
-	init: RequestInit & { fetch: Fetch; limiter: RateLimiter; timeoutMs?: number }
+	init: ProviderInit
 ): Promise<T | null> {
+	const res = await fetchProvider(provider, url, init);
+	return res && ((await res.json()) as T);
+}
+
+/** Same, for a provider that answers in text (XML). */
+export async function fetchText(provider: string, url: string, init: ProviderInit) {
+	const headers = { Accept: 'application/xml', ...init.headers };
+	const res = await fetchProvider(provider, url, { ...init, headers });
+	return res && res.text();
+}
+
+async function fetchProvider(
+	provider: string,
+	url: string,
+	init: ProviderInit
+): Promise<Response | null> {
 	const { fetch: doFetch, limiter, timeoutMs = 10_000, ...request } = init;
 	for (let attempt = 0; ; attempt++) {
 		await limiter();
-		const res = await doFetch(url, {
-			...request,
-			headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...request.headers },
-			signal: AbortSignal.timeout(timeoutMs)
-		});
-		if (res.ok) return (await res.json()) as T;
+		let res: Response;
+		try {
+			res = await doFetch(url, {
+				...request,
+				headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...request.headers },
+				signal: AbortSignal.timeout(timeoutMs)
+			});
+		} catch (err) {
+			// A connection reset (Open Library drops some) is worth another try, a timeout is not
+			if (!(err instanceof TypeError) || attempt >= RETRIES) throw err;
+			continue;
+		}
+		if (res.ok) return res;
 		if (res.status === 404) return null;
 		const retryable = res.status === 429 || res.status >= 500;
 		if (!retryable || attempt >= RETRIES) {

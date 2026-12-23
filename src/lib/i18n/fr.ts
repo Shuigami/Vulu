@@ -96,6 +96,7 @@ const fr: Messages = {
 		language: 'Langue'
 	},
 	books: {
+		inSeries: (series, n) => `${series}, tome ${n}`,
 		noChapters: 'Combien de chapitres ?',
 		setChapters: 'Indiquer le nombre de chapitres',
 		suggested: (n, from) =>

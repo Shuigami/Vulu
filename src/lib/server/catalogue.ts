@@ -1,6 +1,19 @@
 // Catalogue feeding: provider search, import, episodes and refresh, run by the worker
 // (only it calls the APIs).
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	notInArray,
+	or,
+	sql
+} from 'drizzle-orm';
 import type { Db } from './db';
 import {
 	episodes,
@@ -12,7 +25,12 @@ import {
 } from './db/schema';
 import { createAniListClient, type AniListClient } from './providers/anilist';
 import { cached, DAY } from './providers/cache';
+import type { BookSeries } from '../book-titles';
 import type { DiscoverJob } from './jobs';
+import { localWork } from './titles';
+import { mergeBooks } from './book-merge';
+import { createBnfClient } from './providers/bnf';
+import { BOOKS_VERSION, createBooksClient } from './providers/books';
 import { createOpenLibraryClient } from './providers/openlibrary';
 import { createTmdbClient } from './providers/tmdb';
 import type { BasedOn, createWikidataClient } from './providers/wikidata';
@@ -49,21 +67,27 @@ export function createProviders(env: { TMDB_API_KEY?: string }, language?: strin
 				get: () => Promise.reject(new Error('TMDB_API_KEY is not set'))
 			};
 	const anilist = createAniListClient();
-	const openlibrary = createOpenLibraryClient();
+	const books = createBooksClient(
+		createOpenLibraryClient(),
+		createBnfClient(),
+		language?.startsWith('en') ? 'en' : 'fr'
+	);
 	return {
 		movie: { name: 'tmdb', client: tmdb },
 		tv: { name: 'tmdb', client: tmdb },
 		anime: { name: 'anilist', client: anilist },
 		manga: { name: 'anilist', client: anilist },
-		book: { name: 'openlibrary', client: openlibrary },
+		book: { name: 'openlibrary', client: books },
 		anilist,
 		...(language && { language })
 	};
 }
 
-/** A provider's name in cache keys: TMDB answers differ by language (#180). */
+/** A provider's name in cache keys: TMDB's and the books' answers differ by language (#180). */
 const cacheName = (providers: Providers, name: Provider) =>
-	name === 'tmdb' && providers.language ? `tmdb:${providers.language}` : name;
+	providers.language && (name === 'tmdb' || name === 'openlibrary')
+		? `${name}:${providers.language}`
+		: name;
 
 const normalize = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -77,8 +101,10 @@ export async function searchProvider(
 	const q = normalize(query);
 	if (!q) return [];
 	const { name, client } = providers[type];
-	const key = `${cacheName(providers, name)}:search:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
-	return (await cached(db, key, DAY, () => client.search(q, type, opts))) ?? [];
+	const key = `${cacheName(providers, name)}:search${type === 'book' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
+	// Books come from two catalogues: an answer missing one of them is asked again next time
+	const keep = (r: SearchResult[]) => !(r as { partial?: boolean }).partial;
+	return (await cached(db, key, DAY, () => client.search(q, type, opts), { keep })) ?? [];
 }
 
 /**
@@ -159,7 +185,7 @@ async function resolveBasedOn(db: Db, providers: Providers, links: BasedOn[]) {
 				relation
 			});
 		} else if (type !== 'anime' && type !== 'manga') {
-			const found = await client.get(id, type).catch(() => null);
+			const found = await client.get(id, type, { quick: type === 'book' }).catch(() => null);
 			if (found) out.push({ ...briefOf(found), relation });
 		}
 	}
@@ -209,14 +235,20 @@ export async function relatedProvider(
 	wikidata: ReturnType<typeof createWikidataClient>,
 	mediaId: number
 ): Promise<RelatedResult[]> {
-	const [work] = await db.select({ type: media.type }).from(media).where(eq(media.id, mediaId));
+	const [work] = await db
+		.select({ type: media.type, extra: media.extra })
+		.from(media)
+		.where(eq(media.id, mediaId));
 	const [primary] = await db
 		.select({ provider: mediaExternalIds.provider, externalId: mediaExternalIds.externalId })
 		.from(mediaExternalIds)
 		.where(and(eq(mediaExternalIds.mediaId, mediaId), eq(mediaExternalIds.isPrimary, true)));
 	if (!work || !primary) return [];
 	const { name, client } = providers[work.type];
-	if (primary.provider !== name) return [];
+	// A book's series (its other volumes) comes from its name, whatever id the book has
+	const series = work.type === 'book' ? (work.extra.series as BookSeries | null) : null;
+	const author = (work.extra.authors as string[] | undefined)?.[0];
+	if (primary.provider !== name && !series) return [];
 	const seasonIds =
 		work.type === 'anime'
 			? (
@@ -227,11 +259,18 @@ export async function relatedProvider(
 				).map((s) => s.id!)
 			: [];
 	const ids = [...new Set([primary.externalId, ...seasonIds])];
-	const key = `${cacheName(providers, name)}:related:${work.type}:${primary.externalId}`;
+	const key = `${cacheName(providers, name)}:related${series ? '2' : ''}:${work.type}:${primary.externalId}`;
 	return (
 		(await cached(db, key, DAY, async () => {
 			const [own, links] = await Promise.all([
-				client.related ? client.related(ids, work.type) : [],
+				series && author && client.volumes
+					? client.volumes(series, author).catch((err) => {
+							console.warn(`[related] volumes of ${series.name} failed`, err);
+							return [];
+						})
+					: client.related
+						? client.related(ids, work.type)
+						: [],
 				wikidata.basedOn(work.type, primary.externalId).catch((err) => {
 					console.warn(`[related] Wikidata for media ${mediaId} failed`, err);
 					return [];
@@ -258,11 +297,37 @@ export async function personProvider(
 	);
 }
 
-/** The editions of a book (#168), cached a day like every provider answer. */
-export function editionsProvider(db: Db, providers: Providers, workId: string) {
+/**
+ * The editions of a book (#168), under every record it has at Open Library and at the BnF.
+ * Cached a day like every provider answer.
+ */
+export async function editionsProvider(db: Db, providers: Providers, mediaId: number) {
 	const client = providers.book.client;
-	if (!client.editions) return Promise.resolve(null);
-	return cached(db, `openlibrary:editions:${workId}`, DAY, () => client.editions!(workId));
+	const [work] = await db
+		.select({ title: media.title, extra: media.extra })
+		.from(media)
+		.where(and(eq(media.id, mediaId), eq(media.type, 'book')));
+	if (!work || !client.bookEditions) return null;
+	const ids = await db
+		.select({ provider: mediaExternalIds.provider, externalId: mediaExternalIds.externalId })
+		.from(mediaExternalIds)
+		.where(eq(mediaExternalIds.mediaId, mediaId))
+		.orderBy(desc(mediaExternalIds.isPrimary));
+	const of = (provider: Provider) =>
+		ids.filter((i) => i.provider === provider).map((i) => i.externalId);
+	const workIds = of('openlibrary').slice(0, 6);
+	const isbns = of('isbn13');
+	if (!workIds.length && !isbns.length) return null;
+	// Its records change when it is gathered: another list then
+	const key = `${workIds.join('+') || isbns[0]}:${isbns.length}`;
+	return cached(db, `openlibrary:editions2:${key}`, DAY, () =>
+		client.bookEditions!({
+			workIds,
+			isbns,
+			title: localWork(work, 'fr').title,
+			author: (work.extra.authors as string[] | undefined)?.[0] ?? null
+		})
+	);
 }
 
 /**
@@ -302,24 +367,38 @@ export async function syncEpisodeCredits(db: Db, providers: Providers, episodeId
 
 /**
  * Fetches a media from its provider and stores it; returns its id, or null if the provider
- * does not know it. `refresh` bypasses the cache (daily refresh of airing media).
+ * does not know it. `refresh` bypasses the cache (daily refresh of airing media); `quick` only
+ * takes what a new book needs to open its page (the worker gathers the rest right after).
  */
 export async function importMedia(
 	db: Db,
 	providers: Providers,
 	type: MediaType,
 	externalId: string,
-	opts: { refresh?: boolean } = {}
+	{ quick = false, ...opts }: { refresh?: boolean; quick?: boolean } = {}
 ): Promise<number | null> {
 	const { name, client } = providers[type];
 	const data = await cached(
 		db,
-		`${name}:media:${type}:${externalId}`,
+		`${name}:media${type === 'book' ? (quick ? '2q' : '2') : ''}:${type}:${externalId}`,
 		DAY,
-		() => client.get(externalId, type),
+		() => client.get(externalId, type, { quick }),
 		opts
 	);
-	return data ? upsertMedia(db, data) : null;
+	if (!data) return null;
+	const mediaId = await upsertMedia(db, data);
+	// Works stored under another record of the same book join it
+	if (type === 'book' && !quick) await mergeBooks(db, mediaId, data.externalIds);
+	return mediaId;
+}
+
+/** Whether a book still misses what both catalogues know of it (books.ts). */
+export async function isBookToGather(db: Db, mediaId: number) {
+	const [row] = await db
+		.select({ extra: media.extra })
+		.from(media)
+		.where(and(eq(media.id, mediaId), eq(media.type, 'book')));
+	return !!row && row.extra.books !== BOOKS_VERSION;
 }
 
 /** Inserts or refreshes a media, matched on its primary external id. */
@@ -344,6 +423,8 @@ export function upsertMedia(db: Db, data: ProviderMedia): Promise<number> {
 		let mediaId: number;
 		if (existing) {
 			mediaId = existing.id;
+			// A brief answer knows less than what is stored
+			if (data.brief) return mediaId;
 			// Merged, so keys Vulu adds (the TMDB match of an anime) survive refreshes
 			const extra = sql`${media.extra} || ${JSON.stringify(values.extra ?? {})}::jsonb`;
 			await tx
@@ -781,7 +862,9 @@ export const staleCredits = (extra: Record<string, unknown>, type: MediaType) =>
 	!Array.isArray(extra.ratings) ||
 	(TRAILER_TYPES.includes(type) && !('trailer' in extra)) ||
 	// TMDB works' English title and synopsis (#180)
-	((type === 'movie' || type === 'tv') && !('i18n' in extra));
+	((type === 'movie' || type === 'tv') && !('i18n' in extra)) ||
+	// Books not gathered yet with their other records, French title and chapters
+	(type === 'book' && extra.books !== BOOKS_VERSION);
 
 /**
  * Works stored before credits (#156), their people's ids (#159) or provider ratings (#165), by id after `after`: the backfill walks them once per
@@ -808,7 +891,8 @@ export function mediaWithoutCredits(db: Db, after: number, limit: number) {
 					sql`(coalesce((${media.extra} -> 'credits' ->> 'v')::int, 0) < ${CREDITS_VERSION}
 						or jsonb_typeof(${media.extra} -> 'ratings') is distinct from 'array'
 						or (${media.type} in ('movie', 'tv', 'anime') and not ${media.extra} ? 'trailer')
-						or (${media.type} in ('movie', 'tv') and not ${media.extra} ? 'i18n'))`
+						or (${media.type} in ('movie', 'tv') and not ${media.extra} ? 'i18n')
+						or (${media.type} = 'book' and ${media.extra} ->> 'books' is distinct from ${String(BOOKS_VERSION)}))`
 				)
 			)
 			.orderBy(asc(media.id))

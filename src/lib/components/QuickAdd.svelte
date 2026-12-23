@@ -135,7 +135,7 @@
 				}
 				loading = false;
 				// Few local results: ask the providers too (slower, through the worker), then append
-				if (!res.ok || results.length >= LOCAL_ENOUGH) return;
+				if (!res.ok || (results.length >= LOCAL_ENOUGH && type !== 'book')) return;
 				remoteLoading = true;
 				const remote = await fetch(`${resolve('search/quick')}?${asked}&remote`, { signal });
 				if (remote.ok) {

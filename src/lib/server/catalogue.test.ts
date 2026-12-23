@@ -116,7 +116,9 @@ describe('stale details (#156, #165)', () => {
 	const credits = { v: CREDITS_VERSION, crew: [], cast: [] };
 	it('fetches works again until their provider ratings were asked once', async () => {
 		expect(staleCredits({ credits }, 'book')).toBe(true);
-		expect(staleCredits({ credits, ratings: [] }, 'book')).toBe(false);
+		expect(staleCredits({ credits, ratings: [], books: 1 }, 'book')).toBe(false);
+		// Books not gathered from both catalogues yet
+		expect(staleCredits({ credits, ratings: [] }, 'book')).toBe(true);
 		expect(staleCredits({ ratings: [] }, 'book')).toBe(true);
 		// Trailers (#184): asked once for movies, shows and anime, a null answer included
 		expect(staleCredits({ credits, ratings: [] }, 'movie')).toBe(true);
@@ -130,7 +132,7 @@ describe('stale details (#156, #165)', () => {
 			return upsertMedia(db, { ...b, media: { ...b.media, extra } });
 		};
 		const before = await withExtra(20, { credits });
-		const done = await withExtra(21, { credits, ratings: [] });
+		const done = await withExtra(21, { credits, ratings: [], books: 1 });
 		const rows = await mediaWithoutCredits(db, before - 1, 1000);
 		expect(rows.map((r) => r.id)).toContain(before);
 		expect(rows.map((r) => r.id)).not.toContain(done);

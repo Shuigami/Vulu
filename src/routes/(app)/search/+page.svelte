@@ -219,7 +219,9 @@
 								<p class="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
 									<TypeTag type={r.type} />{r.year ?? ''}{#if r.volumes > 1}<span
 											>{m.search.volumes(r.volumes)}</span
-										>{/if}
+										>{:else if r.series}<span
+											>{m.books.inSeries(r.series.name, r.series.number)}</span
+										>{/if}{#if r.authors?.length}<span class="truncate">{r.authors[0]}</span>{/if}
 								</p>
 								{#if r.id && data.inLibrary.includes(r.id)}
 									<p class="mt-1 text-[13px] font-semibold text-success">{m.quickAdd.inLibrary}</p>
