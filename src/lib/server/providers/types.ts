@@ -181,7 +181,13 @@ export type PersonProvider = keyof typeof PERSON_IDS;
 export const newestFirst = (a: { year: number | null }, b: { year: number | null }) =>
 	(b.year ?? -1) - (a.year ?? -1);
 
-export type SearchOptions = { year?: number; english?: boolean; keepAnime?: boolean };
+export type SearchOptions = {
+	year?: number;
+	english?: boolean;
+	keepAnime?: boolean;
+	/** Books: Open Library's answer alone, shown while the slower BnF is still searching. */
+	quick?: boolean;
+};
 
 /** Everything needed to insert or refresh a media in the catalogue. */
 export type ProviderMedia = {

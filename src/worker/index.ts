@@ -126,9 +126,11 @@ for (const name of [
 // rate limiters still keep each API within its quota.
 await boss.work<SearchJob, SearchOutput>(
 	QUEUES.search,
-	{ localConcurrency: 10 },
+	{ localConcurrency: 15 },
 	async ([job]) => ({
-		results: await searchProvider(db, shownIn(job), job.data.type, job.data.query)
+		results: await searchProvider(db, shownIn(job), job.data.type, job.data.query, {
+			quick: job.data.quick
+		})
 	})
 );
 

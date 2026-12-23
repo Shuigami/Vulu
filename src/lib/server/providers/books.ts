@@ -397,27 +397,23 @@ export function createBooksClient(
 	}
 
 	/** What Open Library's record alone says: enough to open the page, gathered right after. */
-	async function open(
-		id: string,
-		isbn: string | null = null,
-		work: BnfWork | null = null
-	): Promise<ProviderMedia | null> {
-		const [base, details] = await Promise.all([ol.get(id), ol.editionDetails(id)]);
+	async function open(id: string, isbn: string | null = null): Promise<ProviderMedia | null> {
+		const [base, details] = await Promise.all([
+			ol.get(id, 'book', { quick: true }),
+			ol.editionDetails(id, true)
+		]);
 		if (!base) return null;
 		const found = { workIds: [], isbn, complete: false };
-		return { ...assemble(base, details, work, found), brief: true };
+		return { ...assemble(base, details, null, found), brief: true };
 	}
 
 	async function byIsbn(isbn: string, quick = false): Promise<ProviderMedia | null> {
-		const [docs, records] = await Promise.all([
-			ol.searchWorks(`isbn:${isbn}`, language),
-			bnf.byIsbn(isbn).catch(() => [])
-		]);
-		const doc = docs.find((d) => d.editionCount);
-		if (doc)
-			return quick
-				? open(doc.workId, isbn, groupRecords(records)[0] ?? null)
-				: gather(doc.workId, isbn, records);
+		const french = bnf.byIsbn(isbn).catch(() => []);
+		const doc = (await ol.searchWorks(`isbn:${isbn}`, language)).find((d) => d.editionCount);
+		// Someone is waiting: what the BnF adds is gathered right after
+		if (doc && quick) return open(doc.workId, isbn);
+		const records = await french;
+		if (doc) return gather(doc.workId, isbn, records);
 		const record = records[0];
 		if (!record) return null;
 		if (quick) {
@@ -451,6 +447,18 @@ export function createBooksClient(
 		return { ...media, media: { ...media.media, posterUrl: cover } };
 	}
 
+	// The quick answer and the full one both want Open Library's: asked once
+	const asked = new Map<string, Promise<OpenLibraryDoc[]>>();
+	function searchWorks(q: string) {
+		const known = asked.get(q);
+		if (known) return known;
+		const docs = ol.searchWorks(q, language, 8000);
+		asked.set(q, docs);
+		docs.catch(() => asked.delete(q));
+		setTimeout(() => asked.delete(q), 60_000).unref();
+		return docs;
+	}
+
 	return {
 		types: ['book'],
 		trending: ol.trending,
@@ -458,10 +466,12 @@ export function createBooksClient(
 
 		// Both catalogues side by side; a failure of one leaves the other's answer, marked so it is
 		// not kept in the cache
-		async search(q) {
+		async search(q, _type, { quick = false } = {}) {
 			const isbn = isbn13(q);
+			const works = searchWorks(isbn ? `isbn:${isbn}` : q);
+			if (quick) return mergeResults(q, await works, [], language);
 			const [docs, records] = await Promise.allSettled([
-				ol.searchWorks(isbn ? `isbn:${isbn}` : q, language, 8000),
+				works,
 				isbn ? bnf.byIsbn(isbn, 12_000) : bnf.search(q, 12_000)
 			]);
 			if (docs.status === 'rejected' && !(records.status === 'fulfilled' && records.value.length))

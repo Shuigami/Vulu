@@ -38,17 +38,21 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			).map((e) => e.mediaId)
 		: [];
 
-	// Streamed: local results show at once, each provider's when the worker answers it.
-	const asked = remoteTypes(local.length, type);
+	// Streamed: local results show at once, each provider's when the worker answers it. Books come
+	// twice: from Open Library first (`quick`), then with what the slower BnF adds.
+	const asked = remoteTypes(local.length, type).flatMap((t) =>
+		(t === 'book' ? [true, false] : [false]).map((quick) => ({ t, quick }))
+	);
 	const remote = !asked.length
 		? null
-		: asked.map((t) =>
+		: asked.map(({ t, quick }) =>
 				getBoss()
-					.then((boss) => searchProviderType(db, boss, q, t))
+					.then((boss) => searchProviderType(db, boss, q, t, { quick }))
 					.catch((err) => {
 						console.error('[search] provider search unavailable', err);
 						return { type: t, results: [], failed: true };
 					})
+					.then((part) => ({ ...part, quick }))
 			);
 
 	return { q, type, members, local, inLibrary, remote };

@@ -31,6 +31,33 @@ describe('http', () => {
 		expect(Date.now() - start).toBeGreaterThanOrEqual(95);
 	});
 
+	it('lets a few requests start together after a quiet moment, at the same rate', async () => {
+		const wait = createRateLimiter(1200, 3);
+		const start = Date.now();
+		const at = await Promise.all(
+			Array.from({ length: 7 }, () => wait().then(() => Date.now() - start))
+		);
+		expect(at[2]).toBeLessThan(45);
+		expect(at[3]).toBeGreaterThanOrEqual(145);
+		expect(at[6]).toBeGreaterThanOrEqual(295);
+	});
+
+	it('asks again beside a request left hanging, the first answer wins', async () => {
+		let calls = 0;
+		const aborted: number[] = [];
+		const fetch: Fetch = (_, init) => {
+			const n = ++calls;
+			init!.signal!.addEventListener('abort', () => aborted.push(n));
+			return n === 1 ? new Promise(() => {}) : Promise.resolve(json({ n }));
+		};
+		const opts = { fetch, limiter: noWait, hedgeMs: 20 };
+		expect(await fetchJson('test', 'https://x/hangs', opts)).toEqual({ n: 2 });
+		expect(aborted).toEqual([1]);
+		// Answered in time: asked once
+		expect(await fetchJson('test', 'https://x/fine', opts)).toEqual({ n: 3 });
+		expect(calls).toBe(3);
+	});
+
 	it('retries after a 429 and returns null on 404', async () => {
 		let attempts = 0;
 		const { fetch } = fakeFetch([
@@ -361,9 +388,7 @@ describe('Open Library client', () => {
 		]);
 		const result = await createOpenLibraryClient({ fetch, limiter: noWait }).get('OL893415W');
 
-		expect(calls.find((c) => c.url.includes('/search.json'))?.url).toContain(
-			'q=key%3A%2Fworks%2FOL893414W'
-		);
+		expect(calls.some((c) => c.url.includes('q=key%3A%2Fworks%2FOL893414W'))).toBe(true);
 		expect(calls.filter((c) => c.init?.method === 'HEAD')).toHaveLength(2);
 		expect((calls[0].init?.headers as Record<string, string>)['User-Agent']).toContain(
 			'github.com/Shuigami/Vulu'

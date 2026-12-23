@@ -85,7 +85,7 @@ describe('BnF records', () => {
 });
 
 /** Open Library with the French volume 2 filed apart from the book it is, and the BnF. */
-function fakes({ bnfDown = false } = {}) {
+function fakes({ bnfDown = false, calls = [] as string[] } = {}) {
 	const doc = (id: string, title: string, count: number, extra = {}) => ({
 		key: `/works/${id}`,
 		title,
@@ -114,6 +114,7 @@ function fakes({ bnfDown = false } = {}) {
 	const json = (body: unknown) => new Response(JSON.stringify(body));
 	const fetch = (async (input: string | URL | Request) => {
 		const url = decodeURIComponent(String(input)).replace(/\+/g, ' ');
+		calls.push(url);
 		if (url.includes('catalogue.bnf.fr'))
 			return bnfDown ? new Response('', { status: 400 }) : new Response(record(sword));
 		if (url.includes('covers.')) return new Response(null, { status: 404 });
@@ -163,6 +164,24 @@ describe('books client', () => {
 				series: { name: 'Sorceleur', number: 2 }
 			}
 		]);
+	});
+
+	it('answers with Open Library alone first, asked once for both answers', async () => {
+		const calls: string[] = [];
+		const client = fakes({ calls });
+		const quick = await client.search("l'epee de la providence", 'book', { quick: true });
+		expect(quick).toMatchObject([{ externalId: 'OL2W' }]);
+		expect(calls.some((u) => u.includes('bnf.fr'))).toBe(false);
+		const [full] = await client.search("l'epee de la providence", 'book');
+		expect(full.originalTitle).toBe('Miecz przeznaczenia');
+		expect(calls.filter((u) => u.includes('/search.json'))).toHaveLength(1);
+	});
+
+	it('opens a book with three requests, its cover unchecked', async () => {
+		const calls: string[] = [];
+		const book = await fakes({ calls }).get('OL1W', 'book', { quick: true });
+		expect(book).toMatchObject({ brief: true, media: { title: 'Miecz przeznaczenia' } });
+		expect(calls).toHaveLength(3);
 	});
 
 	it('gathers a volume filed apart into the book it translates', async () => {

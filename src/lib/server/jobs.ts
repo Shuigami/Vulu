@@ -39,7 +39,8 @@ export const QUEUES = {
 	watch: 'provider-watch'
 } as const;
 
-export type SearchJob = { type: MediaType; query: string };
+/** `quick`: books from Open Library alone, the BnF's come with the full answer. */
+export type SearchJob = { type: MediaType; query: string; quick?: boolean };
 export type SearchOutput = { results: SearchResult[] };
 /**
  * Trending works of `type`, or recommendations for the work `externalId`; `upcoming`: works not

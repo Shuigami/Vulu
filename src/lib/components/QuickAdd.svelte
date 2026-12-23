@@ -137,9 +137,18 @@
 				// Few local results: ask the providers too (slower, through the worker), then append
 				if (!res.ok || (results.length >= LOCAL_ENOUGH && type !== 'book')) return;
 				remoteLoading = true;
-				const remote = await fetch(`${resolve('search/quick')}?${asked}&remote`, { signal });
-				if (remote.ok) {
-					results = [...results, ...(await remote.json())];
+				const local = results.length;
+				// Books are in two catalogues: what the quicker one says first, then the rest
+				for (const part of !type || type === 'book' ? ['&first', ''] : ['']) {
+					const remote = await fetch(`${resolve('search/quick')}?${asked}&remote${part}`, {
+						signal
+					});
+					if (!remote.ok) continue;
+					const more: Result[] = await remote.json();
+					// Those already listed stay where they are, as they are (picked, or being added)
+					const key = (r: Result) => `${r.provider}:${r.externalId}`;
+					const listed = new Set(results.slice(local).map(key));
+					results = [...results, ...more.filter((r) => !listed.has(key(r)))];
 					if (wide() && selected < 0 && results.length) pick(0);
 				}
 				remoteLoading = false;

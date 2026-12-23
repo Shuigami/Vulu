@@ -54,16 +54,26 @@
 	// Provider results stream in per type, below the catalogue ones. Each batch is added in arrival
 	// order (most relevant first within it), so what is on screen never moves.
 	type Part = Awaited<NonNullable<typeof data.remote>[number]>;
+	// Books answer twice: the full answer takes the quick one's place, unless it failed.
 	let parts = $state<Part[]>([]);
+	let answered = $state(0);
 	$effect(() => {
 		const pending = data.remote;
 		parts = [];
+		answered = 0;
 		for (const p of pending ?? [])
 			p.then((part) => {
-				if (data.remote === pending) parts.push(part);
+				if (data.remote !== pending) return;
+				answered++;
+				const at = parts.findIndex((x) => x.type === part.type);
+				if (at < 0) parts.push(part);
+				else if (!part.quick) {
+					if (part.failed) parts[at].failed = true;
+					else parts[at] = part;
+				}
 			});
 	});
-	const searching = $derived(!!data.remote && parts.length < data.remote.length);
+	const searching = $derived(!!data.remote && answered < data.remote.length);
 	// Open Library is often too slow: on "Tous", missing books alone are not worth a warning
 	const failed = $derived(
 		parts.some((p) => p.failed && (p.type !== 'book' || data.type === 'book'))

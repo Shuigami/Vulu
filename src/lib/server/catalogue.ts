@@ -103,7 +103,8 @@ export async function searchProvider(
 	const { name, client } = providers[type];
 	const key = `${cacheName(providers, name)}:search${type === 'book' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
 	// Books come from two catalogues: an answer missing one of them is asked again next time
-	const keep = (r: SearchResult[]) => !(r as { partial?: boolean }).partial;
+	// (nor a quick one, though it may be answered by the full one kept)
+	const keep = (r: SearchResult[]) => !opts.quick && !(r as { partial?: boolean }).partial;
 	return (await cached(db, key, DAY, () => client.search(q, type, opts), { keep })) ?? [];
 }
 

@@ -93,16 +93,16 @@ export async function searchProviderType(
 	boss: PgBoss,
 	query: string,
 	type: MediaType,
-	signal?: AbortSignal
+	{ signal, quick = false }: { signal?: AbortSignal; quick?: boolean } = {}
 ): Promise<{ type: MediaType; results: SearchResult[]; failed: boolean }> {
 	let results: SearchResult[];
 	try {
 		({ results } = await requestJob<SearchOutput>(
 			boss,
 			QUEUES.search,
-			{ type, query },
+			{ type, query, ...(quick && { quick }) },
 			// Two catalogues for books, slower ones
-			type === 'book' ? 16_000 : undefined,
+			type === 'book' && !quick ? 16_000 : undefined,
 			signal
 		));
 	} catch (err) {
@@ -169,16 +169,18 @@ export function arrangeResults(results: SearchResult[], query: string, known: Se
 		.map(({ r }) => r);
 }
 
-/** All the types searched at once (quick add): waits for every provider. */
+/** All the types searched at once (quick add): waits for every provider, `quick` not for the BnF. */
 export async function searchProviders(
 	db: Db,
 	boss: PgBoss,
 	query: string,
 	type?: MediaType,
-	signal?: AbortSignal
+	opts: { signal?: AbortSignal; quick?: boolean } = {}
 ): Promise<{ results: SearchResult[]; failed: boolean }> {
 	const parts = await Promise.all(
-		(type ? [type] : MEDIA_TYPES).map((t) => searchProviderType(db, boss, query, t, signal))
+		(type ? [type] : MEDIA_TYPES).map((t) =>
+			searchProviderType(db, boss, query, t, { ...opts, quick: opts.quick && t === 'book' })
+		)
 	);
 	return { results: parts.flatMap((p) => p.results), failed: parts.some((p) => p.failed) };
 }

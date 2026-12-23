@@ -3,6 +3,7 @@
 import { isbn13 } from '../../book-titles';
 import { createRateLimiter, fetchJson, type Fetch, type RateLimiter } from './http';
 import {
+	type MediaType,
 	CREDITS_VERSION,
 	mergeCrew,
 	plainText,
@@ -229,10 +230,17 @@ const toResult = (d: SearchDoc): SearchResult => ({
 
 export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLimiter } = {}) {
 	const fetch = opts.fetch ?? globalThis.fetch;
-	// Requests that name their application may go up to 3 a second
-	const limiter = opts.limiter ?? createRateLimiter(120);
-	const get = <T>(path: string, timeoutMs?: number) =>
-		fetchJson<T>('openlibrary', `${BASE}${path}`, { fetch, limiter, timeoutMs });
+	// Requests that name their application may go up to 3 a second: the 3 a book's page needs
+	// leave together, 2 a second on average
+	const limiter = opts.limiter ?? createRateLimiter(120, 3);
+	// `waiting`: someone is; Open Library lets some new connections hang for 5 s, then drops them
+	const get = <T>(path: string, timeoutMs?: number, waiting = false) =>
+		fetchJson<T>('openlibrary', `${BASE}${path}`, {
+			fetch,
+			limiter,
+			timeoutMs,
+			...(waiting && { hedgeMs: 1500 })
+		});
 
 	// `timeoutMs`: the search page gives up sooner (Open Library often takes 5-15 s); imports wait
 	async function searchDocs(
@@ -241,12 +249,15 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 		timeoutMs?: number,
 		sort?: string,
 		fields = SEARCH_FIELDS,
-		language?: string
+		language?: string,
+		waiting = false
 	) {
 		const params = new URLSearchParams({ q, fields, limit: String(limit) });
 		if (language) params.set('lang', language);
 		if (sort) params.set('sort', sort);
-		return (await get<{ docs: SearchDoc[] }>(`/search.json?${params}`, timeoutMs))?.docs ?? [];
+		return (
+			(await get<{ docs: SearchDoc[] }>(`/search.json?${params}`, timeoutMs, waiting))?.docs ?? []
+		);
 	}
 
 	/**
@@ -266,9 +277,13 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 		return null;
 	}
 
-	const allEditions = async (id: string) =>
+	const allEditions = async (id: string, waiting = false) =>
 		(
-			await get<{ entries: Edition[] }>(`/works/${encodeURIComponent(id)}/editions.json?limit=500`)
+			await get<{ entries: Edition[] }>(
+				`/works/${encodeURIComponent(id)}/editions.json?limit=500`,
+				undefined,
+				waiting
+			)
 		)?.entries.filter((e) => e.key?.startsWith('/books/')) ?? null;
 
 	return {
@@ -277,7 +292,7 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 		/** Works matching `q`, with the edition of each that answers it best in `language` ("fr"). */
 		async searchWorks(q: string, language: string, timeoutMs?: number) {
 			const fields = `${DOC_FIELDS},${EDITION_FIELDS}`;
-			return (await searchDocs(q, 20, timeoutMs, undefined, fields, language)).map(toDoc);
+			return (await searchDocs(q, 20, timeoutMs, undefined, fields, language, true)).map(toDoc);
 		},
 
 		/** An author's works, those with the most editions first: duplicates are looked for in them. */
@@ -289,8 +304,8 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 		},
 
 		/** What the editions of a work say of it. */
-		async editionDetails(id: string): Promise<EditionDetails> {
-			const entries = (await allEditions(id)) ?? [];
+		async editionDetails(id: string, waiting = false): Promise<EditionDetails> {
+			const entries = (await allEditions(id, waiting)) ?? [];
 			const lang = (e: Edition) => e.languages?.[0]?.key.replace('/languages/', '') ?? null;
 			return {
 				titles: entries.flatMap((e) =>
@@ -401,19 +416,40 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 			return (res?.works ?? []).map(toResult);
 		},
 
-		async get(id) {
-			let work = await get<Work>(`/works/${encodeURIComponent(id)}.json`);
+		// `quick`: the cover is not checked (a missing one shows the title's tile until it is)
+		async get(id: string, _type?: MediaType, { quick = false }: { quick?: boolean } = {}) {
+			// Authors and page count are only exposed by the search index
+			const about = async (key: string) =>
+				(
+					await searchDocs(
+						`key:/works/${key}`,
+						1,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						quick
+					)
+				)[0];
+			const [found, asked] = await Promise.all([
+				get<Work>(`/works/${encodeURIComponent(id)}.json`, undefined, quick),
+				about(id)
+			]);
+			let work = found;
 			// Merged works are redirects to the surviving one
 			if (work?.type.key === '/type/redirect' && work.location) {
 				work = await get<Work>(`${work.location}.json`);
 			}
 			if (!work?.title) return null;
 			const realId = workId(work.key);
-			// Authors and page count are only exposed by the search index
-			const [doc] = await searchDocs(`key:/works/${realId}`, 1);
+			const doc = realId === id ? asked : await about(realId);
 			// Deleted covers are listed as -1; some ids have no image (#185): the first that has one
 			const covers = [...new Set([...(work.covers ?? []), doc?.cover_i ?? 0])].filter((c) => c > 0);
-			const posterUrl = await firstCover(covers);
+			const posterUrl = quick
+				? covers.length
+					? strictCover(covers[0])
+					: null
+				: await firstCover(covers);
 
 			return {
 				media: {

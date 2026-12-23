@@ -17,11 +17,17 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 	const type = isMediaType(t) ? t : undefined;
 	if (q.length < 2) return json([]);
 
-	// `remote`: provider results not yet in the catalogue, asked for when the local ones are few
+	// `remote`: provider results not yet in the catalogue, asked for when the local ones are few;
+	// `first`: without waiting for the BnF
 	if (url.searchParams.has('remote')) {
 		const { results } = await getBoss()
 			// Each keystroke aborts the previous fetch: drop its jobs so they do not queue up
-			.then((boss) => searchProviders(db, boss, q, type, request.signal))
+			.then((boss) =>
+				searchProviders(db, boss, q, type, {
+					signal: request.signal,
+					quick: url.searchParams.has('first')
+				})
+			)
 			.catch(() => ({ results: [] }));
 		return json(
 			results.slice(0, 12).map(({ provider, externalId, type, title, posterUrl, year }) => ({

@@ -5,14 +5,18 @@ export const USER_AGENT = 'Vulu (https://github.com/Shuigami/Vulu)';
 
 export type Fetch = typeof fetch;
 
-/** Spaces request starts so that at most `perMinute` requests start per minute. */
-export function createRateLimiter(perMinute: number) {
-	const interval = 60_000 / perMinute;
-	let next = 0;
+/**
+ * Spaces request starts so that at most `perMinute` requests start per minute. `burst` lets that
+ * many start together after a quiet moment (what one page needs), the next ones waiting for them.
+ */
+export function createRateLimiter(perMinute: number, burst = 1) {
+	const window = (60_000 / perMinute) * burst;
+	/** When the last `burst` requests start, oldest first. */
+	const starts: number[] = Array(burst).fill(0);
 	return async function wait(): Promise<void> {
 		const now = Date.now();
-		const at = Math.max(now, next);
-		next = at + interval;
+		const at = Math.max(now, starts.shift()! + window);
+		starts.push(at);
 		if (at > now) await new Promise((r) => setTimeout(r, at - now));
 	};
 }
@@ -30,7 +34,34 @@ export class ProviderError extends Error {
 
 const RETRIES = 3;
 
-type ProviderInit = RequestInit & { fetch: Fetch; limiter: RateLimiter; timeoutMs?: number };
+type ProviderInit = RequestInit & {
+	fetch: Fetch;
+	limiter: RateLimiter;
+	timeoutMs?: number;
+	/** Still no answer after this long: asks again beside the first request, the first answer wins. */
+	hedgeMs?: number;
+};
+
+/** For someone waiting on a provider that leaves some new connections hanging (Open Library). */
+async function hedged(
+	send: (signal: AbortSignal) => Promise<Response>,
+	limiter: RateLimiter,
+	ms: number
+) {
+	const tries = [new AbortController(), new AbortController()];
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const start = async (i: number) => ({ i, res: await send(tries[i].signal) });
+	const later = new Promise<void>((r) => (timer = setTimeout(r, ms)));
+	try {
+		const won = await Promise.any([start(0), later.then(limiter).then(() => start(1))]);
+		tries[1 - won.i].abort();
+		return won.res;
+	} catch (err) {
+		throw err instanceof AggregateError ? err.errors[0] : err;
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /**
  * Fetches JSON through the limiter. Retries on 429 (honouring Retry-After), 5xx and dropped
@@ -57,16 +88,20 @@ async function fetchProvider(
 	url: string,
 	init: ProviderInit
 ): Promise<Response | null> {
-	const { fetch: doFetch, limiter, timeoutMs = 10_000, ...request } = init;
+	const { fetch: doFetch, limiter, timeoutMs = 10_000, hedgeMs, ...request } = init;
+	const send = (signal: AbortSignal) =>
+		doFetch(url, {
+			...request,
+			headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...request.headers },
+			signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+		});
 	for (let attempt = 0; ; attempt++) {
 		await limiter();
 		let res: Response;
 		try {
-			res = await doFetch(url, {
-				...request,
-				headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...request.headers },
-				signal: AbortSignal.timeout(timeoutMs)
-			});
+			res = hedgeMs
+				? await hedged(send, limiter, hedgeMs)
+				: await send(new AbortController().signal);
 		} catch (err) {
 			// A connection reset (Open Library drops some) is worth another try, a timeout is not
 			if (!(err instanceof TypeError) || attempt >= RETRIES) throw err;
