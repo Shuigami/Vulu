@@ -3,7 +3,7 @@
 	// "Page reached" (#138): jump to a page, chapter or episode in one go from a card, instead of
 	// tapping +1 again and again. A long press on +1 (right click, context menu key) or a tap on
 	// the figure opens it.
-	import type { BookUnit, MediaType } from '#lib/labels.ts';
+	import type { MediaType } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
 	const m = $derived(i18n.m);
@@ -16,49 +16,12 @@
 		total: number | null;
 		/** Asked before "Finished" when it fills the progress (`m.home.completeJump`). */
 		confirmComplete: string | null;
-		/**
-		 * Books: the page or the chapter, whichever the reader has in mind when closing the book.
-		 * `names`: the chapters' titles, when known.
-		 */
-		book?: {
-			page: number;
-			chapter: number;
-			pages: number | null;
-			chapters: number | null;
-			names?: string[];
-		} | null;
-		onsave: (progress: number, unit?: BookUnit) => void;
+		onsave: (progress: number) => void;
 		oncomplete: () => void;
 		onclose: () => void;
 	};
-	let {
-		title,
-		type: ownType,
-		progress: ownProgress,
-		total: ownTotal,
-		confirmComplete,
-		book = null,
-		onsave,
-		oncomplete,
-		onclose
-	}: Props = $props();
-
-	// What the field counts: the entry's unit at first; a chapter counts like a manga's
-	let picked = $state<BookUnit | null>(null);
-	const unit = $derived(
-		book ? (picked ?? (ownType === 'manga' ? ('chapters' as const) : ('pages' as const))) : null
-	);
-	const type = $derived<MediaType>(
-		unit === 'chapters' ? 'manga' : unit === 'pages' ? 'book' : ownType
-	);
-	const progress = $derived(
-		book && picked ? (unit === 'chapters' ? book.chapter : book.page) : ownProgress
-	);
-	const total = $derived(
-		book && picked ? (unit === 'chapters' ? book.chapters : book.pages) : ownTotal
-	);
-	/** A chapter past the known count is allowed: the reader's edition has more. */
-	const open = $derived(unit === 'chapters');
+	let { title, type, progress, total, confirmComplete, onsave, oncomplete, onclose }: Props =
+		$props();
 
 	let dialog = $state<HTMLDialogElement>();
 	let input = $state<HTMLInputElement>();
@@ -70,7 +33,7 @@
 	const read = $derived(type === 'manga' || type === 'book');
 	/** Bigger steps for pages than for chapters or episodes. */
 	const steps = $derived(type === 'book' ? [10, 25, 50] : [1, 5, 10]);
-	const cap = (n: number) => Math.max(0, Math.round(total && !open ? Math.min(total, n) : n));
+	const cap = (n: number) => Math.max(0, Math.round(total ? Math.min(total, n) : n));
 	/** The unit the field stands for, from what is typed. */
 	const target = $derived(
 		value == null || Number.isNaN(value)
@@ -97,20 +60,18 @@
 		return () => window.removeEventListener('touchend', focusField, { capture: true });
 	});
 
-	function setMode(next: boolean, to: BookUnit | null = null) {
-		if (next === percent && (!book || to === unit)) return;
+	function setMode(next: boolean) {
+		if (next === percent) return;
 		// Between a number and its percentage, what was typed is kept
-		const typed = !book || to === unit ? target : null;
-		if (book) picked = to;
+		const at = target ?? progress;
 		percent = next;
-		const at = typed ?? progress;
 		value = next && total ? Math.round((at / total) * 100) : at;
 		input?.select();
 	}
 	function save(n: number | null) {
 		if (n == null) return;
 		dialog?.close();
-		if (n !== progress) onsave(n, unit ?? undefined);
+		if (n !== progress) onsave(n);
 	}
 	function finish() {
 		if (confirmComplete && !confirming) {
@@ -144,31 +105,7 @@
 				<h2 id="progress-sheet-title" class="h2">{m.progressSheet.title(type)}</h2>
 				<p class="truncate text-sm text-muted">{title}</p>
 			</div>
-			{#if book}
-				<!-- A percentage stands for a page, so it needs the book's count -->
-				<div role="radiogroup" aria-label={m.progressSheet.mode} class="flex shrink-0 gap-1">
-					{#each ['pages', 'chapters'] as const as u (u)}
-						{@const on = !percent && unit === u}
-						<button
-							type="button"
-							role="radio"
-							aria-checked={on}
-							class={on ? 'chip-on' : 'chip'}
-							onclick={() => setMode(false, u)}
-							>{m.progressSheet.unit(u === 'pages' ? 'book' : 'manga')}</button
-						>
-					{/each}
-					{#if book.pages}
-						<button
-							type="button"
-							role="radio"
-							aria-checked={percent}
-							class={percent ? 'chip-on' : 'chip'}
-							onclick={() => setMode(true, 'pages')}>%</button
-						>
-					{/if}
-				</div>
-			{:else if total}
+			{#if total}
 				<div role="radiogroup" aria-label={m.progressSheet.mode} class="flex shrink-0 gap-1">
 					<button
 						type="button"
@@ -198,7 +135,7 @@
 				inputmode="numeric"
 				enterkeyhint="done"
 				min="0"
-				max={percent ? 100 : open ? undefined : (total ?? undefined)}
+				max={percent ? 100 : (total ?? undefined)}
 				class="field w-32 tabular-nums"
 			/>
 			<span class="font-sans text-base font-medium text-muted tabular-nums">
@@ -209,10 +146,6 @@
 				{/if}
 			</span>
 		</label>
-
-		{#if unit === 'chapters' && target && book?.names?.[target - 1]}
-			<p class="-mt-2 truncate text-sm text-muted">{book.names[target - 1]}</p>
-		{/if}
 
 		<div class="flex flex-wrap gap-2">
 			{#each steps as step (step)}

@@ -8,6 +8,7 @@ import type { EntryStatus } from './labels';
 
 export type QueuedAction =
 	| { key: string; entryId: number; kind: 'increment' }
+	| { key: string; entryId: number; kind: 'progress'; progress: number }
 	| { key: string; entryId: number; kind: 'status'; status: EntryStatus };
 
 const KEY = 'vulu:offline-queue';
@@ -39,7 +40,9 @@ function save() {
 export const isOffline = () => typeof navigator !== 'undefined' && !navigator.onLine;
 
 type NewAction =
-	{ entryId: number; kind: 'increment' } | { entryId: number; kind: 'status'; status: EntryStatus };
+	| { entryId: number; kind: 'increment' }
+	| { entryId: number; kind: 'progress'; progress: number }
+	| { entryId: number; kind: 'status'; status: EntryStatus };
 
 export function enqueue(action: NewAction) {
 	offline.queue.push({ ...action, key: crypto.randomUUID() } as QueuedAction);
@@ -49,6 +52,11 @@ export function enqueue(action: NewAction) {
 /** +1s waiting for an entry, added to the progress shown. */
 export const queuedIncrements = (entryId: number) =>
 	offline.queue.filter((a) => a.entryId === entryId && a.kind === 'increment').length;
+
+/** The page typed offline for a book, if any. */
+export const queuedProgress = (entryId: number) =>
+	offline.queue.findLast((a) => a.entryId === entryId && a.kind === 'progress') as
+		{ progress: number } | undefined;
 
 /** The last status waiting for an entry, if any. */
 export function queuedStatus(entryId: number): EntryStatus | null {

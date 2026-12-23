@@ -14,7 +14,7 @@ import {
 	upcomingEpisodes
 } from '#lib/server/calendar.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { isBookUnit, isEntryStatus, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
+import { isEntryStatus, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
 import {
 	comingSoon,
 	popularOnVulu,
@@ -30,9 +30,9 @@ import {
 	incrementProgress,
 	listEntries,
 	setNotInterested,
-	setBookPlace,
 	setProgress
 } from '#lib/server/library.ts';
+import { bookChapters } from '#lib/server/books.ts';
 import { feed, feedView } from '#lib/server/social.ts';
 import { popularLists } from '#lib/server/lists.ts';
 import { becauseYouLiked, continueSaga, plannedShelf } from '#lib/server/suggestions.ts';
@@ -140,9 +140,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const from = startOfToday();
 	const [entries, upcoming, friends, popular, lists, tonight, planned] = await Promise.all([
 		userId
-			? listEntries(db, userId, { status: 'in_progress', notInterested: false }).then((r) =>
-					withSeasons(db, r, locals.locale)
-				)
+			? listEntries(db, userId, { status: 'in_progress', notInterested: false })
+					.then((r) => withSeasons(db, r, locals.locale))
+					.then(async (rows) => {
+						// Books by page name the chapter they are in
+						const pages = rows.filter((e) => e.type === 'book' && e.bookUnit !== 'chapters');
+						const ids = pages.map((e) => e.id);
+						const byEntry = await bookChapters(db, userId, ids, locals.locale);
+						return rows.map((e) => ({ ...e, book: byEntry.get(e.id) ?? null }));
+					})
 			: [],
 		userId
 			? upcomingEpisodes(db, userId, from, new Date(from.getTime() + WEEK)).then(async (rows) => ({
@@ -237,12 +243,7 @@ export const actions: Actions = {
 		const m = messages(locals.locale).errors;
 		if (!Number.isInteger(progress) || progress < 0 || progress > 1_000_000)
 			return fail(400, { message: m.invalidProgress });
-		// Books say whether it is a page or a chapter
-		const unit = form.get('unit');
-		const entryId = Number(form.get('entryId'));
-		const change = isBookUnit(unit)
-			? await setBookPlace(db, userId, entryId, unit, progress)
-			: await setProgress(db, userId, entryId, progress);
+		const change = await setProgress(db, userId, Number(form.get('entryId')), progress);
 		if (!change) error(404, m.entryNotFound);
 		return change;
 	},

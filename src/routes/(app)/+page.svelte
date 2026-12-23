@@ -9,6 +9,7 @@
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
+	import BookResume from '#lib/components/BookResume.svelte';
 	import EntryMenu from '#lib/components/EntryMenu.svelte';
 	import NewEpisodes from '#lib/components/NewEpisodes.svelte';
 	import ProgressSheet from '#lib/components/ProgressSheet.svelte';
@@ -21,7 +22,7 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import Tonight from '#lib/components/Tonight.svelte';
 	import type { TonightPick } from '#lib/server/tonight.ts';
-	import { MEDIA_TYPES, toScale, unitType, type BookUnit, type EntryStatus } from '#lib/labels.ts';
+	import { MEDIA_TYPES, toScale, unitType, type EntryStatus } from '#lib/labels.ts';
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
@@ -30,14 +31,14 @@
 	import { seasonPosition } from '#lib/seasons.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import type { PageProps } from './$types';
-	import { markers, otherUnit } from '#lib/book-progress.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { askRating } from '#lib/rating.svelte.ts';
+	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import {
 		enqueue,
 		isOffline,
 		isQueued,
 		queuedIncrements,
+		queuedProgress,
 		queuedStatus
 	} from '#lib/offline.svelte.ts';
 	import type { EntryChange } from '#lib/server/library.ts';
@@ -93,7 +94,8 @@
 	);
 	/** The progress shown: a save on its way, plus the +1s waiting for the connection (#133). */
 	const shown = (e: Resume) => {
-		const p = (bumped[e.id] ?? e.progress) + queuedIncrements(e.id);
+		const p =
+			queuedProgress(e.id)?.progress ?? (bumped[e.id] ?? e.progress) + queuedIncrements(e.id);
 		return e.totalUnits ? Math.min(p, e.totalUnits) : p;
 	};
 
@@ -157,15 +159,13 @@
 	let sheet = $state<Resume | null>(null);
 	// Mounted within the tap, so its field can take the focus there (iOS keyboard)
 	const openSheet = (e: Resume) => flushSync(() => (sheet = e));
-	async function saveProgress(e: Resume, progress: number, unit?: BookUnit) {
-		// A book's other marker (a chapter, counting pages) does not move the figure by itself
-		if (!unit || unit === (e.bookUnit ?? 'pages')) bumped[e.id] = progress;
+	async function saveProgress(e: Resume, progress: number) {
+		bumped[e.id] = progress;
 		pending = e.id;
 		try {
 			const change = (await post('?/progress', {
 				entryId: e.id,
-				progress,
-				...(unit && { unit })
+				progress
 			})) as EntryChange;
 			done();
 			rateIfDone(e, change);
@@ -384,6 +384,7 @@
 						{@const progress = shown(e)}
 						{@const position = seasonPosition(e.seasons, progress)}
 						{@const href = resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
+						{@const byPage = e.type === 'book' && e.bookUnit !== 'chapters'}
 						<!-- The whole card opens the work (a link covers it), except the +1 button. The link is
 						     not the title: the scrolling title's transform would shrink its click area.
 						     A long press (right click, "⋯") opens the status menu instead; no native callout. -->
@@ -392,7 +393,9 @@
 							transition:leave
 							data-entry={e.id}
 							use:longpress={{ onpress: (at) => openMenu(e, at.via) }}
-							class="group relative flex w-[min(340px,85vw)] shrink-0 snap-start gap-4 card p-3.5 tile-frame select-none [-webkit-touch-callout:none]"
+							class="group relative flex w-[min(340px,85vw)] shrink-0 snap-start card tile-frame select-none [-webkit-touch-callout:none] {byPage
+								? 'items-center gap-3 px-3 py-2.5'
+								: 'gap-4 p-3.5'}"
 						>
 							<a {href} draggable="false" class="absolute inset-0 rounded-2xl"
 								><span class="sr-only">{e.title}</span></a
@@ -417,125 +420,136 @@
 									/></svg
 								></button
 							>
-							<!-- self-start: cards share the row's height, the poster keeps its 2:3 -->
-							<Poster
-								src={e.posterUrl}
-								title={e.title}
-								type={e.type}
-								class="w-21 self-start rounded-[10px]"
-							/>
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<div class="flex items-center gap-1.5">
-									<TypeTag type={e.type} /><NewEpisodes
-										count={e.aired - progress}
-										next={e.nextSeason}
-									/>
-								</div>
-								<!-- One line, scrolling when too long: every card fits the poster's height -->
-								<div aria-hidden="true">
-									<Marquee
-										class="text-[17px] leading-tight font-semibold text-ink group-hover:underline"
-									>
-										{e.title}
-									</Marquee>
-								</div>
-								<p class="text-[13px] text-muted">
-									{e.year ?? ''}{e.score !== null ? ` · ★ ${toScale(e.score, scale)}/${scale}` : ''}
-									{#if isQueued(e.id)}
-										<span class="text-accent" data-pending-sync
-											>{e.year || e.score !== null ? '· ' : ''}{m.offline.pending}</span
-										>
-									{/if}
-								</p>
-								{#if unit}
-									<div class="mt-auto flex items-center gap-3">
-										<div class="flex flex-1 flex-col gap-1.5">
-											{#if position}
-												<!-- Series: the season being watched, not the whole show -->
-												<Progress
-													value={position.seen}
-													max={position.count}
-													label={m.home.progressSeason(e.title, position.season)}
-												/>
-												<p class="text-[13px] text-muted tabular-nums">
-													<span class="font-semibold text-ink">S{position.season}</span> · {m.home
-														.ep}
-													{#key progress}<strong in:pop class="inline-block font-semibold text-ink"
-															>{position.seen}</strong
-														>{/key} / {position.count}
-												</p>
-											{:else}
-												{#if e.totalUnits}
-													<Progress
-														value={progress}
-														max={e.totalUnits}
-														label={m.home.progress(e.title)}
-													/>
-												{/if}
-												<!-- Above the card's link: a tap types the page reached (#138) -->
-												<button
-													type="button"
-													class="relative z-10 -mx-1 cursor-pointer self-start rounded-md px-1 text-left text-[13px] text-muted tabular-nums hover:bg-surface-2"
-													aria-label={m.progressSheet.openLabel(e.title)}
-													onclick={() => openSheet(e)}
-												>
-													{#key progress}<strong in:pop class="inline-block font-semibold text-ink"
-															>{progress}</strong
-														>{/key}{e.totalUnits ? ` / ${e.totalUnits}` : ''}
-													{unit}{#if e.type === 'book' && e.progressSecondary}
-														· {m.books.marker(otherUnit(e.bookUnit), e.progressSecondary)}{/if}
-												</button>
-											{/if}
-										</div>
-										<!-- A long press (right click) on +1 opens "Page reached" when there are no seasons -->
-										<form
-											class="relative z-10"
-											method="post"
-											action="?/increment"
-											use:longpress={{
-												onpress: () => {
-													if (position) return;
-													openSheet(e);
-													haptic('tap');
-												},
-												ignore: ''
-											}}
-											use:enhance={({ cancel }) => {
-												// No connection: kept on the device, sent when it is back (#133)
-												if (isOffline()) {
-													cancel();
-													enqueue({ entryId: e.id, kind: 'increment' });
-													done();
-													return;
-												}
-												// Shown at once; the reload brings the saved value (or the old one back)
-												pending = e.id;
-												bumped[e.id] = progress + 1;
-												return async ({ update, result }) => {
-													if (result.type === 'success') {
-														rateIfDone(e, result.data);
-														await update();
-														haptic('success');
-													} else toastError(m.home.progressFailed);
-													pending = null;
-													delete bumped[e.id];
-												};
-											}}
-										>
-											<input type="hidden" name="entryId" value={e.id} />
-											<button
-												disabled={pending === e.id}
-												aria-busy={pending === e.id}
-												aria-label={m.home.plusOne(
-													m.unitOne[unitType(e.type, e.bookUnit)] ?? '',
-													e.title
-												)}
-												class="btn-accent min-w-14">+1</button
-											>
-										</form>
+							{#if byPage}
+								<BookResume
+									entry={e}
+									oncompleted={(score) => rateIfDone(e, { completed: true, score })}
+									onundone={() => forgetRating(e.mediaId)}
+								/>
+							{:else}
+								<!-- self-start: cards share the row's height, the poster keeps its 2:3 -->
+								<Poster
+									src={e.posterUrl}
+									title={e.title}
+									type={e.type}
+									class="w-21 self-start rounded-[10px]"
+								/>
+								<div class="flex min-w-0 flex-1 flex-col gap-1">
+									<div class="flex items-center gap-1.5">
+										<TypeTag type={e.type} /><NewEpisodes
+											count={e.aired - progress}
+											next={e.nextSeason}
+										/>
 									</div>
-								{/if}
-							</div>
+									<!-- One line, scrolling when too long: every card fits the poster's height -->
+									<div aria-hidden="true">
+										<Marquee
+											class="text-[17px] leading-tight font-semibold text-ink group-hover:underline"
+										>
+											{e.title}
+										</Marquee>
+									</div>
+									<p class="text-[13px] text-muted">
+										{e.year ?? ''}{e.score !== null
+											? ` · ★ ${toScale(e.score, scale)}/${scale}`
+											: ''}
+										{#if isQueued(e.id)}
+											<span class="text-accent" data-pending-sync
+												>{e.year || e.score !== null ? '· ' : ''}{m.offline.pending}</span
+											>
+										{/if}
+									</p>
+									{#if unit}
+										<div class="mt-auto flex items-center gap-3">
+											<div class="flex flex-1 flex-col gap-1.5">
+												{#if position}
+													<!-- Series: the season being watched, not the whole show -->
+													<Progress
+														value={position.seen}
+														max={position.count}
+														label={m.home.progressSeason(e.title, position.season)}
+													/>
+													<p class="text-[13px] text-muted tabular-nums">
+														<span class="font-semibold text-ink">S{position.season}</span> · {m.home
+															.ep}
+														{#key progress}<strong
+																in:pop
+																class="inline-block font-semibold text-ink">{position.seen}</strong
+															>{/key} / {position.count}
+													</p>
+												{:else}
+													{#if e.totalUnits}
+														<Progress
+															value={progress}
+															max={e.totalUnits}
+															label={m.home.progress(e.title)}
+														/>
+													{/if}
+													<!-- Above the card's link: a tap types the page reached (#138) -->
+													<button
+														type="button"
+														class="relative z-10 -mx-1 cursor-pointer self-start rounded-md px-1 text-left text-[13px] text-muted tabular-nums hover:bg-surface-2"
+														aria-label={m.progressSheet.openLabel(e.title)}
+														onclick={() => openSheet(e)}
+													>
+														{#key progress}<strong
+																in:pop
+																class="inline-block font-semibold text-ink">{progress}</strong
+															>{/key}{e.totalUnits ? ` / ${e.totalUnits}` : ''}
+														{unit}
+													</button>
+												{/if}
+											</div>
+											<!-- A long press (right click) on +1 opens "Page reached" when there are no seasons -->
+											<form
+												class="relative z-10"
+												method="post"
+												action="?/increment"
+												use:longpress={{
+													onpress: () => {
+														if (position) return;
+														openSheet(e);
+														haptic('tap');
+													},
+													ignore: ''
+												}}
+												use:enhance={({ cancel }) => {
+													// No connection: kept on the device, sent when it is back (#133)
+													if (isOffline()) {
+														cancel();
+														enqueue({ entryId: e.id, kind: 'increment' });
+														done();
+														return;
+													}
+													// Shown at once; the reload brings the saved value (or the old one back)
+													pending = e.id;
+													bumped[e.id] = progress + 1;
+													return async ({ update, result }) => {
+														if (result.type === 'success') {
+															rateIfDone(e, result.data);
+															await update();
+															haptic('success');
+														} else toastError(m.home.progressFailed);
+														pending = null;
+														delete bumped[e.id];
+													};
+												}}
+											>
+												<input type="hidden" name="entryId" value={e.id} />
+												<button
+													disabled={pending === e.id}
+													aria-busy={pending === e.id}
+													aria-label={m.home.plusOne(
+														m.unitOne[unitType(e.type, e.bookUnit)] ?? '',
+														e.title
+													)}
+													class="btn-accent min-w-14">+1</button
+												>
+											</form>
+										</div>
+									{/if}
+								</div>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -571,10 +585,7 @@
 				progress={shown(e)}
 				total={e.totalUnits}
 				confirmComplete={completeJump(e)}
-				book={e.type === 'book'
-					? { ...markers({ ...e, progress: shown(e) }), pages: e.pages, chapters: e.chapters }
-					: null}
-				onsave={(n, unit) => saveProgress(e, n, unit)}
+				onsave={(n) => saveProgress(e, n)}
 				oncomplete={() => setStatus(e, 'completed')}
 				onclose={() => (sheet = null)}
 			/>

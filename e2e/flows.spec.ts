@@ -137,31 +137,25 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	await seedInProgress(user.id, mediaId);
 	await page.goto('/');
 
-	// A right click on +1 (a long press on touch screens) opens "Page reached" (#138)
-	await page.getByRole('button', { name: `+1 page for ${title}` }).click({ button: 'right' });
-	const sheet = page.getByRole('dialog', { name: 'Page reached' });
-	await expect(sheet).toBeVisible();
-	await sheet.getByRole('spinbutton').fill('187');
-	await sheet.getByRole('spinbutton').press('Enter');
-	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
-		'187 / 300'
-	);
+	// A book by page has no +1: its page is typed in place
+	await expect(page.getByRole('button', { name: `+1 page for ${title}` })).toHaveCount(0);
+	const pill = page.getByRole('button', { name: `Type the page reached in ${title}` });
+	const field = page.getByRole('textbox', { name: `Type the page reached in ${title}` });
+	await pill.click();
+	await field.fill('187');
+	await field.press('Enter');
+	await expect(pill).toContainText('p. 187');
 
-	// A percentage stands for the page it reaches
-	await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
-	await sheet.getByRole('radio', { name: '%' }).click();
-	await sheet.getByRole('spinbutton').fill('80');
-	await expect(sheet).toContainText('page 240');
-	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
-		'240 / 300'
-	);
+	// Undone for a few seconds
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(pill).toContainText('p. 0');
+	await page.reload();
+	await expect(pill).toContainText('p. 0');
 
-	// "Finished reading" asks first, then the rating sheet comes up (#123)
-	await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
-	await sheet.getByRole('button', { name: 'Finished reading' }).click();
-	await expect(sheet).toContainText('Pages 241 to 300 will be counted as read.');
-	await sheet.getByRole('button', { name: 'Yes, finished' }).click();
+	// The last page finishes it, then the rating is asked (#123)
+	await pill.click();
+	await field.fill('999');
+	await page.getByRole('button', { name: 'Confirm' }).click();
 	// A discreet notice first, blocking nothing; its tap opens the rating sheet
 	const notice = page.getByRole('status').filter({ hasText: 'Rate it' });
 	await expect(notice).toContainText(title);
@@ -285,10 +279,9 @@ test.describe('on iOS', () => {
 		const title = `Book ${unique()}`;
 		await seedInProgress(user.id, await seedMedia('book', title, 100));
 		await page.goto('/');
-		await page.getByRole('button', { name: `Set the progress of ${title}` }).click();
-		const sheet = page.getByRole('dialog', { name: 'Page reached' });
-		await sheet.getByRole('spinbutton').fill('100');
-		await sheet.getByRole('spinbutton').press('Enter');
+		await page.getByRole('button', { name: `Type the page reached in ${title}` }).click();
+		await page.getByRole('textbox', { name: title }).fill('100');
+		await page.getByRole('textbox', { name: title }).press('Enter');
 		// The switch the haptics put in each button must not shrink what can be tapped
 		await page.getByRole('button', { name: '★ Rate it' }).click();
 		await expect(page.getByRole('dialog', { name: 'Finished! How was the read?' })).toBeVisible();
@@ -482,11 +475,11 @@ test('+1 made offline is kept, then saved once when back online (#133)', async (
 }) => {
 	const user = await signUp(page);
 	const title = `E2E Offline ${unique()}`;
-	const id = await seedMedia('book', title, 300);
+	const id = await seedMedia('tv', title, 300);
 	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
 	await page.goto('/');
 	const card = page.locator('[data-entry]', { hasText: title });
-	const plus = card.getByRole('button', { name: `+1 page for ${title}` });
+	const plus = card.getByRole('button', { name: `+1 episode for ${title}` });
 	await expect(plus).toBeVisible();
 	await context.setOffline(true);
 	await plus.click();
@@ -513,6 +506,27 @@ test('+1 made offline is kept, then saved once when back online (#133)', async (
 	expect(Object.values(again)).toEqual(['duplicate', 'duplicate']);
 	await page.reload();
 	await expect(card.getByText('7', { exact: true })).toBeVisible();
+});
+
+test('a page typed offline is kept, then saved when back online', async ({ page, context }) => {
+	const user = await signUp(page);
+	const title = `E2E Offline page ${unique()}`;
+	const id = await seedMedia('book', title, 300);
+	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
+	await page.goto('/');
+	const card = page.locator('[data-entry]', { hasText: title });
+	const pill = card.getByRole('button', { name: /^Type the page/ });
+	await expect(pill).toContainText('p. 5');
+	await context.setOffline(true);
+	await pill.click();
+	await card.getByRole('textbox').fill('42');
+	await card.getByRole('textbox').press('Enter');
+	await expect(pill).toContainText('p. 42');
+	await expect(card.locator('[data-pending-sync]')).toBeVisible();
+	await context.setOffline(false);
+	await expect(card.locator('[data-pending-sync]')).toBeHidden({ timeout: 20_000 });
+	await page.reload();
+	await expect(pill).toContainText('p. 42');
 });
 
 test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ page }) => {
@@ -800,7 +814,10 @@ test('journal rows are deleted with an undo, then the whole journal is cleared (
 	await page.reload();
 	await expect(journal.getByText('Started')).toBeVisible();
 	await expect(journal.getByText(/^Pages/)).toBeHidden();
-	await expect(page.locator('input.progress-slider')).toHaveValue('20');
+	await expect(page.getByRole('slider', { name: 'Page reached' })).toHaveAttribute(
+		'aria-valuenow',
+		'20'
+	);
 
 	await journal.getByRole('button', { name: 'Clear my journal' }).click();
 	await journal.getByRole('button', { name: 'Clear it' }).click();
@@ -823,7 +840,10 @@ test('the latest progress row can be deleted with the progress it made (#164)', 
 	await journal.getByRole('button', { name: 'Delete and go back to the start' }).click();
 	await expect(journal.getByText('Deleted, back to the start')).toBeVisible();
 	await sent;
-	await expect(page.locator('input.progress-slider')).toHaveValue('0');
+	await expect(page.getByRole('slider', { name: 'Page reached' })).toHaveAttribute(
+		'aria-valuenow',
+		'0'
+	);
 	await expect(journal.getByText(/^Pages/)).toBeHidden();
 	await expect(journal.getByText('Started')).toBeVisible();
 });
@@ -838,12 +858,13 @@ test('a book switched to chapters mid-read keeps its place, and +1 reads a chapt
 	await seedProgress(user.id, entryId, 160);
 
 	await page.goto(`/media/${mediaId}`);
-	await page.getByRole('button', { name: 'Track by chapter' }).click();
-	await page.getByRole('spinbutton', { name: 'Chapters in this book' }).fill('12');
-	await expect(page.getByText('Your progress becomes chapter 6.')).toBeVisible();
-	await page.getByRole('button', { name: 'Track by chapter' }).last().click();
-	await expect(page.locator('#progress')).toHaveValue('6');
-	await expect(page.getByRole('button', { name: 'Track by page' })).toBeVisible();
+	await page.getByRole('button', { name: /^My copy/ }).click();
+	const copy = page.getByRole('dialog', { name: 'My copy' });
+	await copy.getByRole('button', { name: 'Track by' }).click();
+	await copy.getByRole('spinbutton', { name: 'Chapters in this book' }).fill('12');
+	await expect(copy.getByText('Your progress becomes chapter 6.')).toBeVisible();
+	await copy.getByRole('button', { name: 'Track by chapter' }).click();
+	await expect(page.locator('[data-place]')).toHaveText('Chapter 6');
 
 	await page.goto('/');
 	await page.getByRole('button', { name: `+1 chapter for ${title}` }).click();
@@ -864,10 +885,12 @@ test("a reader's own photo of their book replaces its cover, then is removed", a
 		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
 		'base64'
 	);
-	await page
+	const copy = page.getByRole('dialog', { name: 'My copy' });
+	await page.getByRole('button', { name: /^My copy/ }).click();
+	await copy
 		.getByLabel('Use my photo')
 		.setInputFiles({ name: 'copy.png', mimeType: 'image/png', buffer: png });
-	await expect(page.getByText('Change my photo')).toBeVisible();
+	await expect(copy.getByLabel('Change my photo')).toBeAttached();
 	const cover = page.locator('img[src^="/covers/"]').first();
 	await expect(cover).toBeVisible();
 	expect(
@@ -879,28 +902,70 @@ test("a reader's own photo of their book replaces its cover, then is removed", a
 	await expect(page.locator('img[src^="/covers/"]').first()).toBeVisible();
 
 	await page.goto(`/media/${mediaId}`);
-	await page.getByRole('button', { name: 'Remove it' }).click();
-	await expect(page.getByText('Use my photo')).toBeVisible();
+	await page.getByRole('button', { name: /^My copy/ }).click();
+	await copy.getByRole('button', { name: 'Remove it' }).click();
+	await expect(copy.getByLabel('Use my photo')).toBeAttached();
 	await expect(page.locator('img[src^="/covers/"]')).toHaveCount(0);
 });
 
-test('a book takes a chapter then a page, with the chapters of an EPUB by name', async ({
+test('the reader marks where chapters end, on a book without a table of contents', async ({
 	page
 }) => {
+	const user = await signUp(page);
+	const mediaId = await seedMedia('book', `Marks ${unique()}`, 400);
+	await seedProgress(user.id, await seedInProgress(user.id, mediaId), 88);
+	await page.goto(`/media/${mediaId}`);
+	const card = page.locator('form#entry');
+	const ruler = card.getByRole('slider', { name: 'Page reached' });
+
+	// "My chapter ends here": on the ruler, the next one starting there
+	await card.getByRole('button', { name: 'End of chapter' }).click();
+	await expect(card.getByText('Chapter 1 done, saved')).toBeVisible();
+	await expect(card.getByRole('button', { name: 'Chapter 2 starts here' })).toBeVisible();
+	await expect(ruler.getByText('Chapter 2')).toBeVisible();
+	await expect(card.getByRole('button', { name: 'End of chapter' })).toHaveCount(0);
+
+	// Undone: nothing is left of it
+	await card.getByRole('button', { name: 'Undo' }).click();
+	await expect(card.getByRole('button', { name: 'Chapter 1 since the beginning' })).toBeVisible();
+	await page.reload();
+	await expect(ruler.getByText('Chapter 2')).toHaveCount(0);
+
+	// Started mid-book: the number is the reader's to give
+	await card.getByRole('button', { name: 'Chapter 1 since the beginning' }).click();
+	const sheet = page.getByRole('dialog', { name: 'My chapters' });
+	await sheet.getByLabel('I am in chapter').fill('5');
+	await sheet.getByLabel('I am in chapter').press('Enter');
+	await card.getByRole('button', { name: 'End of chapter' }).click();
+	await expect(card.getByRole('button', { name: 'Chapter 6 starts here' })).toBeVisible();
+
+	// Dragged with the mouse, the ruler saves the page it stops on
+	const saved = page.waitForResponse((r) => r.url().includes('?/place') && r.ok());
+	const box = (await ruler.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + 30);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width / 2 - 120, box.y + 30, { steps: 5 });
+	await page.mouse.up();
+	await saved;
+	await expect(card.locator('[data-place]')).toHaveText('Page 108');
+	await expect(card.getByRole('button', { name: 'Chapter 6 since p. 88' })).toBeVisible();
+
+	// A mark that was wrong goes
+	await card.getByRole('button', { name: 'Chapter 6 since p. 88' }).click();
+	await expect(sheet.getByText('up to p. 88')).toBeVisible();
+	await sheet.getByRole('button', { name: 'Remove the end of chapter 5' }).click();
+	await expect(card.getByText('Mark removed, saved')).toBeVisible();
+	await expect(ruler.getByText('Chapter 6')).toHaveCount(0);
+});
+
+test('a book goes from chapter to chapter with those of an EPUB, by name', async ({ page }) => {
 	const user = await signUp(page);
 	const title = `Epub ${unique()}`;
 	const mediaId = await seedMedia('book', title, 200);
 	await seedInProgress(user.id, mediaId);
-
-	// The first marker given picks the unit; no chapter count is asked
 	await page.goto(`/media/${mediaId}`);
-	await page.getByRole('button', { name: 'Where am I?' }).first().click();
-	const sheet = page.getByRole('dialog', { name: /reached/ });
-	await sheet.getByRole('radio', { name: 'Chapter' }).click();
-	await sheet.getByRole('spinbutton').fill('1');
-	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(page.locator('#progress')).toHaveValue('1');
-	await expect(page.getByText('How many chapters')).toHaveCount(0);
+	const card = page.locator('form#entry');
+	const reached = card.locator('[data-place]');
 
 	// The names and places of the chapters come from the file, read in the browser
 	const doc = (id: string) => `<li><a href="text/${id}.xhtml">Chapter ${id} tale</a></li>`;
@@ -911,24 +976,44 @@ test('a book takes a chapter then a page, with the chapters of an EPUB by name',
 		'OEBPS/nav.xhtml': `<nav epub:type="toc"><ol>${ids.map(doc).join('')}</ol></nav>`,
 		...Object.fromEntries(ids.map((id) => [`OEBPS/text/${id}.xhtml`, 'x'.repeat(500)]))
 	});
-	await page.getByLabel('Get the chapters from my EPUB').setInputFiles({
+	await card.getByRole('button', { name: /^My copy/ }).click();
+	const copy = page.getByRole('dialog', { name: 'My copy' });
+	await copy.getByLabel('Get the chapters from my EPUB').setInputFiles({
 		name: 'book.epub',
 		mimeType: 'application/epub+zip',
 		buffer: Buffer.from(await epub.arrayBuffer())
 	});
-	await expect(page.getByRole('heading', { name: 'Chapters' })).toBeVisible();
-	await expect(page.getByText('p. 50', { exact: true })).toBeVisible();
+	await expect(copy.getByText('4, from my EPUB')).toBeVisible();
+	await copy.getByRole('button', { name: 'Close' }).click();
 
-	// A chapter by its name, then a page: each moves the other
-	await page.getByRole('button', { name: 'Read up to chapter 3, tale' }).click();
-	await expect(page.locator('#progress')).toHaveValue('3');
-	await expect(page.getByText('p. 150', { exact: true })).toBeVisible();
-	await page.getByRole('button', { name: 'Where am I?' }).first().click();
-	await sheet.getByRole('radio', { name: 'Page' }).click();
-	await sheet.getByRole('spinbutton').fill('110');
-	await sheet.getByRole('spinbutton').press('Enter');
-	await expect(page.locator('#progress')).toHaveValue('2');
-	await expect(page.getByText('p. 110', { exact: true })).toBeVisible();
+	// Done with a chapter: to the start of the next one
+	await expect(card.getByRole('button', { name: 'Chapter 1 of 4' })).toBeVisible();
+	await card.getByRole('button', { name: 'Chapter done' }).click();
+	await expect(reached).toHaveText('Page 50');
+	await expect(card.getByText('+50 pages, saved')).toBeVisible();
+
+	// Any chapter by its name, then a page typed in place, then what an e-reader shows
+	await card.getByRole('button', { name: 'Chapter 2 of 4' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Which chapter did you finish?' });
+	await sheet.getByRole('button', { name: 'Read up to chapter 3, tale' }).click();
+	await expect(reached).toHaveText('Page 150');
+	await reached.click();
+	await card.getByRole('textbox', { name: 'Type the page' }).fill('110');
+	await card.getByRole('textbox', { name: 'Type the page' }).press('Enter');
+	await expect(card.getByRole('button', { name: 'Chapter 3 of 4' })).toBeVisible();
+	await card.getByRole('button', { name: 'Chapter 3 of 4' }).click();
+	await sheet.getByLabel('My e-reader shows').fill('80');
+	await sheet.getByRole('button', { name: 'OK', exact: true }).click();
+	await expect(reached).toHaveText('Page 160');
+
+	// The last one ends the book; the undo is still there
+	await card.getByRole('button', { name: 'Book done' }).click();
+	await expect(card.getByText(/pages, saved/)).toBeVisible();
+	await expect(page.locator('select[name=status]')).toHaveValue('completed');
+	await card.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.locator('select[name=status]')).toHaveValue('in_progress');
+	await page.reload();
+	await expect(page.locator('select[name=status]')).toHaveValue('in_progress');
 });
 
 test('a scanned or typed ISBN opens the book it is an edition of', async ({ page }) => {
