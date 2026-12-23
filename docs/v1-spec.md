@@ -33,7 +33,7 @@ Proposition pour une première version développée seul, hébergée sur un peti
 
 - **Recherche** : on cherche d'abord dans la base locale ; s'il y a peu de résultats, on interroge en parallèle le fournisseur adapté au type (TMDB pour films/séries, AniList pour anime/manga, Open Library pour les livres) et on fusionne.
 - **Ajout** : quand un utilisateur ajoute une œuvre, on l'enregistre (`media` + identifiants externes + titres alternatifs), puis une tâche récupère saisons et épisodes.
-- **Source de vérité par type** : TMDB pour films et séries, AniList pour anime et manga, Open Library pour les livres. Un anime garde aussi son identifiant TMDB et MAL dans `media_external_ids`, ce qui permet d'importer depuis Trakt ou MAL sans doublons.
+- **Source de vérité par type** : TMDB pour films et séries, AniList pour anime et manga, Open Library pour les livres (complété par le catalogue de la BnF : toutes les éditions et langues d'un livre forment une seule œuvre). Un anime garde aussi son identifiant TMDB et MAL dans `media_external_ids`, ce qui permet d'importer depuis Trakt ou MAL sans doublons.
 
 ## Schéma de base de données
 

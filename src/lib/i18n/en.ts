@@ -155,7 +155,7 @@ export default {
 		anyEditionHelp: 'The work’s cover and page count',
 		pages: (n: number) => `${n} p.`,
 		loading: 'Loading the editions…',
-		noEditions: 'Open Library lists no edition of this book.',
+		noEditions: 'No catalogue lists an edition of this book.',
 		editionsFailed: 'The editions could not be loaded, try again later.',
 		progressMoves: (from: number, to: number) =>
 			`Your progress moves from page ${from} to page ${to}.`,
@@ -442,7 +442,7 @@ export default {
 		profile: 'View my profile',
 		signOut: 'Sign out',
 		signIn: 'Sign in',
-		data: 'Data: TMDB, AniList and Open Library ·',
+		data: 'Data: TMDB, AniList, Open Library and BnF ·',
 		sources: 'Sources and privacy'
 	},
 	authLayout: { tagline: 'Movies, TV shows, anime, manga and books. One library.' },

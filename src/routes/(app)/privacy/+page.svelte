@@ -70,7 +70,7 @@
 			<li>Envoi d’e-mails : Brevo.</li>
 			<li>Connexion : Google, seulement si tu l’utilises.</li>
 			<li>
-				Affiches et informations des œuvres : TMDB, AniList et Open Library. Les images sont
+				Affiches et informations des œuvres : TMDB, AniList, Open Library et BnF. Les images sont
 				chargées directement depuis leurs serveurs, qui voient donc ton adresse IP.
 			</li>
 		</ul>
@@ -80,8 +80,9 @@
 			Les informations et images des œuvres viennent de
 			<a href="https://www.themoviedb.org" rel="external">TMDB</a> (films et séries),
 			<a href="https://anilist.co" rel="external">AniList</a> (animés et mangas) et
-			<a href="https://openlibrary.org" rel="external">Open Library</a> (livres). Ce produit utilise l’API
-			TMDB mais n’est ni approuvé ni certifié par TMDB.
+			<a href="https://openlibrary.org" rel="external">Open Library</a> et
+			<a href="https://catalogue.bnf.fr" rel="external">Bibliothèque nationale de France</a> (livres).
+			Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.
 		</p>
 
 		<h2 class="h2">Conservation et droits</h2>
@@ -152,7 +153,7 @@
 			<li>Sending e-mails: Brevo.</li>
 			<li>Sign-in: Google, only if you use it.</li>
 			<li>
-				Posters and information about works: TMDB, AniList and Open Library. Images are loaded
+				Posters and information about works: TMDB, AniList, Open Library and BnF. Images are loaded
 				directly from their servers, which therefore see your IP address.
 			</li>
 		</ul>
@@ -162,8 +163,9 @@
 			Information and images about works come from
 			<a href="https://www.themoviedb.org" rel="external">TMDB</a> (movies and TV shows),
 			<a href="https://anilist.co" rel="external">AniList</a> (anime and manga) and
-			<a href="https://openlibrary.org" rel="external">Open Library</a> (books). This product uses the
-			TMDB API but is not endorsed or certified by TMDB.
+			<a href="https://openlibrary.org" rel="external">Open Library</a> and the
+			<a href="https://catalogue.bnf.fr" rel="external">Bibliothèque nationale de France</a> (books).
+			This product uses the TMDB API but is not endorsed or certified by TMDB.
 		</p>
 
 		<h2 class="h2">Retention and rights</h2>

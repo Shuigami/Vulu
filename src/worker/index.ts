@@ -7,6 +7,7 @@ import {
 	discoverProvider,
 	hasEpisodes,
 	importMedia,
+	gatheredJustNow,
 	isBookToGather,
 	mediaWithoutCredits,
 	personProvider,
@@ -185,6 +186,9 @@ await boss.work<ImportJob, ImportOutput>(
 		// — a book may also be named by its ISBN
 		if (providers[type].name !== provider && !(type === 'book' && provider === 'isbn13'))
 			return { mediaId: null };
+		const recent =
+			type === 'book' && refresh ? await gatheredJustNow(db, provider, externalId) : null;
+		if (recent) return { mediaId: recent };
 		const mediaId = await importMedia(db, providers, type, externalId, {
 			refresh,
 			quick: type === 'book' && !refresh

@@ -170,7 +170,11 @@ export function groupRecords(records: BnfRecord[]): BnfWork[] {
 				) ?? null,
 			year: years.length ? Math.min(...years) : null,
 			pages: pages[Math.floor(pages.length / 2)] ?? null,
-			summary: shown.map((r) => r.summary).find((s) => s) ?? null,
+			// Some records lost their apostrophes ("d albâtre"): one that has them, if any
+			summary:
+				shown.find((r) => /['’]/.test(r.summary ?? ''))?.summary ??
+				shown.find((r) => r.summary)?.summary ??
+				null,
 			records: rs
 		};
 	});

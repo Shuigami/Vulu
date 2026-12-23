@@ -392,6 +392,24 @@ export async function importMedia(
 	return mediaId;
 }
 
+/** Whether a book was gathered in the last minutes: its page and the worker both ask for it. */
+export async function gatheredJustNow(db: Db, provider: Provider, externalId: string) {
+	const [row] = await db
+		.select({ id: media.id })
+		.from(mediaExternalIds)
+		.innerJoin(media, eq(media.id, mediaExternalIds.mediaId))
+		.where(
+			and(
+				eq(mediaExternalIds.provider, provider),
+				eq(mediaExternalIds.externalId, externalId),
+				eq(media.type, 'book'),
+				sql`${media.extra} ->> 'books' = ${String(BOOKS_VERSION)}`,
+				sql`${media.lastSyncedAt} > now() - interval '10 minutes'`
+			)
+		);
+	return row?.id ?? null;
+}
+
 /** Whether a book still misses what both catalogues know of it (books.ts). */
 export async function isBookToGather(db: Db, mediaId: number) {
 	const [row] = await db

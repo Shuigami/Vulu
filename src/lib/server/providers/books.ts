@@ -171,7 +171,7 @@ export function mergeResults(
 }
 
 /** The title most editions in a language carry, told apart from its series. */
-function titleIn(details: EditionDetails, language: string) {
+function titleIn(details: EditionDetails, language: string | null) {
 	const parsed = details.titles
 		.filter((t) => t.language === language)
 		.map((t) => parseTitle(t.title, t.subtitle));
@@ -307,8 +307,11 @@ export function createBooksClient(
 		const english = titleIn(details, 'eng');
 		const own = parseTitle(base.media.title);
 		const frenchWork = work?.records.some((r) => r.language === 'fre') ? work : null;
-		const frTitle = frenchWork?.title ?? french?.title ?? english?.title;
-		const series = frenchWork?.series ?? french?.series ?? english?.series ?? own.series;
+		// A small record often says no language: its edition's own title over the record's ("Sorceleur, T2")
+		const untold = details.titles.length <= 3 ? titleIn(details, null) : null;
+		const frTitle = frenchWork?.title ?? french?.title ?? untold?.title ?? english?.title;
+		const series =
+			frenchWork?.series ?? french?.series ?? untold?.series ?? english?.series ?? own.series;
 		const toc = bestToc(details.tocs);
 		const isbns = [
 			...(found.isbn ? [found.isbn] : []),

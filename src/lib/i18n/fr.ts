@@ -143,7 +143,7 @@ const fr: Messages = {
 		anyEditionHelp: 'La couverture et le nombre de pages de l’œuvre',
 		pages: (n) => `${n} p.`,
 		loading: 'Chargement des éditions…',
-		noEditions: 'Open Library ne liste aucune édition de ce livre.',
+		noEditions: 'Aucun catalogue ne liste d’édition de ce livre.',
 		editionsFailed: 'Les éditions n’ont pas pu être chargées, réessaie plus tard.',
 		progressMoves: (from, to) => `Ta progression passe de la page ${from} à la page ${to}.`,
 		confirm: 'La choisir',
@@ -416,7 +416,7 @@ const fr: Messages = {
 		profile: 'Voir mon profil',
 		signOut: 'Se déconnecter',
 		signIn: 'Se connecter',
-		data: 'Données : TMDB, AniList et Open Library ·',
+		data: 'Données : TMDB, AniList, Open Library et BnF ·',
 		sources: 'Sources et confidentialité'
 	},
 	authLayout: { tagline: 'Films, séries, anime, mangas et livres. Une seule bibliothèque.' },
