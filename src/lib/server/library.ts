@@ -6,9 +6,12 @@ import {
 	chapterAt,
 	chaptersOf,
 	markers,
+	markPage,
+	marksRead,
 	otherUnit,
 	pageAfter,
 	type Chapter,
+	type PlaceUndo,
 	type Toc
 } from '../book-progress';
 import { entryTotal, type BookUnit, type MediaType } from '../labels';
@@ -50,6 +53,7 @@ export type EntryPatch = Partial<
 		| 'edition'
 		| 'coverUrl'
 		| 'toc'
+		| 'chapterMarks'
 	>
 > & {
 	/**
@@ -143,8 +147,9 @@ const bookPages = (e: Entry, m: MediaInfo) =>
 	(e.bookUnit !== 'chapters' && e.totalUnitsOverride) || e.edition?.pages || m.totalUnits;
 
 /**
- * Keeps the page and the chapter together when the table of contents places the chapters: the
- * one given moves the other. Without places, each stays what the reader last gave.
+ * Keeps the page and the chapter together when the table of contents, else the reader's own marks,
+ * place the chapters: the one given moves the other. Without places, each stays what the reader
+ * last gave.
  */
 function placeInBook(
 	current: Entry,
@@ -158,7 +163,9 @@ function placeInBook(
 	const pages = bookPages(next, m);
 	/** The other unit's marker for `n` of one unit. */
 	const other = (n: number, chapter: boolean) =>
-		chapter ? pageAfter(n, pages, chapters) : chapterAt(n, pages, chapters);
+		chapter
+			? (pageAfter(n, pages, chapters) ?? markPage(n, next.chapterMarks))
+			: (chapterAt(n, pages, chapters) ?? marksRead(n, next.chapterMarks));
 	const last = byChapter ? pages : (chapters?.length ?? null);
 	if (last) next.progressSecondary = Math.min(next.progressSecondary, last);
 	if (patch.progress !== undefined && patch.progress !== current.progress) {
@@ -429,7 +436,7 @@ export async function updateEntry(
 		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId, totalUnitsOverride } =
 			next;
 		const { completedPrecision, completedAtRelease, notInterested, bookUnit, edition } = next;
-		const { coverUrl, toc } = next;
+		const { coverUrl, toc, chapterMarks } = next;
 		await tx
 			.update(libraryEntries)
 			.set({
@@ -437,6 +444,7 @@ export async function updateEntry(
 				edition,
 				coverUrl,
 				toc,
+				chapterMarks,
 				status,
 				progress,
 				progressSecondary,
@@ -494,23 +502,41 @@ export type EntryChange = {
 	mediaId: number;
 	/** The progress after the change. */
 	progress: number;
+	/** Books: what takes the change back for a few seconds (`undoPlace`). */
+	undo?: PlaceUndo;
 };
+
+/** What a change of page or chapter can move, to put it back. */
+const placeState = (e: Entry): PlaceUndo['state'] => ({
+	status: e.status,
+	progress: e.progress,
+	progressSecondary: e.progressSecondary,
+	bookUnit: e.bookUnit === 'chapters' || e.bookUnit === 'pages' ? e.bookUnit : null,
+	totalUnitsOverride: e.totalUnitsOverride,
+	chapterMarks: e.chapterMarks,
+	startedOn: e.startedOn,
+	completedOn: e.completedOn,
+	completedPrecision: e.completedPrecision,
+	completedAtRelease: e.completedAtRelease
+});
 
 /** Applies `patch` through `updateEntry`; null when the entry is not the user's. */
 export async function changeEntry(
 	db: Db,
 	userId: string,
 	entryId: number,
-	patch: EntryPatch | ((current: Entry) => EntryPatch)
+	patch: EntryPatch | ((current: Entry) => EntryPatch),
+	undoable = false
 ): Promise<EntryChange | null> {
 	let change: EntryChange | null = null;
 	const ok = await updateEntry(db, userId, entryId, patch, {
-		onApplied: ({ previous, next }) => {
+		onApplied: ({ previous, next, eventIds }) => {
 			change = {
 				completed: previous.status !== 'completed' && next.status === 'completed',
 				score: next.score,
 				mediaId: next.mediaId,
-				progress: next.progress
+				progress: next.progress,
+				...(undoable && { undo: { state: placeState(previous), events: eventIds } })
 			};
 		}
 	});
@@ -530,13 +556,19 @@ export const setProgress = (db: Db, userId: string, entryId: number, progress: n
  * marker of a book not started picks the unit it is counted in.
  */
 export const setBookPlace = (db: Db, userId: string, entryId: number, unit: BookUnit, n: number) =>
-	changeEntry(db, userId, entryId, (cur): EntryPatch => {
-		if ((cur.bookUnit ?? 'pages') === unit) return { progress: n };
-		const { page, chapter } = markers(cur);
-		if (n > 0 && !page && !chapter && cur.status !== 'completed')
-			return { bookUnit: unit, totalUnitsOverride: null, progress: n };
-		return { progressSecondary: n };
-	});
+	changeEntry(
+		db,
+		userId,
+		entryId,
+		(cur): EntryPatch => {
+			if ((cur.bookUnit ?? 'pages') === unit) return { progress: n };
+			const { page, chapter } = markers(cur);
+			if (n > 0 && !page && !chapter && cur.status !== 'completed')
+				return { bookUnit: unit, totalUnitsOverride: null, progress: n };
+			return { progressSecondary: n };
+		},
+		true
+	);
 
 /** Quick status change (home page menu); null if the entry is not the user's. */
 export const changeStatus = (db: Db, userId: string, entryId: number, status: Entry['status']) =>

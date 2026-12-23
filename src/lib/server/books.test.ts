@@ -5,12 +5,15 @@ import { rescale } from '../labels';
 import {
 	chapterSuggestion,
 	getCover,
+	markBook,
 	parseChapters,
+	parsePlaceUndo,
 	removeCover,
 	saveCover,
 	setBookUnit,
 	setChapters,
-	setEdition
+	setEdition,
+	undoPlace
 } from './books';
 import { createDb } from './db';
 import { activityEvents, libraryEntries, media, users } from './db/schema';
@@ -178,6 +181,73 @@ describe('books by chapter (#167)', () => {
 			totalUnits: null,
 			status: 'in_progress'
 		});
+	});
+
+	it('takes the end of a chapter from the reader, and follows it', async () => {
+		const { userId, mediaId } = await fixture();
+		const id = await addToLibrary(db, userId, mediaId);
+		await markBook(db, userId, id, 'end', 1, 30);
+		await markBook(db, userId, id, 'end', 2, 60);
+		expect(await entry(userId)).toMatchObject({
+			status: 'in_progress',
+			progress: 60,
+			progressSecondary: 2,
+			chapterMarks: [
+				{ n: 1, end: 30 },
+				{ n: 2, end: 60 }
+			]
+		});
+		// The chapter follows the page across the marks
+		await setBookPlace(db, userId, id, 'pages', 40);
+		expect(await entry(userId)).toMatchObject({ progress: 40, progressSecondary: 1 });
+		// Corrections log nothing
+		const before = await kinds(userId);
+		await markBook(db, userId, id, 'number', 7, 40);
+		expect(await entry(userId)).toMatchObject({
+			progress: 40,
+			progressSecondary: 6,
+			chapterMarks: [
+				{ n: 6, end: 30 },
+				{ n: 7, end: 60 }
+			]
+		});
+		await markBook(db, userId, id, 'remove', 6, 40);
+		expect(await entry(userId)).toMatchObject({ chapterMarks: [{ n: 6, end: 60 }] });
+		expect(await kinds(userId)).toEqual(before);
+		// Another edition: the same places in it
+		await setEdition(db, userId, id, edition({ pages: 640 }));
+		expect(await entry(userId)).toMatchObject({ chapterMarks: [{ n: 6, end: 120 }] });
+
+		const other = await fixture();
+		expect(await markBook(db, other.userId, id, 'end', 1, 30)).toBeNull();
+	});
+
+	it('takes a change of page back, with what it logged', async () => {
+		const { userId, mediaId } = await fixture();
+		const id = await addToLibrary(db, userId, mediaId);
+		await setBookPlace(db, userId, id, 'pages', 100);
+		const before = [await entry(userId), await kinds(userId)] as const;
+		const end = await setBookPlace(db, userId, id, 'pages', 320);
+		expect(await entry(userId)).toMatchObject({ status: 'completed' });
+		// As the browser sends it back
+		const undo = parsePlaceUndo(JSON.parse(JSON.stringify(end!.undo)))!;
+		const other = await fixture();
+		expect(await undoPlace(db, other.userId, id, undo)).toBe(false);
+		expect(await undoPlace(db, userId, id, undo)).toBe(true);
+		expect({ ...(await entry(userId)), updatedAt: null }).toEqual({
+			...before[0],
+			updatedAt: null
+		});
+		expect(await kinds(userId)).toEqual(before[1]);
+
+		expect(parsePlaceUndo(null)).toBeNull();
+		expect(parsePlaceUndo({ ...undo, events: ['1'] })).toBeNull();
+		expect(parsePlaceUndo({ ...undo, state: { ...undo.state, status: 'x' } })).toBeNull();
+		const marks = [
+			{ n: 2, end: 30 },
+			{ n: 1, end: 60 }
+		];
+		expect(parsePlaceUndo({ ...undo, state: { ...undo.state, chapterMarks: marks } })).toBeNull();
 	});
 
 	it("keeps the chapters of the reader's EPUB on their entry", async () => {

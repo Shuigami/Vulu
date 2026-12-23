@@ -9,13 +9,18 @@ describe('parseOfflineActions', () => {
 	it('keeps valid actions and refuses anything else', () => {
 		const ok = [
 			{ key: 'abcdefgh-1', entryId: 3, kind: 'increment' },
-			{ key: 'abcdefgh-2', entryId: 3, kind: 'status', status: 'completed', extra: 1 }
+			{ key: 'abcdefgh-2', entryId: 3, kind: 'status', status: 'completed', extra: 1 },
+			{ key: 'abcdefgh-3', entryId: 3, kind: 'progress', progress: 42 }
 		];
 		expect(parseOfflineActions(ok)).toEqual([
 			{ key: 'abcdefgh-1', entryId: 3, kind: 'increment' },
-			{ key: 'abcdefgh-2', entryId: 3, kind: 'status', status: 'completed' }
+			{ key: 'abcdefgh-2', entryId: 3, kind: 'status', status: 'completed' },
+			{ key: 'abcdefgh-3', entryId: 3, kind: 'progress', progress: 42 }
 		]);
 		expect(parseOfflineActions({})).toBeNull();
+		expect(
+			parseOfflineActions([{ key: 'abcdefgh', entryId: 1, kind: 'progress', progress: -1 }])
+		).toBeNull();
 		expect(parseOfflineActions([{ key: 'short', entryId: 3, kind: 'increment' }])).toBeNull();
 		expect(parseOfflineActions([{ key: 'abcdefgh', entryId: 0, kind: 'increment' }])).toBeNull();
 		expect(

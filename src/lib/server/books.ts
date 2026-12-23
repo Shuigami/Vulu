@@ -1,14 +1,29 @@
 // Books, the reader's own way: tracked by page or by chapter (#167), and the edition read (#168).
 // Both live on the entry, so another reader of the same work is never affected; changes go
 // through `updateEntry` (its rules), the progress carried pro rata to the new total.
-import { and, count, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
-import { chapterAt, chaptersOf, pageAfter, type Chapter, type Toc } from '../book-progress';
-import { entryTotal, rescale, type BookUnit } from '../labels';
+import {
+	addMark,
+	chapterAt,
+	chaptersOf,
+	markRead,
+	MARKS_MAX,
+	marksRead,
+	pageAfter,
+	removeMark,
+	renumber,
+	rescaleMarks,
+	type Chapter,
+	type ChapterMark,
+	type PlaceUndo,
+	type Toc
+} from '../book-progress';
+import { entryTotal, isBookUnit, isEntryStatus, rescale, type BookUnit } from '../labels';
 import type { Db } from './db';
 import { entryCovers, libraryEntries, media, users } from './db/schema';
 import { QUEUES, requestJob, type EditionsJob, type EditionsOutput } from './jobs';
-import { updateEntry, type EntryPatch } from './library';
+import { changeEntry, updateEntry, type EntryPatch } from './library';
 import { imageType } from './profile';
 import type { BookEdition } from './providers/types';
 import { visibleTo } from './social';
@@ -80,7 +95,8 @@ export async function setEdition(
 		if (cur.bookUnit === 'chapters') {
 			const [from, to] = [cur.edition?.pages ?? book.pages, edition?.pages ?? book.pages];
 			const page = from && to ? rescale(cur.progressSecondary, from, to) : cur.progressSecondary;
-			return { edition, progressSecondary: page, rescaled: true };
+			const chapterMarks = from && to ? rescaleMarks(cur.chapterMarks, from, to) : cur.chapterMarks;
+			return { edition, progressSecondary: page, chapterMarks, rescaled: true };
 		}
 		const totalUnitsOverride = edition ? (edition.pages ?? cur.totalUnitsOverride) : null;
 		const from = entryTotal(cur, book.pages);
@@ -89,6 +105,7 @@ export async function setEdition(
 			edition,
 			totalUnitsOverride,
 			...(from !== to && { progress: from && to ? rescale(cur.progress, from, to) : cur.progress }),
+			...(from && to && from !== to && { chapterMarks: rescaleMarks(cur.chapterMarks, from, to) }),
 			rescaled: true
 		};
 	});
@@ -138,6 +155,131 @@ export async function setChapters(db: Db, userId: string, entryId: number, toc: 
 	});
 	return ok === true;
 }
+
+export const MARK_OPS = ['end', 'read', 'remove', 'number'] as const;
+export type MarkOp = (typeof MARK_OPS)[number];
+
+/**
+ * The reader's own chapter ends, for a book counted in pages whose chapters nothing places:
+ * `end`: chapter `n` ends at `page`, where they are; `read`: they are done with chapter `n` at
+ * `page` (tapped in a list of titles); `remove`: a mark that was wrong; `number`: they are in
+ * chapter `n`, every mark renumbered with it. The last two log nothing. Null when not theirs.
+ */
+export const markBook = (
+	db: Db,
+	userId: string,
+	entryId: number,
+	op: MarkOp,
+	n: number,
+	page: number
+) =>
+	changeEntry(
+		db,
+		userId,
+		entryId,
+		(cur): EntryPatch => {
+			if (cur.bookUnit === 'chapters') return {};
+			const marks =
+				op === 'end'
+					? addMark(cur.chapterMarks, page, n)
+					: op === 'read'
+						? markRead(cur.chapterMarks, n, page)
+						: op === 'remove'
+							? removeMark(cur.chapterMarks, n)
+							: renumber(cur.chapterMarks, n, page);
+			if (!marks || marks.length > MARKS_MAX) return {};
+			const fallback = { end: n, read: n, remove: cur.progressSecondary, number: n - 1 }[op];
+			return {
+				chapterMarks: marks.length ? marks : null,
+				progressSecondary: marksRead(page, marks) ?? fallback,
+				...(op === 'end' || op === 'read' ? { progress: page } : { rescaled: true as const })
+			};
+		},
+		true
+	);
+
+const int = (v: unknown): v is number =>
+	Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1_000_000;
+const day = (v: unknown): v is string | null =>
+	v === null || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
+
+/** What the browser sends back to undo a change; null when it makes no sense. */
+export function parsePlaceUndo(raw: unknown): PlaceUndo | null {
+	const { state: s, events } = (raw ?? {}) as { state?: PlaceUndo['state']; events?: unknown };
+	if (!s || !Array.isArray(events) || events.length > 200 || !events.every(int)) return null;
+	const marks: ChapterMark[] | null = s.chapterMarks;
+	const marksOk =
+		marks === null ||
+		(Array.isArray(marks) &&
+			marks.length <= MARKS_MAX &&
+			marks.every(
+				(k, i) =>
+					int(k?.n) &&
+					int(k.end) &&
+					k.n > (marks[i - 1]?.n ?? 0) &&
+					k.end > (marks[i - 1]?.end ?? 0)
+			));
+	if (
+		!marksOk ||
+		!isEntryStatus(s.status) ||
+		!int(s.progress) ||
+		!int(s.progressSecondary) ||
+		!(s.bookUnit === null || isBookUnit(s.bookUnit)) ||
+		!(s.totalUnitsOverride === null || int(s.totalUnitsOverride)) ||
+		!day(s.startedOn) ||
+		!day(s.completedOn) ||
+		!['day', 'month', 'year', 'unknown'].includes(s.completedPrecision)
+	)
+		return null;
+	return {
+		state: {
+			status: s.status,
+			progress: s.progress,
+			progressSecondary: s.progressSecondary,
+			bookUnit: s.bookUnit,
+			totalUnitsOverride: s.totalUnitsOverride,
+			chapterMarks: marks?.map(({ n, end }) => ({ n, end })) ?? null,
+			startedOn: s.startedOn,
+			completedOn: s.completedOn,
+			completedPrecision: s.completedPrecision,
+			completedAtRelease: s.completedAtRelease === true
+		},
+		events
+	};
+}
+
+/** Puts a book back as it was before a change made a moment ago, its events deleted. */
+export async function undoPlace(
+	db: Db,
+	userId: string,
+	entryId: number,
+	{ state, events }: PlaceUndo
+) {
+	if (!(await bookOf(db, userId, entryId))) return false;
+	return (await updateEntry(db, userId, entryId, state, { revert: events })) === true;
+}
+
+/** The chapters (in `locale`) and the reader's marks of some of their books, by entry. */
+export async function bookChapters(db: Db, userId: string, entryIds: number[], locale: string) {
+	if (!entryIds.length) return new Map<number, BookChapters>();
+	const rows = await db
+		.select({
+			id: libraryEntries.id,
+			own: libraryEntries.toc,
+			toc: sql<Toc | null>`${media.extra} -> 'toc'`,
+			marks: libraryEntries.chapterMarks
+		})
+		.from(libraryEntries)
+		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+		.where(and(eq(libraryEntries.userId, userId), inArray(libraryEntries.id, entryIds)));
+	return new Map(
+		rows.map((r): [number, BookChapters] => [
+			r.id,
+			{ chapters: chaptersOf(r.own, r.toc, locale), marks: r.marks }
+		])
+	);
+}
+export type BookChapters = { chapters: Chapter[] | null; marks: ChapterMark[] | null };
 
 /**
  * A chapter count to suggest for a book (#167): the one most readers entered (not one reader's,

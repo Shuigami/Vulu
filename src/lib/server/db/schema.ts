@@ -21,6 +21,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { ChapterMark } from '../../book-progress';
 import type { BookEdition, Chapter, Credits } from '../providers/types';
 
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
@@ -356,6 +357,8 @@ export const libraryEntries = pgTable(
 		edition: jsonb().$type<BookEdition>(),
 		// Books: the chapters of the reader's own EPUB, before the work's (`media.extra.toc`)
 		toc: jsonb().$type<Chapter[]>(),
+		// Books: the pages where the reader said a chapter ends, when no table of contents places them
+		chapterMarks: jsonb().$type<ChapterMark[]>(),
 		// Books: the reader's own photo of their copy (`entry_covers`), /covers/<id>?v=<version>;
 		// shown before the edition's cover and the work's
 		coverUrl: text(),

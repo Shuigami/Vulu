@@ -228,6 +228,7 @@ CREATE TABLE library_entries (
   edition             jsonb,                  -- livres (#168) : édition Open Library lue (couverture, titre, pages)
   cover_url           text,                   -- livres : photo de son exemplaire (entry_covers), /covers/<id>?v=
   toc                 jsonb,                  -- livres : chapitres lus dans l'EPUB du lecteur, avant ceux de l'œuvre (media.extra.toc)
+  chapter_marks       jsonb,                  -- livres : fins de chapitre posées par le lecteur, [{n, end}] (sans table des matières placée)
   started_on          date,
   completed_on        date,                   -- 1er du mois / de l'année selon la précision, NULL si inconnue
   completed_precision date_precision NOT NULL DEFAULT 'day',
