@@ -25,7 +25,7 @@ const mostRated = (list: SearchResult[]) =>
 	);
 
 /**
- * Finds a work from an English title and a year (Letterboxd). Searches that year in English and
+ * Finds a work from an English title and a year (Letterboxd), or a show from its TVDB id (TV Time). Searches that year in English and
  * keeps results within a year (sources date films by festival or theatrical release), then takes
  * the most rated of: films of the same title, else shows of the same title (miniseries are on
  * Letterboxd), else films whose title starts with it ("Glass Onion: A Knives Out Mystery").
@@ -36,28 +36,38 @@ async function findByTitle(
 	db: Db,
 	providers: Providers,
 	type: MediaType,
-	title: string,
-	year: number | null
+	{ title, year, alt, tvdb }: NonNullable<ImportItem['search']>
 ): Promise<number | null> {
-	const near = async (t: MediaType) =>
-		(
-			await searchProvider(db, providers, t, title, {
-				year: year ?? undefined,
-				english: true,
-				keepAnime: true
-			})
-		).filter((r) => year === null || (r.year !== null && Math.abs(r.year - year) <= 1));
-	const q = norm(title);
-	const same = (r: SearchResult) => [r.title, r.originalTitle].some((t) => t && norm(t) === q);
-	const works = await near(type);
-	let hit = mostRated(works.filter(same));
-	if (!hit && type === 'movie') hit = mostRated((await near('tv')).filter(same));
-	hit ??= mostRated(works.filter((r) => norm(r.title).startsWith(`${q} `)));
+	const byTitle = async (q: string) => {
+		const near = async (t: MediaType) =>
+			(
+				await searchProvider(db, providers, t, q, {
+					year: year ?? undefined,
+					english: true,
+					keepAnime: true
+				})
+			).filter((r) => year === null || (r.year !== null && Math.abs(r.year - year) <= 1));
+		const wanted = norm(q);
+		const same = (r: SearchResult) =>
+			[r.title, r.originalTitle].some((t) => t && norm(t) === wanted);
+		const works = await near(type);
+		return (
+			mostRated(works.filter(same)) ??
+			(type === 'movie' ? mostRated((await near('tv')).filter(same)) : undefined) ??
+			mostRated(works.filter((r) => norm(r.title).startsWith(`${wanted} `)))
+		);
+	};
+	const { findByTvdb } = providers.tv.client;
+	const known =
+		tvdb && findByTvdb
+			? await cached(db, `tmdb:tvdb:${tvdb}`, 7 * DAY, () => findByTvdb(tvdb))
+			: null;
+	const hit = known ?? (title ? await byTitle(title) : undefined) ?? (alt && (await byTitle(alt)));
 	if (!hit) return null;
 	// Japanese animation: imported from AniList, which owns anime (unmatched if not there); a show
 	// becomes its first season, the source giving no episode count to spread
 	if (hit.anime && providers.anilist) {
-		const titles = [title, hit.originalTitle];
+		const titles = [title || hit.title, hit.originalTitle];
 		const found = await findAnime(db, providers.anilist, titles, year, hit.type === 'movie');
 		return found ? (await animeWork(db, providers, found[0])).mediaId : null;
 	}
@@ -161,8 +171,7 @@ async function resolveId(db: Db, providers: Providers, item: ImportItem): Promis
 	if (item.ref && providers[item.type].name === item.ref.provider) {
 		return importMedia(db, providers, item.type, item.ref.externalId);
 	}
-	if (item.search)
-		return findByTitle(db, providers, item.type, item.search.title, item.search.year);
+	if (item.search) return findByTitle(db, providers, item.type, item.search);
 	return null;
 }
 
@@ -196,14 +205,15 @@ export async function saveImportedEntry(
 				: Math.min(imported.progress, m.total);
 		// A finished work whose every unit was seen is completed, even if the source says otherwise
 		const done =
-			imported.status === 'in_progress' &&
+			(imported.status === 'in_progress' || imported.status === 'paused') &&
 			!!m.total &&
 			progress >= m.total &&
 			(m.status === 'finished' || m.status === 'cancelled');
 		const e = { ...imported, progress, ...(done && { status: 'completed' as const }) };
-		// Trakt shows carry their last day seen in completedOn: it dates the journal, not the entry
+		// Trakt and TV Time shows carry their last day seen in completedOn: it dates the journal, not
+		// the entry
 		const date = e.completedOn ?? e.startedOn;
-		if (e.status === 'in_progress') e.completedOn = null;
+		if (e.status === 'in_progress' || e.status === 'paused') e.completedOn = null;
 
 		const [created] = await tx
 			.insert(libraryEntries)

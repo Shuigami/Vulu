@@ -299,7 +299,7 @@ export const actions: Actions = {
 		);
 		// Added straight as "in progress" or "completed": the usual rules fill in dates and progress
 		if (isEntryStatus(status) && status !== 'planned') {
-			const patch: EntryPatch = { status };
+			const patch: EntryPatch = { status, seenBefore: form.has('before') };
 			// Quick add sets where the user is; the rules cap it at the total
 			if (status === 'in_progress' && Number.isInteger(progress) && progress > 0)
 				patch.progress = Math.min(progress, 1_000_000);
@@ -314,11 +314,12 @@ export const actions: Actions = {
 		const parsed = parseEntryForm(form, requireUser(locals, url).ratingScale ?? 5, locals.locale);
 		if (typeof parsed === 'string') return fail(400, { error: parsed });
 		// Only send what changed, so automatic rules (e.g. completing at the last episode) apply
-		const ok = await updateEntry(db, requireUser(locals, url).id, entryId, (current) =>
-			Object.fromEntries(
+		const ok = await updateEntry(db, requireUser(locals, url).id, entryId, (current) => ({
+			...Object.fromEntries(
 				Object.entries(parsed).filter(([k, v]) => current[k as keyof typeof current] !== v)
-			)
-		);
+			),
+			seenBefore: form.has('before')
+		}));
 		if (!ok) error(404, messages(locals.locale).errors.entryNotFound);
 		return { saved: true };
 	},
@@ -530,7 +531,7 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const mediaId = parseId(params.id, locals.locale);
 		const seen = form.get('seen') === 'true';
-		if (!(await markEpisode(db, userId, mediaId, episodeId, seen)))
+		if (!(await markEpisode(db, userId, mediaId, episodeId, seen, form.has('before'))))
 			error(404, messages(locals.locale).errors.episodeNotFound);
 		// Seen: the episode to rate (#123), unless rated already
 		return {
@@ -541,10 +542,12 @@ export const actions: Actions = {
 	},
 
 	season: async ({ params, request, locals, url }) => {
-		const seasonId = Number((await request.formData()).get('seasonId'));
+		const form = await request.formData();
+		const seasonId = Number(form.get('seasonId'));
 		if (!Number.isInteger(seasonId)) return fail(400);
 		const userId = requireUser(locals, url).id;
-		if (!(await markSeason(db, userId, parseId(params.id, locals.locale), seasonId)))
+		const mediaId = parseId(params.id, locals.locale);
+		if (!(await markSeason(db, userId, mediaId, seasonId, form.has('before'))))
 			error(404, messages(locals.locale).errors.seasonNotFound);
 	},
 

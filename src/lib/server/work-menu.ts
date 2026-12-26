@@ -52,13 +52,14 @@ export async function setWorkStatus(
 	db: Db,
 	userId: string,
 	mediaId: number,
-	status: EntryStatus
+	status: EntryStatus,
+	seenBefore = false
 ): Promise<(EntryChange & { added: boolean }) | null> {
 	const [work] = await db.select({ id: media.id }).from(media).where(eq(media.id, mediaId));
 	if (!work) return null;
 	const existing = await menuEntry(db, userId, mediaId);
 	const entryId = existing?.id ?? (await addToLibrary(db, userId, mediaId));
-	const change = await changeEntry(db, userId, entryId, { status });
+	const change = await changeEntry(db, userId, entryId, { status, seenBefore });
 	return change && { ...change, added: !existing };
 }
 

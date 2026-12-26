@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import { rememberSearch } from '#lib/recent-searches.svelte.ts';
 	import { resolve } from '$app/paths';
@@ -11,7 +12,7 @@
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES } from '#lib/labels.ts';
 	import { opening, startOpening } from '#lib/opening.svelte.ts';
-	import { byRelevance, groupVolumes, relevance } from '#lib/relevance.ts';
+	import { byRelevance, groupVolumes, isWellKnown, relevance } from '#lib/relevance.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { edgefade } from '#lib/edgefade.ts';
@@ -68,9 +69,9 @@
 	const failed = $derived(
 		parts.some((p) => p.failed && (p.type !== 'book' || data.type === 'book'))
 	);
-	// Titles starting with the query come first (catalogue, then providers); weak matches go to
-	// the bottom, so a stray title never sits above the work searched for and new batches only
-	// push weak matches down.
+	// Titles starting with the query come first: catalogue, then providers' well-known works, then
+	// their obscure namesakes. Weak matches go to the bottom, so a stray title never sits above the
+	// work searched for; a new batch only pushes obscure and weak matches down.
 	const local = $derived(
 		byRelevance(
 			data.q,
@@ -90,7 +91,8 @@
 	const results = $derived(
 		groupVolumes([
 			...local.filter(strong),
-			...remote.filter(strong),
+			...remote.filter((r) => strong(r) && isWellKnown(r)),
+			...remote.filter((r) => strong(r) && !isWellKnown(r)),
 			...remote.filter((r) => !strong(r)),
 			...local.filter((r) => !strong(r))
 		])
@@ -282,8 +284,11 @@
 				<p class="text-sm text-muted" aria-live="polite">{m.search.providers}</p>
 			{/if}
 			{#if !searching && failed}
-				<p class="text-sm text-accent-ink">
+				<p class="flex flex-wrap items-center gap-3 text-sm text-accent-ink">
 					{m.search.failed}
+					<button type="button" class="btn-ghost" onclick={() => invalidateAll()}
+						>{m.search.retry}</button
+					>
 				</p>
 			{/if}
 			{#if !searching && !results.length}

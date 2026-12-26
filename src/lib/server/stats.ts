@@ -6,7 +6,7 @@ import { MEDIA_TYPES, type MediaType } from '../labels';
 import { currentMonth, shiftMonth, startOfToday, TIMEZONE } from './calendar';
 import type { Db } from './db';
 import { activityEvents, episodes, libraryEntries, media, seasons } from './db/schema';
-import { entryPosterSql } from './library';
+import { entryPosterSql, mediaGenreNames } from './library';
 
 /** A period: the last 4 weeks, the last 12 months, a calendar year, or everything. */
 export type Period = '4w' | '12m' | 'all' | number;
@@ -74,9 +74,6 @@ export function streaks(days: string[], today: string) {
 	}
 	return { longest, current };
 }
-
-// Genres come from the provider, kept in media.extra (the genres tables are not filled)
-export const mediaGenreNames = sql`lateral jsonb_array_elements_text(coalesce(${media.extra} -> 'genres', '[]')) as g(name)`;
 
 const zeros = () => Object.fromEntries(MEDIA_TYPES.map((t) => [t, 0])) as Record<MediaType, number>;
 const UNIT_KINDS = ['episode', 'chapter', 'pages'] as const;

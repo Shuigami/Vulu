@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { flushSync } from 'svelte';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import type { MediaType } from '#lib/labels.ts';
@@ -156,9 +157,18 @@
 
 	/** +1 or "completed" on a work in progress, through the home page's actions: the page stays. */
 	async function act(e: Entry, action: 'increment' | 'status', fields: Record<string, string>) {
+		const when =
+			action === 'status'
+				? await askSeenWhen(e.type, e.totalUnits ? e.totalUnits - e.progress : null)
+				: {};
+		if (!when) return;
 		busy = true;
 		try {
-			const res = await postAction(`${resolve('/(app)')}?/${action}`, { entryId: e.id, ...fields });
+			const res = await postAction(`${resolve('/(app)')}?/${action}`, {
+				entryId: e.id,
+				...fields,
+				...when
+			});
 			const result = deserialize(await res.text());
 			if (result.type !== 'success') throw new Error(action);
 			const change = result.data as

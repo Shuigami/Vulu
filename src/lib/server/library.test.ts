@@ -19,6 +19,7 @@ import {
 	incrementProgress,
 	setNotInterested,
 	setProgress,
+	libraryFacets,
 	listEntries,
 	listViews,
 	redateView,
@@ -255,6 +256,23 @@ describe('applyChange', () => {
 		);
 		expect(edited.next.repeatCount).toBe(4);
 		expect(edited.events).toEqual([]);
+	});
+});
+
+describe('catching up (seen before)', () => {
+	it('logs what was seen on unknown days, and starts the run without a date', () => {
+		const some = applyChange(entry(), { progress: 5, seenBefore: true }, anime, TODAY);
+		expect(some.next).toMatchObject({ status: 'in_progress', progress: 5, startedOn: null });
+		expect(some.events.map((e) => [e.kind, e.precision])).toEqual([
+			['episode', 'unknown'],
+			['started', 'unknown']
+		]);
+		const all = applyChange(entry(), { status: 'completed', seenBefore: true }, anime, TODAY);
+		expect(all.next).toMatchObject({ completedOn: null, completedPrecision: 'unknown' });
+		expect(all.events.map((e) => [e.kind, e.precision])).toEqual([
+			['episode', 'unknown'],
+			['completed', 'unknown']
+		]);
 	});
 });
 
@@ -548,6 +566,36 @@ describe('library entries in the database', () => {
 		expect(await entryMedia(db, userId, [b, theirs, a])).toEqual([other.id, mediaId]);
 	});
 
+	it('filters on genre, length and decade, tabs included', async () => {
+		const { userId, mediaId } = await fixture();
+		const [film] = await db
+			.insert(media)
+			.values({
+				type: 'movie',
+				title: `Filter ${run}`,
+				runtimeMinutes: 120,
+				startDate: '1994-05-01',
+				extra: { genres: ['Drame', 'Crime'] }
+			})
+			.returning({ id: media.id });
+		created.media.push(film.id);
+		await addToLibrary(db, userId, mediaId);
+		await addToLibrary(db, userId, film.id);
+
+		const found = async (f: Parameters<typeof listEntries>[2]) =>
+			(await listEntries(db, userId, f)).map((r) => r.mediaId);
+		expect(await found({ genre: 'Crime' })).toEqual([film.id]);
+		expect(await found({ genre: 'Comédie' })).toEqual([]);
+		expect(await found({ length: 'longer' })).toEqual([film.id]);
+		expect(await found({ length: 'medium' })).toEqual([mediaId]); // 50 min an episode
+		expect(await found({ decade: 1990, length: 'long' })).toEqual([]);
+		expect(await countByStatus(db, userId, { decade: 1990 })).toEqual({ planned: 1 });
+		expect(await libraryFacets(db, userId)).toEqual({
+			genres: ['Crime', 'Drame'],
+			decades: [1990]
+		});
+	});
+
 	it('mutes a work as "not interested" without touching its status or journal (#140)', async () => {
 		const { userId, mediaId } = await fixture();
 		const id = await addToLibrary(db, userId, mediaId);
@@ -585,8 +633,10 @@ describe('library entries in the database', () => {
 		expect(events.filter((e) => e.kind === 'completed')).toEqual([
 			{ kind: 'completed', at: new Date('2024-03-01T12:00:00Z'), precision: 'month' }
 		]);
-		// The episodes logged with it stay where they were
-		expect(events.find((e) => e.kind === 'episode')?.precision).toBeNull();
+		// The episodes logged with it move along: they were not seen today either
+		expect(events.filter((e) => e.kind === 'episode')).toEqual([
+			{ kind: 'episode', at: new Date('2024-03-01T12:00:00Z'), precision: 'month' }
+		]);
 	});
 
 	it('lists, redates and removes past viewings, never the current one (#102)', async () => {

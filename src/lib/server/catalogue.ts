@@ -12,6 +12,7 @@ import {
 } from './db/schema';
 import { createAniListClient, type AniListClient } from './providers/anilist';
 import { cached, cacheName, DAY, listKeys } from './providers/cache';
+import { setEpisodeMinutes } from './library';
 import { QUEUES, type DiscoverJob, type RefreshListJob } from './jobs';
 import { createOpenLibraryClient } from './providers/openlibrary';
 import { createTmdbClient } from './providers/tmdb';
@@ -714,8 +715,10 @@ export function storeEpisodes(db: Db, mediaId: number, data: ProviderEpisodes): 
 				);
 		}
 
-		// TMDB no longer gives a show-level runtime: use the median episode runtime
+		// TMDB no longer gives a show-level runtime: use the median episode runtime, without the
+		// specials (no absolute number), often clips of a few minutes
 		const runtimes = rows
+			.filter((e) => e.absoluteNumber !== null)
 			.map((e) => e.runtimeMinutes)
 			.filter((r): r is number => !!r)
 			.sort((a, b) => a - b);
@@ -725,6 +728,8 @@ export function storeEpisodes(db: Db, mediaId: number, data: ProviderEpisodes): 
 				.set({ runtimeMinutes: runtimes[Math.floor(runtimes.length / 2)] })
 				.where(and(eq(media.id, mediaId), isNull(media.runtimeMinutes)));
 		}
+		// Episodes ticked before their lengths were known had no screen time
+		await setEpisodeMinutes(tx, sql`a.media_id = ${mediaId} and a.minutes is null`);
 		return rows.length;
 	});
 }
@@ -817,8 +822,11 @@ export function mediaWithoutCredits(db: Db, after: number, limit: number) {
 	);
 }
 
-/** A user's TV shows and anime still airing whose episodes were never synced (e.g. after an import). */
-export async function airingWithoutEpisodes(db: Db, userId: string): Promise<number[]> {
+/**
+ * A user's works whose episodes were never synced, after an import: TV shows and anime still
+ * airing first, then finished shows started (TMDB often has no runtime but its episodes').
+ */
+export async function withoutEpisodes(db: Db, userId: string): Promise<number[]> {
 	const rows = await db
 		.select({ id: media.id })
 		.from(libraryEntries)
@@ -827,9 +835,13 @@ export async function airingWithoutEpisodes(db: Db, userId: string): Promise<num
 			and(
 				eq(libraryEntries.userId, userId),
 				inArray(media.type, ['tv', 'anime']),
-				inArray(media.status, ['releasing', 'announced']),
+				or(
+					inArray(media.status, ['releasing', 'announced']),
+					and(eq(media.type, 'tv'), gt(libraryEntries.progress, 0))
+				),
 				sql`not exists (select 1 from ${episodes} where ${episodes.mediaId} = ${media.id})`
 			)
-		);
+		)
+		.orderBy(sql`${media.status} not in ('releasing', 'announced')`, media.id);
 	return rows.map((r) => r.id);
 }

@@ -131,12 +131,12 @@ function credits(m: AniMedia): Credits {
 }
 
 const FIELDS = `id idMal type format status title { romaji english native } synonyms
-  startDate { year month day } coverImage { extraLarge large } isAdult`;
+  startDate { year month day } coverImage { extraLarge large } isAdult popularity`;
 // Search (#179): the relations that say whether a result is a later season or a special
 const SEARCH_FIELDS = `${FIELDS} relations { edges { relationType node { id format } } }`;
 const DETAIL_FIELDS = `${FIELDS} description(asHtml: false) endDate { year month day }
   episodes duration chapters volumes bannerImage genres studios(isMain: true) { nodes { name } }
-  averageScore meanScore popularity siteUrl trailer { id site }
+  averageScore meanScore siteUrl trailer { id site }
   externalLinks { site url type language icon }`;
 
 type ListCollection = {
@@ -285,6 +285,7 @@ const toSearchResult = (m: AniMedia): SearchResult => ({
 	year: yearOf(toDate(m.startDate)),
 	posterUrl: m.coverImage?.large ?? null,
 	isAdult: m.isAdult,
+	votes: m.popularity ?? undefined,
 	releaseDate: m.startDate?.year
 		? [m.startDate.year, m.startDate.month, m.startDate.month && m.startDate.day]
 				.filter(Boolean)

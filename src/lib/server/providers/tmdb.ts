@@ -397,6 +397,13 @@ export function createTmdbClient(opts: {
 			return toResults(res?.results, type, keepAnime);
 		},
 
+		async findByTvdb(id) {
+			const res = await get<{ tv_results?: SearchItem[] }>(`/find/${encodeURIComponent(id)}`, {
+				external_source: 'tvdb_id'
+			});
+			return toResults(res?.tv_results, 'tv', true)[0] ?? null;
+		},
+
 		async trending(type) {
 			const res = await get<{ results: SearchItem[] }>(`/trending/${kind(type)}/week`, {});
 			return toResults(res?.results, type);

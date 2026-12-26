@@ -36,6 +36,7 @@
 	import { editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating, forgetRating, rating } from '#lib/rating.svelte.ts';
 	import { sheetdrag } from '#lib/sheet.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
@@ -76,6 +77,8 @@
 	/** The work's own unit (its catalogue count), whatever the reader tracks (#167). */
 	const workUnit = $derived(m.unit[work.type]);
 	const secondary = $derived(m.secondaryUnit[work.type]);
+	// Volumes are typed in; a show's seasons already follow from its episodes
+	const typedSecondary = $derived(work.type === 'manga' ? secondary : null);
 	const year = $derived(work.startDate?.slice(0, 4));
 	const extra = $derived(
 		work.extra as {
@@ -574,10 +577,20 @@
 		fields: Record<string, string | number>,
 		upTo?: number | null
 	) {
+		// The episodes marked with this one: the earlier ones not seen yet (specials stand alone)
+		const last =
+			action === 'season'
+				? data.seasons
+						.find((s) => s.id === fields.seasonId)
+						?.episodes.findLast((e) => e.absolute !== null && e.aired)
+				: data.seasons.flatMap((s) => s.episodes).find((e) => e.id === fields.episodeId);
+		const when =
+			fields.seen === 'false' ? {} : await askSeenWhen(work.type, (last?.absolute ?? 0) - progress);
+		if (!when) return;
 		marking = true;
 		const before = progress;
 		if (upTo != null) progress = Math.max(progress, upTo);
-		const res = await postAction(`?/${action}`, fields).catch(() => null);
+		const res = await postAction(`?/${action}`, { ...fields, ...when }).catch(() => null);
 		const result = res?.ok ? deserialize(await res.text()) : null;
 		const was = data.entry?.status;
 		await invalidateAll();
@@ -1092,8 +1105,13 @@
 			<form
 				method="post"
 				action="?/add"
-				use:enhance={() =>
-					async ({ result, update }) => {
+				use:enhance={async ({ formData, cancel }) => {
+					if (data.user && formData.get('status') === 'completed') {
+						const when = await askSeenWhen(work.type, work.totalUnits);
+						if (!when) cancel();
+						else if (when.before) formData.set('before', when.before);
+					}
+					return async ({ result, update }) => {
 						await update();
 						const added = data.entry;
 						if (result.type === 'success' && added?.status === 'completed')
@@ -1110,7 +1128,8 @@
 								}
 							);
 						if (result.type === 'success' && added) done();
-					}}
+					};
+				}}
 				class="flex flex-wrap items-center gap-x-4 gap-y-2"
 			>
 				<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
@@ -1213,8 +1232,23 @@
 			id="entry"
 			method="post"
 			action="?/update"
-			use:enhance={({ action }) => {
+			use:enhance={async ({ action, formData, formElement, cancel }) => {
 				const was = data.entry?.status;
+				if (action.search === '?/update') {
+					const finishing = formData.get('status') === 'completed' && was !== 'completed';
+					const when = await askSeenWhen(
+						work.type,
+						(finishing && total ? total : Number(formData.get('progress'))) - entry.progress
+					);
+					if (when?.before) formData.set('before', when.before);
+					if (!when) {
+						// Nothing saved: the card shows the entry as it is
+						cancel();
+						progress = entry.progress;
+						const field = formElement.elements.namedItem('status');
+						if (field instanceof HTMLSelectElement) field.value = entry.status;
+					}
+				}
 				return async ({ result, update }) => {
 					await update({ reset: false });
 					if (action.search === '?/update' && result.type === 'success') toastCompleted(was);
@@ -1231,7 +1265,7 @@
 			<h2 class="sr-only">{m.media.tracking}</h2>
 			<input type="hidden" name="entryId" value={entry.id} />
 			{#if !unit}<input type="hidden" name="progress" value={entry.progress} />{/if}
-			{#if !secondary}<input
+			{#if !typedSecondary}<input
 					type="hidden"
 					name="progressSecondary"
 					value={entry.progressSecondary}
@@ -1648,9 +1682,9 @@
 								</div>
 							{/if}
 						{/if}
-						{#if secondary}
+						{#if typedSecondary}
 							<label class="flex items-center gap-2 text-[13px] text-muted">
-								{capitalize(secondary)}
+								{capitalize(typedSecondary)}
 								<input
 									name="progressSecondary"
 									type="number"

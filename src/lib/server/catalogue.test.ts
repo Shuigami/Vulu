@@ -174,6 +174,14 @@ describe('requestJob', () => {
 		expect(await requestJob(boss, queue, { n: 21 })).toEqual({ double: 42 });
 	});
 
+	it('cancels a job nobody took before the timeout', async () => {
+		const idle = `${queue}-idle`; // no worker
+		await boss.createQueue(idle);
+		await expect(requestJob(boss, idle, {}, 200)).rejects.toThrow('timed out');
+		expect((await boss.findJobs(idle)).map((j) => j.state)).toEqual(['cancelled']);
+		await boss.deleteQueue(idle);
+	});
+
 	it('throws when the job fails', async () => {
 		await expect(requestJob(boss, queue, { n: -1 })).rejects.toThrow('negative');
 	});

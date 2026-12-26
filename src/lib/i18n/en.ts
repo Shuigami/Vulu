@@ -85,6 +85,8 @@ export default {
 	},
 	episode: {
 		absolute: (n: number) => `Ep. ${n}`,
+		/** A movie in the calendar */
+		movie: 'Release',
 		special: (n: number) => `Special ${n}`,
 		season: (season: number, n: number) => `S${season}E${n}`,
 		/** The end of a range in one season: "S1E3 – E6" */
@@ -170,6 +172,15 @@ export default {
 		editTitle: 'My rating and review',
 		reviewEdit: 'My review (optional, other members can read it)'
 	},
+	/** Several episodes marked at once: catching up, or a day's marathon. */
+	seenWhen: {
+		title: (n: number | null): string =>
+			n ? `When did you watch these ${n} episodes?` : 'When did you watch it?',
+		before: 'Before today',
+		beforeHint: 'I am catching up: no date, my stats for today stay right',
+		now: 'Just now',
+		nowHint: 'Counted today in my stats and my history'
+	},
 	completion: {
 		title: (read: boolean): string => (read ? 'When did you read it?' : 'When did you watch it?'),
 		today: 'Today',
@@ -231,7 +242,7 @@ export default {
 	theme: { label: 'Switch between light and dark theme', title: 'Light or dark theme' },
 	social: { continueWith: (provider: string) => `Continue with ${provider}` },
 	startHere: {
-		text: 'Search for a work to add it, or bring your library over from AniList, MyAnimeList, Trakt or Goodreads.',
+		text: 'Search for a work to add it, or bring your library over from AniList, MyAnimeList, Trakt, TV Time or Goodreads.',
 		search: 'Search for a work',
 		import: 'Import my library',
 		importFrom: 'Import from Letterboxd, MAL, AniList…',
@@ -241,11 +252,12 @@ export default {
 	quickStart: {
 		title: 'Quick start',
 		intro:
-			'Tell us what you have seen or read: swipe right if you have, left if not, up to keep it for later.',
+			'Tell us what you have seen or read: swipe right if you have, left if not, up to keep it for later, down if it is in progress.',
 		seen: 'Seen',
 		read: 'Read',
 		notSeen: 'Not for me',
 		want: 'Want to',
+		current: 'In progress',
 		added: (n: number) => `${n} added`,
 		done: 'Done',
 		importInstead: 'Import instead',
@@ -254,10 +266,10 @@ export default {
 		endText: 'Your library is ready. Come back to it any time from the Library tab.',
 		loading: 'Finding more works…',
 		failed: 'This work could not be added.',
-		keys: 'Keys: → seen, ← not for me, ↑ want to'
+		keys: 'Keys: → seen, ← not for me, ↑ want to, ↓ in progress'
 	},
 	empty: {
-		calendarTitle: 'No episode coming up',
+		calendarTitle: 'Nothing coming up',
 		addAiring: 'Add a show that is airing',
 		listsTitle: 'No list yet',
 		listsText: 'Gather works by theme, mood or ranking, then share them.',
@@ -510,15 +522,16 @@ export default {
 		intro:
 			'Rate your movies, move one episode or chapter ahead in a single tap, and see what comes out this week for everything you follow.',
 		explore: 'Explore without an account',
-		importFrom: 'Import your library from Letterboxd, MyAnimeList, AniList, Trakt or Goodreads.',
+		importFrom:
+			'Import your library from Letterboxd, TV Time, MyAnimeList, AniList, Trakt or Goodreads.',
 		recapOut: 'It’s out',
 		recapSoon: 'Coming soon',
 		recapTitle: (year: number) => `Your ${year} Recap`,
 		recapDiscover: 'Discover your year',
 		recapIn: (days: number, release: string) => `In ${days} days, on ${release}`,
 		resume: 'Continue',
-		newEpisodes: (n: number) => `${n} new`,
-		newEpisodesLabel: (n: number) => `${n} new episode${n > 1 ? 's' : ''} out`,
+		newEpisodes: (n: number) => `${n} to watch`,
+		newEpisodesLabel: (n: number) => `${n} episode${n > 1 ? 's' : ''} out to watch`,
 		upToDate: 'Up to date',
 		nextSeason: (n: number, date: string | null) =>
 			date ? `Season ${n} on ${date}` : `Season ${n} announced`,
@@ -603,22 +616,21 @@ export default {
 	},
 	calendar: {
 		days: 'Days with releases',
-		intro: 'Next episodes of the shows and anime you follow · Paris time',
+		intro: 'Next episodes and movies you follow · Paris time',
 		view: 'View',
 		list: 'List',
 		month: 'Month',
 		empty: (days: number) =>
-			`No episode planned in the next ${days} days. Add shows or anime that are airing to your library: their next episodes will show up here.`,
+			`Nothing planned in the next ${days} days. Add shows that are airing or upcoming movies to your library: their releases will show up here.`,
 		prev: 'Previous month',
 		next: 'Next month',
 		weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 		day: (label: string, n: number) =>
-			`${label}, ${n ? `${n} ${n === 1 ? 'episode' : 'episodes'}` : 'no episode'}`,
+			`${label}, ${n ? `${n} ${n === 1 ? 'release' : 'releases'}` : 'no release'}`,
 		nothing: 'Nothing planned that day.',
 		/** Signed out (#182) */
-		publicIntro:
-			'This week on Vulu: next episodes of the most followed shows and anime · Paris time',
-		publicEmpty: 'No episode of the most followed works this week.'
+		publicIntro: 'This week on Vulu: releases of the most followed works · Paris time',
+		publicEmpty: 'No release of the most followed works this week.'
 	},
 	library: {
 		byType: 'Filter by type',
@@ -627,7 +639,21 @@ export default {
 		notInterested: 'Not interested',
 		notInterestedHint: 'Its new episodes stay out of your calendar and notifications',
 		favorite: 'Favourite',
-		tools: 'Search and sort',
+		tools: 'Search, filter and sort',
+		genre: 'Genre',
+		anyGenre: 'Any genre',
+		length: 'Length',
+		anyLength: 'Any length',
+		/** A film, or one episode */
+		lengths: {
+			short: 'Under 30 min',
+			medium: '30 min to 1 h',
+			long: '1 h to 2 h',
+			longer: '2 h or more'
+		},
+		decade: 'Years',
+		anyDecade: 'Any year',
+		decades: (d: number): string => `${d}s`,
 		byStatus: 'Filter by status',
 		allStatuses: 'All statuses',
 		search: 'Search my library',
@@ -672,7 +698,7 @@ export default {
 		/** Signed-out tabs (#182) */
 		library: 'Your library, all in one place',
 		libraryText:
-			'Movies, TV shows, anime, manga and books: track your progress, rate what you finish and see what comes next. Bring your history from Letterboxd, MyAnimeList, Goodreads or Trakt.',
+			'Movies, TV shows, anime, manga and books: track your progress, rate what you finish and see what comes next. Bring your history from Letterboxd, TV Time, MyAnimeList, Goodreads or Trakt.',
 		lists: 'Make your own lists',
 		listsText: 'Gather works by theme, mood or ranking, share them, and copy the ones you like.',
 		calendar: 'Your own calendar',
@@ -959,6 +985,7 @@ export default {
 		add: (title: string) => `Add ${title} to my library`,
 		providers: 'Searching the providers…',
 		failed: 'Some providers did not answer: results may be missing.',
+		retry: 'Try again',
 		none: (q: string) => `No results for “${q}”.`
 	},
 	settings: {
@@ -1113,7 +1140,7 @@ export default {
 			other: 'Browser'
 		},
 		addedOn: (date: string) => `Added ${date}`,
-		importHelp: 'From AniList, MyAnimeList, Trakt, Letterboxd or Goodreads.',
+		importHelp: 'From AniList, MyAnimeList, Trakt, TV Time, Letterboxd or Goodreads.',
 		integrationsHelp: 'Jellyfin marks what you watch.'
 	},
 	imports: {
@@ -1124,7 +1151,9 @@ export default {
 			zipUnreadable: 'Unreadable ZIP archive.',
 			zipTooLarge: 'File too large once decompressed (20 MB max).',
 			letterboxdNoFiles:
-				'No Letterboxd file found (watched.csv, diary.csv, ratings.csv or watchlist.csv).'
+				'No Letterboxd file found (watched.csv, diary.csv, ratings.csv or watchlist.csv).',
+			tvtimeNoFiles:
+				'No TV Time file found (tracking-prod-records-v2.csv or tracking-prod-records.csv).'
 		},
 		unreadable: 'This file could not be read.',
 		busy: 'An import is already running, wait for it to finish.',
@@ -1134,6 +1163,7 @@ export default {
 		traktOff: 'Trakt import is not configured.',
 		pickGoodreads: 'Pick the CSV file exported from Goodreads.',
 		pickLetterboxd: 'Pick the Letterboxd export (ZIP file).',
+		pickTvTime: 'Pick the TV Time export (ZIP file).',
 		pickMal: 'Pick the file exported from MyAnimeList.',
 		tooBig: 'File too large (5 MB max).',
 		noBook: 'No book found in this file.',
@@ -1167,6 +1197,8 @@ export default {
 		csvFile: 'CSV file',
 		letterboxdHelp:
 			'On Letterboxd: Settings, then Import & Export, then Export your data. Send the ZIP file you get (or its CSV files). Watched films, ratings, diary and watchlist.',
+		tvtimeHelp:
+			'The ZIP file of your personal data that TV Time sent you (or its tracking-prod-records CSV files). Shows, episodes seen, movies and watchlist.',
 		exportFile: 'Export file',
 		malHelp:
 			'On MyAnimeList: profile, then Export. Send the .xml.gz file (anime or manga, one at a time).',
