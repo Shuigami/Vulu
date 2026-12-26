@@ -11,8 +11,8 @@ import {
 	seasons
 } from './db/schema';
 import { createAniListClient, type AniListClient } from './providers/anilist';
-import { cached, DAY } from './providers/cache';
-import type { DiscoverJob } from './jobs';
+import { cached, cacheName, DAY, listKeys } from './providers/cache';
+import { QUEUES, type DiscoverJob, type RefreshListJob } from './jobs';
 import { createOpenLibraryClient } from './providers/openlibrary';
 import { createTmdbClient } from './providers/tmdb';
 import type { BasedOn, createWikidataClient } from './providers/wikidata';
@@ -40,7 +40,12 @@ export type Providers = Record<MediaType, { name: Provider; client: ProviderClie
 	language?: string;
 };
 
-export function createProviders(env: { TMDB_API_KEY?: string }, language?: string): Providers {
+/** `anilist`: a client to share, since its rate limit and answers are the same in every language. */
+export function createProviders(
+	env: { TMDB_API_KEY?: string },
+	language?: string,
+	anilist = createAniListClient()
+): Providers {
 	const tmdb: ProviderClient = env.TMDB_API_KEY
 		? createTmdbClient({ apiKey: env.TMDB_API_KEY, language })
 		: {
@@ -48,7 +53,6 @@ export function createProviders(env: { TMDB_API_KEY?: string }, language?: strin
 				search: () => Promise.reject(new Error('TMDB_API_KEY is not set')),
 				get: () => Promise.reject(new Error('TMDB_API_KEY is not set'))
 			};
-	const anilist = createAniListClient();
 	const openlibrary = createOpenLibraryClient();
 	return {
 		movie: { name: 'tmdb', client: tmdb },
@@ -60,10 +64,6 @@ export function createProviders(env: { TMDB_API_KEY?: string }, language?: strin
 		...(language && { language })
 	};
 }
-
-/** A provider's name in cache keys: TMDB answers differ by language (#180). */
-const cacheName = (providers: Providers, name: Provider) =>
-	name === 'tmdb' && providers.language ? `tmdb:${providers.language}` : name;
 
 const normalize = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -77,7 +77,7 @@ export async function searchProvider(
 	const q = normalize(query);
 	if (!q) return [];
 	const { name, client } = providers[type];
-	const key = `${cacheName(providers, name)}:search:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
+	const key = `${cacheName(name, providers.language)}:search:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
 	return (await cached(db, key, DAY, () => client.search(q, type, opts))) ?? [];
 }
 
@@ -88,32 +88,21 @@ export async function searchProvider(
 export async function discoverProvider(
 	db: Db,
 	providers: Providers,
-	{ type, externalId, kind }: DiscoverJob
+	job: DiscoverJob
 ): Promise<SearchResult[]> {
-	const { name, client } = providers[type];
+	const { type, externalId, kind } = job;
+	const { client } = providers[type];
 	const id = externalId ?? '';
-	const [key, compute] =
+	const compute =
 		kind === 'upcoming'
-			? [
-					`${cacheName(providers, name)}:upcoming:${type}`,
-					client.upcoming && (() => client.upcoming!(type))
-				]
+			? client.upcoming && (() => client.upcoming!(type))
 			: kind === 'sequels'
-				? [
-						`${cacheName(providers, name)}:sequels:${type}:${id}`,
-						client.sequels && (() => client.sequels!(id, type))
-					]
+				? client.sequels && (() => client.sequels!(id, type))
 				: externalId
-					? [
-							`${cacheName(providers, name)}:recs:${type}:${id}`,
-							client.recommendations && (() => client.recommendations!(id, type))
-						]
-					: [
-							`${cacheName(providers, name)}:trending:${type}`,
-							client.trending && (() => client.trending!(type))
-						];
+					? client.recommendations && (() => client.recommendations!(id, type))
+					: client.trending && (() => client.trending!(type));
 	if (!compute) return [];
-	return (await cached(db, key, DAY, compute)) ?? [];
+	return (await cached(db, listKeys.discover(job, providers.language), DAY, compute)) ?? [];
 }
 
 /** A provider's full answer as a light result (for cards). */
@@ -227,7 +216,7 @@ export async function relatedProvider(
 				).map((s) => s.id!)
 			: [];
 	const ids = [...new Set([primary.externalId, ...seasonIds])];
-	const key = `${cacheName(providers, name)}:related:${work.type}:${primary.externalId}`;
+	const key = listKeys.related(work.type, primary.externalId, providers.language);
 	return (
 		(await cached(db, key, DAY, async () => {
 			const [own, links] = await Promise.all([
@@ -253,9 +242,21 @@ export async function personProvider(
 		provider
 	].client;
 	if (!client.person) return null;
-	return cached(db, `${cacheName(providers, provider)}:person:${id}`, DAY, () =>
+	return cached(db, listKeys.person(provider, id, providers.language), DAY, () =>
 		client.person!(id)
 	);
+}
+
+/** Fetches an expired list again (nothing to do when another job did). */
+export async function refreshList(
+	db: Db,
+	providers: Providers,
+	wikidata: ReturnType<typeof createWikidataClient>,
+	{ queue, data }: RefreshListJob
+) {
+	if (queue === QUEUES.discover) await discoverProvider(db, providers, data);
+	else if (queue === QUEUES.person) await personProvider(db, providers, data.provider, data.id);
+	else await relatedProvider(db, providers, wikidata, data.mediaId);
 }
 
 /** The editions of a book (#168), cached a day like every provider answer. */

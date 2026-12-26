@@ -1,8 +1,45 @@
-import { eq, gt, lt, and } from 'drizzle-orm';
+import { and, eq, gt, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import { providerCache } from '../db/schema';
+import type { MediaType, PersonProvider } from './types';
 
 export const DAY = 24 * 60 * 60;
+
+/** The source of each media type, as named in cache keys. */
+export const PROVIDER_OF: Record<MediaType, PersonProvider> = {
+	movie: 'tmdb',
+	tv: 'tmdb',
+	anime: 'anilist',
+	manga: 'anilist',
+	book: 'openlibrary'
+};
+
+/** TMDB's language for a page's locale (#180), French (undefined) unless it is English. */
+export const tmdbLanguage = (locale?: string) => (locale === 'en' ? 'en-US' : undefined);
+
+/** A provider's name in cache keys: TMDB answers differ by language (#180). */
+export const cacheName = (provider: string, language?: string) =>
+	provider === 'tmdb' && language ? `tmdb:${language}` : provider;
+
+/** Keys of the lists the worker stores and the app reads itself (`requestCached`). */
+export const listKeys = {
+	discover: (
+		{ type, externalId, kind }: { type: MediaType; externalId?: string; kind?: string },
+		language?: string
+	) => {
+		const name = cacheName(PROVIDER_OF[type], language);
+		if (kind === 'upcoming') return `${name}:upcoming:${type}`;
+		if (kind === 'sequels') return `${name}:sequels:${type}:${externalId ?? ''}`;
+		return externalId ? `${name}:recs:${type}:${externalId}` : `${name}:trending:${type}`;
+	},
+	related: (type: MediaType, externalId: string, language?: string) =>
+		`${cacheName(PROVIDER_OF[type], language)}:related:${type}:${externalId}`,
+	person: (provider: PersonProvider, id: string, language?: string) =>
+		`${cacheName(provider, language)}:person:${id}`
+};
+
+/** How long those lists stay readable once expired, while a refresh is on its way. */
+const STALE_DAYS = 6;
 
 /**
  * Returns the cached value for `key`, or computes, stores and returns it. Null results are not cached.
@@ -33,11 +70,28 @@ export async function cached<T>(
 	return value;
 }
 
-/** Deletes expired entries; returns how many were removed. */
+/** The stored value for `key`, expired or not (`stale`); null when there is none. */
+export async function readCached<T>(db: Db, key: string) {
+	const [hit] = await db
+		.select({ value: providerCache.value, expiresAt: providerCache.expiresAt })
+		.from(providerCache)
+		.where(eq(providerCache.key, key));
+	return hit ? { value: hit.value as T, stale: hit.expiresAt <= new Date() } : null;
+}
+
+/** Deletes expired entries, the lists of `listKeys` a few days later; returns how many. */
 export async function purgeExpired(db: Db): Promise<number> {
 	const rows = await db
 		.delete(providerCache)
-		.where(lt(providerCache.expiresAt, new Date()))
+		.where(
+			and(
+				lt(providerCache.expiresAt, new Date()),
+				or(
+					sql`${providerCache.key} !~ ':(trending|recs|upcoming|sequels|related|person):'`,
+					lt(providerCache.expiresAt, new Date(Date.now() - STALE_DAYS * DAY * 1000))
+				)
+			)
+		)
 		.returning({ key: providerCache.key });
 	return rows.length;
 }

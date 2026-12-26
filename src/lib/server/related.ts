@@ -3,9 +3,11 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import type { Db } from './db';
 import { libraryEntries, media, mediaExternalIds } from './db/schema';
-import { keyOf, knownIds, oncePerWork, type DiscoverItem } from './discover';
-import { QUEUES, requestJob, type RelatedOutput, type SearchOutput } from './jobs';
+import { discover, keyOf, knownIds, oncePerWork, type DiscoverItem } from './discover';
+import { QUEUES, requestCached, requestJob, type RelatedOutput } from './jobs';
+import { listKeys, PROVIDER_OF, tmdbLanguage } from './providers/cache';
 import { RELATION_KINDS, type RelatedResult } from './providers/types';
+import { requestLocale } from './titles';
 
 export type RelatedWork = DiscoverItem &
 	Pick<RelatedResult, 'relation' | 'position'> & {
@@ -65,7 +67,25 @@ export async function relatedWorks(
 	viewerId: string,
 	timeout = 20000
 ) {
-	const { results } = await requestJob<RelatedOutput>(boss, QUEUES.related, { mediaId }, timeout);
+	const [primary] = await db
+		.select({
+			type: media.type,
+			provider: mediaExternalIds.provider,
+			externalId: mediaExternalIds.externalId
+		})
+		.from(mediaExternalIds)
+		.innerJoin(media, eq(media.id, mediaExternalIds.mediaId))
+		.where(and(eq(mediaExternalIds.mediaId, mediaId), eq(mediaExternalIds.isPrimary, true)));
+	// Another provider's id would name another work in the cache
+	if (!primary || primary.provider !== PROVIDER_OF[primary.type]) return [];
+	const results = await requestCached<RelatedResult[]>(
+		db,
+		boss,
+		{ queue: QUEUES.related, data: { mediaId } },
+		listKeys.related(primary.type, primary.externalId, tmdbLanguage(requestLocale.getStore())),
+		() =>
+			requestJob<RelatedOutput>(boss, QUEUES.related, { mediaId }, timeout).then((o) => o.results)
+	);
 	const known = await knownIds(db, results);
 	const entries = await entriesOf(db, viewerId, [...new Set(known.values())]);
 	return arrangeRelated(results, mediaId, known, entries);
@@ -83,7 +103,7 @@ export async function similarWorks(db: Db, boss: PgBoss, mediaId: number, viewer
 		.where(and(eq(mediaExternalIds.mediaId, mediaId), eq(mediaExternalIds.isPrimary, true)));
 	if (!primary) return [];
 	const { type } = primary;
-	const { results } = await requestJob<SearchOutput>(boss, QUEUES.discover, {
+	const results = await discover(db, boss, {
 		type,
 		externalId: primary.externalId
 	});

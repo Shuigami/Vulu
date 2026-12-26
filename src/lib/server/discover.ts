@@ -1,6 +1,6 @@
 // Home page discovery: provider trending, recommendations from what the user liked,
 // and what is popular among Vulu members. Providers are reached through the worker.
-import { titleSql } from './titles';
+import { requestLocale, titleSql } from './titles';
 import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { messages, type Locale } from '../i18n';
@@ -16,8 +16,16 @@ import {
 	seasons,
 	users
 } from './db/schema';
-import { QUEUES, requestJob, type DiscoverJob, type PersonOutput, type SearchOutput } from './jobs';
-import type { Credits, PersonProvider, SearchResult } from './providers/types';
+import {
+	QUEUES,
+	requestCached,
+	requestJob,
+	type DiscoverJob,
+	type PersonOutput,
+	type SearchOutput
+} from './jobs';
+import { listKeys, PROVIDER_OF, tmdbLanguage } from './providers/cache';
+import type { Credits, Person, PersonProvider, SearchResult } from './providers/types';
 import { visibleTo } from './social';
 
 /** A provider result, linked to the catalogue when Vulu already has it. */
@@ -60,12 +68,28 @@ export async function knownIds(db: Db, results: SearchResult[]) {
 	return new Map(rows.map((r) => [keyOf(r), r.mediaId]));
 }
 
-const discover = (boss: PgBoss, job: DiscoverJob) =>
-	requestJob<SearchOutput>(boss, QUEUES.discover, job).then((o) => o.results);
+/** A provider list, from the cache when it has one (an old one is refreshed behind it). */
+export const discover = (db: Db, boss: PgBoss, job: DiscoverJob) =>
+	requestCached<SearchResult[]>(
+		db,
+		boss,
+		{ queue: QUEUES.discover, data: job },
+		listKeys.discover(job, tmdbLanguage(requestLocale.getStore())),
+		() => requestJob<SearchOutput>(boss, QUEUES.discover, job).then((o) => o.results)
+	);
+
+const person = (db: Db, boss: PgBoss, job: { provider: PersonProvider; id: string }) =>
+	requestCached<Person | null>(
+		db,
+		boss,
+		{ queue: QUEUES.person, data: job },
+		listKeys.person(job.provider, job.id, tmdbLanguage(requestLocale.getStore())),
+		() => requestJob<PersonOutput>(boss, QUEUES.person, job).then((o) => o.person)
+	);
 
 /** Trending works of one type. */
 export async function trending(db: Db, boss: PgBoss, type: MediaType) {
-	const list = (await discover(boss, { type })).filter((r) => !r.isAdult).slice(0, 18);
+	const list = (await discover(db, boss, { type })).filter((r) => !r.isAdult).slice(0, 18);
 	const known = await knownIds(db, list);
 	return oncePerWork(
 		list.map((r): DiscoverItem => ({ ...r, mediaId: known.get(keyOf(r)) ?? null }))
@@ -221,7 +245,7 @@ export function seedWeight(
 					: 0.8;
 	return liked * 0.5 ** (days / HALF_LIFE_DAYS);
 }
-// Each seed is one provider request, cached a day: 20 a day at most per member
+// Cached a day each: one TMDB request per seed, AniList's grouped into one
 const SEEDS = 20;
 /** Of them, the works watched last, always in. */
 const RECENT_SEEDS = 10;
@@ -303,7 +327,9 @@ export async function recommendations(db: Db, boss: PgBoss, userId: string, now 
 	if (!seeds.length) return [];
 
 	const ask = (list: { type: MediaType; externalId: string }[]) =>
-		Promise.allSettled(list.map((s) => discover(boss, { type: s.type, externalId: s.externalId })));
+		Promise.allSettled(
+			list.map((s) => discover(db, boss, { type: s.type, externalId: s.externalId }))
+		);
 	const [liked, bad] = await Promise.all([ask(seeds), ask(disliked)]);
 	const results = (r: (typeof liked)[number]) => (r.status === 'fulfilled' ? r.value : []);
 	// The seed watched last counts 1, the others in proportion
@@ -374,13 +400,6 @@ export function popularOnVulu(db: Db, viewerId: string, limit = 12) {
 const UPCOMING_TYPES: MediaType[] = ['movie', 'tv', 'anime', 'manga'];
 /** Crew roles that make someone's next work worth showing (#166). */
 const MAKERS = ['director', 'creator', 'author', 'story'];
-const PERSON_PROVIDER: Record<MediaType, PersonProvider> = {
-	movie: 'tmdb',
-	tv: 'tmdb',
-	anime: 'anilist',
-	manga: 'anilist',
-	book: 'openlibrary'
-};
 
 /** Not out yet on `today` ("2026-12-17"); a work without any date only counts when `dateless`. */
 export function notOutYet(
@@ -500,7 +519,7 @@ export async function comingSoon(db: Db, boss: PgBoss, userId: string | null, lo
 	for (const w of liked)
 		for (const p of w.credits?.crew ?? [])
 			if (p.id && p.roles.some((r) => MAKERS.includes(r))) {
-				const provider = PERSON_PROVIDER[w.type];
+				const provider = PROVIDER_OF[w.type];
 				const key = `${provider}:${p.id}`;
 				const seen = people.get(key);
 				if (seen) seen.n++;
@@ -516,17 +535,19 @@ export async function comingSoon(db: Db, boss: PgBoss, userId: string | null, lo
 	const [sequels, works, popular] = await Promise.all([
 		Promise.all(
 			sequelSeeds.map((w) =>
-				discover(boss, { type: w.type, externalId: w.externalId, kind: 'sequels' }).catch(none)
+				discover(db, boss, { type: w.type, externalId: w.externalId, kind: 'sequels' }).catch(none)
 			)
 		),
 		Promise.all(
 			makers.map((p) =>
-				requestJob<PersonOutput>(boss, QUEUES.person, { provider: p.provider, id: p.id })
-					.then((o) => o.person?.works ?? [])
+				person(db, boss, { provider: p.provider, id: p.id })
+					.then((found) => found?.works ?? [])
 					.catch(none)
 			)
 		),
-		Promise.all(upcomingTypes.map((type) => discover(boss, { type, kind: 'upcoming' }).catch(none)))
+		Promise.all(
+			upcomingTypes.map((type) => discover(db, boss, { type, kind: 'upcoming' }).catch(none))
+		)
 	]);
 	const sources: Source[] = [
 		...sequels.map((results, i) => ({ results, dateless: true, sequelOf: sequelSeeds[i].title })),

@@ -5,14 +5,18 @@ export const USER_AGENT = 'Vulu (https://github.com/Shuigami/Vulu)';
 
 export type Fetch = typeof fetch;
 
-/** Spaces request starts so that at most `perMinute` requests start per minute. */
-export function createRateLimiter(perMinute: number) {
+/**
+ * Spaces request starts: `perMinute` a minute, the first `burst` of them at once after a quiet
+ * spell (so at most `perMinute + burst` in any one minute).
+ */
+export function createRateLimiter(perMinute: number, burst = 1) {
 	const interval = 60_000 / perMinute;
 	let next = 0;
 	return async function wait(): Promise<void> {
 		const now = Date.now();
-		const at = Math.max(now, next);
-		next = at + interval;
+		next = Math.max(now, next);
+		const at = next - (burst - 1) * interval;
+		next += interval;
 		if (at > now) await new Promise((r) => setTimeout(r, at - now));
 	};
 }
