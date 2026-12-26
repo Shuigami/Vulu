@@ -1,10 +1,12 @@
 // pg-boss queues shared by the app (senders) and the worker (handlers).
 import type { Locale } from '../i18n';
 import type { PgBoss } from 'pg-boss';
+import type { Db } from './db';
 import type { MalItem } from './imports/mal';
 import { requestLocale } from './titles';
 import type { JellyfinEvent } from './jellyfin';
 import type { ImportItem } from './imports/types';
+import { readCached } from './providers/cache';
 import type {
 	BookEdition,
 	MediaType,
@@ -36,7 +38,8 @@ export const QUEUES = {
 	imdbRatings: 'imdb-ratings',
 	related: 'provider-related',
 	editions: 'provider-editions',
-	watch: 'provider-watch'
+	watch: 'provider-watch',
+	refreshList: 'list-refresh'
 } as const;
 
 export type SearchJob = { type: MediaType; query: string };
@@ -74,6 +77,11 @@ export type WatchOutput = { providers: WatchProviders | null };
 /** Works related to a catalogue work (#173). */
 export type RelatedJob = { mediaId: number };
 export type RelatedOutput = { results: RelatedResult[] };
+/** An expired list to fetch again, already served to the page: the job that asks for it. */
+export type RefreshListJob =
+	| { queue: typeof QUEUES.discover; data: DiscoverJob & { locale?: Locale } }
+	| { queue: typeof QUEUES.person; data: PersonJob & { locale?: Locale } }
+	| { queue: typeof QUEUES.related; data: RelatedJob & { locale?: Locale } };
 /** One work's ratings from the other sites (#172); without `mediaId`, a batch past the id `after`. */
 export type RatingsJob = { mediaId?: number; after?: number };
 /** Re-imports a batch of works stored without credits (#156), past the id `after`. */
@@ -130,4 +138,32 @@ export async function requestJob<O extends object>(
 		}
 	}
 	throw new Error(`Job ${name} timed out after ${timeoutMs} ms`);
+}
+
+/**
+ * A provider list the worker keeps in `provider_cache` under `key`: read here at once, without a
+ * job. An expired one is served too while the worker refreshes it; only a missing one is waited for.
+ */
+export async function requestCached<T>(
+	db: Db,
+	boss: PgBoss,
+	{ queue, data }: RefreshListJob,
+	key: string,
+	request: () => Promise<T>
+): Promise<T> {
+	const hit = await readCached<T>(db, key);
+	if (!hit) return request();
+	if (hit.stale) {
+		const locale = requestLocale.getStore();
+		// Its own queue, so refreshes never hold the slots of jobs someone waits for; one per key
+		// every five minutes, however many pages ask
+		boss
+			.send(
+				QUEUES.refreshList,
+				{ queue, data: { ...data, ...(locale && { locale }) } },
+				{ retryLimit: 0, singletonKey: key, singletonSeconds: 300 }
+			)
+			.catch((err) => console.error(`[cache] refresh of ${key} not queued`, err));
+	}
+	return hit.value;
 }

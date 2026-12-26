@@ -17,6 +17,7 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
+	import StreamedShelf from '#lib/components/StreamedShelf.svelte';
 	import StartHere from '#lib/components/StartHere.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import Tonight from '#lib/components/Tonight.svelte';
@@ -587,19 +588,15 @@
 
 	{#if !hasLibrary}{@render trendingShelf()}{/if}
 
-	{#await discoveries}
-		<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
-			<h2 id="discover" class="h2">{m.home.discover}</h2>
-			<ShelfSkeleton label={m.home.discoverLoading} noteLines={2} />
-		</section>
-	{:then list}
-		{#if list?.length}
-			<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="discover" class="h2">{m.home.discover}</h2>
-				<MediaShelf items={shelf(list)} label={m.home.discover} />
-			</section>
-		{/if}
-	{/await}
+	{#if data.user}
+		<StreamedShelf
+			id="discover"
+			title={m.home.discover}
+			loading={m.home.discoverLoading}
+			parts={discoveries}
+			items={shelf}
+		/>
+	{/if}
 
 	{#await because then b}
 		{#if b && kept(b.items).length}
@@ -620,26 +617,18 @@
 	{/await}
 
 	{#if data.user}
-		{#await saga}
-			<section aria-labelledby="saga" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="saga" class="h2">{m.home.continueSaga}</h2>
-				<ShelfSkeleton label={m.home.sagaLoading} noteLines={2} />
-			</section>
-		{:then list}
-			{#if list && kept(list).length}
-				<section aria-labelledby="saga" class="flex flex-col gap-2.5 sm:gap-4">
-					<h2 id="saga" class="h2">{m.home.continueSaga}</h2>
-					<MediaShelf
-						items={kept(list).map((r) => ({
-							...r,
-							key: `${r.provider}:${r.externalId}`,
-							note: m.home.sequelOf(r.after)
-						}))}
-						label={m.home.continueSaga}
-					/>
-				</section>
-			{/if}
-		{/await}
+		<StreamedShelf
+			id="saga"
+			title={m.home.continueSaga}
+			loading={m.home.sagaLoading}
+			parts={saga}
+			items={(list) =>
+				kept(list).map((r) => ({
+					...r,
+					key: `${r.provider}:${r.externalId}`,
+					note: m.home.sequelOf(r.after)
+				}))}
+		/>
 	{/if}
 
 	{#if data.planned.length}
@@ -656,27 +645,19 @@
 		</section>
 	{/if}
 
-	{#await comingSoon}
-		<section aria-labelledby="coming-soon" class="flex flex-col gap-2.5 sm:gap-4">
-			<h2 id="coming-soon" class="h2">{m.home.comingSoon}</h2>
-			<ShelfSkeleton label={m.home.comingSoonLoading} noteLines={2} />
-		</section>
-	{:then list}
-		{#if list?.length}
-			<section aria-labelledby="coming-soon" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="coming-soon" class="h2">{m.home.comingSoon}</h2>
-				<MediaShelf
-					items={list.map((r) => ({
-						...r,
-						key: `${r.provider}:${r.externalId}`,
-						badge: r.release,
-						note: r.sequelOf ? m.home.sequelOf(r.sequelOf) : r.by ? m.home.by(r.by) : undefined
-					}))}
-					label={m.home.comingSoon}
-				/>
-			</section>
-		{/if}
-	{/await}
+	<StreamedShelf
+		id="coming-soon"
+		title={m.home.comingSoon}
+		loading={m.home.comingSoonLoading}
+		parts={comingSoon}
+		items={(list) =>
+			list.map((r) => ({
+				...r,
+				key: `${r.provider}:${r.externalId}`,
+				badge: r.release,
+				note: r.sequelOf ? m.home.sequelOf(r.sequelOf) : r.by ? m.home.by(r.by) : undefined
+			}))}
+	/>
 
 	{#if hasLibrary}{@render trendingShelf()}{/if}
 

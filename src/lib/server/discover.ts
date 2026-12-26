@@ -1,6 +1,6 @@
 // Home page discovery: provider trending, recommendations from what the user liked,
 // and what is popular among Vulu members. Providers are reached through the worker.
-import { titleSql } from './titles';
+import { requestLocale, titleSql } from './titles';
 import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { messages, type Locale } from '../i18n';
@@ -16,8 +16,16 @@ import {
 	seasons,
 	users
 } from './db/schema';
-import { QUEUES, requestJob, type DiscoverJob, type PersonOutput, type SearchOutput } from './jobs';
-import type { Credits, PersonProvider, SearchResult } from './providers/types';
+import {
+	QUEUES,
+	requestCached,
+	requestJob,
+	type DiscoverJob,
+	type PersonOutput,
+	type SearchOutput
+} from './jobs';
+import { listKeys, PROVIDER_OF, tmdbLanguage } from './providers/cache';
+import type { Credits, Person, PersonProvider, SearchResult } from './providers/types';
 import { visibleTo } from './social';
 
 /** A provider result, linked to the catalogue when Vulu already has it. */
@@ -60,12 +68,28 @@ export async function knownIds(db: Db, results: SearchResult[]) {
 	return new Map(rows.map((r) => [keyOf(r), r.mediaId]));
 }
 
-const discover = (boss: PgBoss, job: DiscoverJob) =>
-	requestJob<SearchOutput>(boss, QUEUES.discover, job).then((o) => o.results);
+/** A provider list, from the cache when it has one (an old one is refreshed behind it). */
+export const discover = (db: Db, boss: PgBoss, job: DiscoverJob) =>
+	requestCached<SearchResult[]>(
+		db,
+		boss,
+		{ queue: QUEUES.discover, data: job },
+		listKeys.discover(job, tmdbLanguage(requestLocale.getStore())),
+		() => requestJob<SearchOutput>(boss, QUEUES.discover, job).then((o) => o.results)
+	);
+
+const person = (db: Db, boss: PgBoss, job: { provider: PersonProvider; id: string }) =>
+	requestCached<Person | null>(
+		db,
+		boss,
+		{ queue: QUEUES.person, data: job },
+		listKeys.person(job.provider, job.id, tmdbLanguage(requestLocale.getStore())),
+		() => requestJob<PersonOutput>(boss, QUEUES.person, job).then((o) => o.person)
+	);
 
 /** Trending works of one type. */
 export async function trending(db: Db, boss: PgBoss, type: MediaType) {
-	const list = (await discover(boss, { type })).filter((r) => !r.isAdult).slice(0, 18);
+	const list = (await discover(db, boss, { type })).filter((r) => !r.isAdult).slice(0, 18);
 	const known = await knownIds(db, list);
 	return oncePerWork(
 		list.map((r): DiscoverItem => ({ ...r, mediaId: known.get(keyOf(r)) ?? null }))
@@ -221,7 +245,7 @@ export function seedWeight(
 					: 0.8;
 	return liked * 0.5 ** (days / HALF_LIFE_DAYS);
 }
-// Each seed is one provider request, cached a day: 20 a day at most per member
+// Cached a day each: one TMDB request per seed, AniList's grouped into one
 const SEEDS = 20;
 /** Of them, the works watched last, always in. */
 const RECENT_SEEDS = 10;
@@ -246,8 +270,32 @@ export function pickSeeds<T extends { lastSeen: Date; weight: number }>(
  * few others drawn each day (`pickSeeds`), weighted by how recently each was watched; lowered
  * when works they dropped or rated low recommend them too, at most 4 per seed, without works
  * they have or set aside. Books have none (Open Library has no recommendations).
+ *
+ * Two lists for `StreamedShelf`: the full one, and what had arrived after `EARLY_MS` when some
+ * provider is slower than that (else empty).
  */
-export async function recommendations(db: Db, boss: PgBoss, userId: string, now = new Date()) {
+export function recommendations(
+	db: Db,
+	boss: Promise<PgBoss>,
+	userId: string,
+	now = new Date()
+): Promise<DiscoverItem[]>[] {
+	const asked = boss.then((b) => askSeeds(db, b, userId, now));
+	return [
+		asked.then(async ({ all, rank }) => {
+			await all;
+			return rank();
+		}),
+		asked.then(async ({ all, rank }) => {
+			const late = new Promise<boolean>((r) => setTimeout(r, EARLY_MS, true));
+			return (await Promise.race([all.then(() => false), late])) ? rank() : [];
+		})
+	];
+}
+const EARLY_MS = 1500;
+
+/** Asks for the seeds' recommendations: `all` once answered, `rank` the shelf from those so far. */
+async function askSeeds(db: Db, boss: PgBoss, userId: string, now: Date) {
 	const seedOf = {
 		title: titleSql(),
 		type: media.type,
@@ -300,21 +348,38 @@ export async function recommendations(db: Db, boss: PgBoss, userId: string, now 
 		candidates.map((c) => ({ ...c, weight: seedWeight(c, now) })),
 		`${userId}:${dayKey(now)}`
 	);
-	if (!seeds.length) return [];
+	// Each list is filled as its answer comes, left empty when it fails
+	const ask = (list: { type: MediaType; externalId: string }[]) => {
+		const results: SearchResult[][] = list.map(() => []);
+		const all = Promise.allSettled(
+			list.map(async (s, i) => {
+				results[i] = await discover(db, boss, { type: s.type, externalId: s.externalId });
+			})
+		);
+		return { results, all };
+	};
+	const liked = ask(seeds);
+	const bad = ask(disliked);
+	const rank = () => rankSeeds(db, userId, seeds, liked.results, bad.results);
+	return { all: Promise.all([liked.all, bad.all]), rank };
+}
 
-	const ask = (list: { type: MediaType; externalId: string }[]) =>
-		Promise.allSettled(list.map((s) => discover(boss, { type: s.type, externalId: s.externalId })));
-	const [liked, bad] = await Promise.all([ask(seeds), ask(disliked)]);
-	const results = (r: (typeof liked)[number]) => (r.status === 'fulfilled' ? r.value : []);
+async function rankSeeds(
+	db: Db,
+	userId: string,
+	seeds: { title: string; type: MediaType; weight: number }[],
+	liked: SearchResult[][],
+	bad: SearchResult[][]
+) {
 	// The seed watched last counts 1, the others in proportion
 	const top = Math.max(...seeds.map((s) => s.weight));
 	const lists = seeds.map((s, i) => ({
 		seed: s.title,
 		seedType: s.type,
-		results: results(liked[i]),
+		results: liked[i],
 		weight: top > 0 ? s.weight / top : 1
 	}));
-	const negative = new Set(bad.flatMap((r) => results(r).map(keyOf)));
+	const negative = new Set(bad.flat().map(keyOf));
 
 	// Leave out what the user already has, or set aside
 	const known = await knownIds(
@@ -374,13 +439,6 @@ export function popularOnVulu(db: Db, viewerId: string, limit = 12) {
 const UPCOMING_TYPES: MediaType[] = ['movie', 'tv', 'anime', 'manga'];
 /** Crew roles that make someone's next work worth showing (#166). */
 const MAKERS = ['director', 'creator', 'author', 'story'];
-const PERSON_PROVIDER: Record<MediaType, PersonProvider> = {
-	movie: 'tmdb',
-	tv: 'tmdb',
-	anime: 'anilist',
-	manga: 'anilist',
-	book: 'openlibrary'
-};
 
 /** Not out yet on `today` ("2026-12-17"); a work without any date only counts when `dateless`. */
 export function notOutYet(
@@ -443,9 +501,78 @@ const roundRobin = <T>(lists: T[][]) =>
  * (film sequels, AniList sequels and adaptations), new works of the people behind them, then
  * the providers' popular upcoming works, the member's most tracked types first. Signed out:
  * the popular ones only. Works in the library (muted ones too) are left out.
+ *
+ * One list per source, best first, for `StreamedShelf`: Open Library often takes 5 s or more, and
+ * must not hold the others.
  */
-export async function comingSoon(db: Db, boss: PgBoss, userId: string | null, locale: Locale) {
+export function comingSoon(
+	db: Db,
+	boss: Promise<PgBoss>,
+	userId: string | null,
+	locale: Locale
+): Promise<ComingSoonItem[]>[] {
 	const today = dayKey(new Date());
+	const seeds = comingSoonSeeds(db, userId);
+	const shelf = async (sources: Source[]) => {
+		const picked = pickComingSoon(sources, today);
+		const known = await knownIds(db, picked);
+		const owned = userId ? await ownedKeys(db, userId, known) : new Set<string>();
+		return oncePerWork(
+			picked
+				.filter((r) => !owned.has(keyOf(r)))
+				.map((r): ComingSoonItem => ({
+					...r,
+					mediaId: known.get(keyOf(r)) ?? null,
+					release: releaseWhen(r.releaseDate || (r.year ? String(r.year) : null), today, locale)
+				}))
+		).slice(0, 18);
+	};
+	const none = () => [] as SearchResult[];
+	const sequels = async () => {
+		const [b, { sequelSeeds }] = await Promise.all([boss, seeds]);
+		return shelf(
+			await Promise.all(
+				sequelSeeds.map(async (w) => ({
+					results: await discover(db, b, {
+						type: w.type,
+						externalId: w.externalId,
+						kind: 'sequels'
+					}).catch(none),
+					dateless: true,
+					sequelOf: w.title
+				}))
+			)
+		);
+	};
+	const works = async (books: boolean) => {
+		const [b, { makers }] = await Promise.all([boss, seeds]);
+		return shelf(
+			await Promise.all(
+				makers
+					.filter((p) => (p.provider === 'openlibrary') === books)
+					.map(async (p) => ({
+						results: await person(db, b, { provider: p.provider, id: p.id })
+							.then((found) => found?.works ?? [])
+							.catch(none),
+						// Undated works on someone's page may be old ones the provider never dated
+						dateless: false,
+						by: p.name
+					}))
+			)
+		);
+	};
+	const popular = async () => {
+		const [b, { upcomingTypes }] = await Promise.all([boss, seeds]);
+		const lists = await Promise.all(
+			upcomingTypes.map((type) => discover(db, b, { type, kind: 'upcoming' }).catch(none))
+		);
+		return shelf([{ results: roundRobin(lists), dateless: true }]);
+	};
+	return [sequels(), works(false), works(true), popular()];
+}
+
+/** What "Coming soon" starts from: the member's liked works, the people behind them, their types. */
+async function comingSoonSeeds(db: Db, userId: string | null) {
 	const liked = userId
 		? await db
 				.select({
@@ -500,7 +627,7 @@ export async function comingSoon(db: Db, boss: PgBoss, userId: string | null, lo
 	for (const w of liked)
 		for (const p of w.credits?.crew ?? [])
 			if (p.id && p.roles.some((r) => MAKERS.includes(r))) {
-				const provider = PERSON_PROVIDER[w.type];
+				const provider = PROVIDER_OF[w.type];
 				const key = `${provider}:${p.id}`;
 				const seen = people.get(key);
 				if (seen) seen.n++;
@@ -511,40 +638,5 @@ export async function comingSoon(db: Db, boss: PgBoss, userId: string | null, lo
 	const upcomingTypes = [...new Set([...types, ...UPCOMING_TYPES])].filter((t) =>
 		UPCOMING_TYPES.includes(t)
 	);
-
-	const none = () => [] as SearchResult[];
-	const [sequels, works, popular] = await Promise.all([
-		Promise.all(
-			sequelSeeds.map((w) =>
-				discover(boss, { type: w.type, externalId: w.externalId, kind: 'sequels' }).catch(none)
-			)
-		),
-		Promise.all(
-			makers.map((p) =>
-				requestJob<PersonOutput>(boss, QUEUES.person, { provider: p.provider, id: p.id })
-					.then((o) => o.person?.works ?? [])
-					.catch(none)
-			)
-		),
-		Promise.all(upcomingTypes.map((type) => discover(boss, { type, kind: 'upcoming' }).catch(none)))
-	]);
-	const sources: Source[] = [
-		...sequels.map((results, i) => ({ results, dateless: true, sequelOf: sequelSeeds[i].title })),
-		// Undated works on someone's page may be old ones the provider never dated
-		...works.map((results, i) => ({ results, dateless: false, by: makers[i].name })),
-		{ results: roundRobin(popular), dateless: true }
-	];
-
-	const picked = pickComingSoon(sources, today);
-	const known = await knownIds(db, picked);
-	const owned = userId ? await ownedKeys(db, userId, known) : new Set<string>();
-	return oncePerWork(
-		picked
-			.filter((r) => !owned.has(keyOf(r)))
-			.map((r): ComingSoonItem => ({
-				...r,
-				mediaId: known.get(keyOf(r)) ?? null,
-				release: releaseWhen(r.releaseDate || (r.year ? String(r.year) : null), today, locale)
-			}))
-	).slice(0, 18);
+	return { sequelSeeds, makers, upcomingTypes };
 }

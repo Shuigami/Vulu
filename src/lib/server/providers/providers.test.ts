@@ -24,6 +24,15 @@ function fakeFetch(routes: [string, () => Response][]) {
 }
 
 describe('http', () => {
+	it('lets a burst through at once, then spaces requests', async () => {
+		const wait = createRateLimiter(1200, 3); // one every 50 ms
+		const start = Date.now();
+		await Promise.all([wait(), wait(), wait()]);
+		expect(Date.now() - start).toBeLessThan(40);
+		await Promise.all([wait(), wait()]);
+		expect(Date.now() - start).toBeGreaterThanOrEqual(95);
+	});
+
 	it('spaces requests according to the rate limit', async () => {
 		const wait = createRateLimiter(1200); // one every 50 ms
 		const start = Date.now();
@@ -770,10 +779,15 @@ describe('trending and recommendations', () => {
 				() =>
 					json({
 						data: {
-							Media: {
-								recommendations: {
-									nodes: [{ mediaRecommendation: null }, { mediaRecommendation: m }]
-								}
+							Page: {
+								media: [
+									{
+										id: 154587,
+										recommendations: {
+											nodes: [{ mediaRecommendation: null }, { mediaRecommendation: m }]
+										}
+									}
+								]
 							}
 						}
 					})
@@ -783,6 +797,79 @@ describe('trending and recommendations', () => {
 		expect(await client.recommendations!('154587', 'anime')).toMatchObject([
 			{ provider: 'anilist', externalId: '5114', type: 'anime', title: 'Fullmetal Alchemist' }
 		]);
+	});
+
+	it('AniList: lookups made together share a request, 50 ids at most', async () => {
+		const asked: number[][] = [];
+		const fetch: Fetch = async (_url, init) => {
+			const { ids } = JSON.parse(String(init?.body)).variables as { ids: number[] };
+			asked.push(ids);
+			// Each work recommends the one numbered 1000 higher; 7 is unknown to AniList
+			const media = ids
+				.filter((id) => id !== 7)
+				.map((id) => ({
+					id,
+					recommendations: {
+						nodes: [
+							{
+								mediaRecommendation: {
+									id: id + 1000,
+									type: 'ANIME',
+									title: { romaji: 'x' },
+									startDate: { year: 2020 }
+								}
+							}
+						]
+					}
+				}))
+				.reverse();
+			return json({ data: { Page: { media } } });
+		};
+		const client = createAniListClient({ fetch, limiter: noWait });
+		const ids = Array.from({ length: 60 }, (_, i) => i + 1);
+		const lists = await Promise.all([
+			...ids.map((id) => client.recommendations!(String(id), id % 2 ? 'anime' : 'manga')),
+			client.recommendations!('1', 'anime')
+		]);
+		expect(asked.map((a) => a.length)).toEqual([50, 11]);
+		expect(lists.map((l) => l[0]?.externalId)).toEqual([
+			...ids.map((id) => (id === 7 ? undefined : String(id + 1000))),
+			'1001'
+		]);
+		// A later lookup asks again
+		await client.recommendations!('2', 'manga');
+		expect(asked.at(-1)).toEqual([2]);
+	});
+
+	it('AniList: a batch takes lookups until the rate limiter lets it start', async () => {
+		const asked: number[][] = [];
+		const fetch: Fetch = async (_url, init) => {
+			asked.push(JSON.parse(String(init?.body)).variables.ids);
+			return json({ data: { Page: { media: [] } } });
+		};
+		let start = () => {};
+		const turn = new Promise<void>((r) => (start = r));
+		let waits = 0;
+		const limiter = () => (waits++, turn);
+		const client = createAniListClient({ fetch, limiter });
+		const first = client.recommendations!('1', 'anime');
+		await expect.poll(() => waits).toBe(1);
+		const late = client.recommendations!('2', 'anime');
+		start();
+		await Promise.all([first, late]);
+		expect(asked).toEqual([[1, 2]]);
+		expect(waits).toBe(1);
+	});
+
+	it('AniList: a failed batch fails each of its lookups, not the next one', async () => {
+		let status = 400;
+		const fetch: Fetch = async () => json({ data: { Page: { media: [] } } }, status);
+		const client = createAniListClient({ fetch, limiter: noWait });
+		const ask = () =>
+			Promise.allSettled(['1', '2'].map((id) => client.recommendations!(id, 'anime')));
+		expect((await ask()).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+		status = 200;
+		expect((await ask()).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
 	});
 
 	it("TMDB: upcoming works and a film's collection (#166)", async () => {
@@ -829,6 +916,7 @@ describe('trending and recommendations', () => {
 							Page: {
 								media: [
 									{
+										id: 1,
 										type: 'MANGA',
 										startDate: { year: 2010 },
 										relations: {
@@ -869,6 +957,7 @@ describe('trending and recommendations', () => {
 			isAdult: false
 		});
 		const season = (id: number, year: number, edges: object[]) => ({
+			id,
 			type: 'ANIME',
 			startDate: { year },
 			relations: { edges }
@@ -1136,26 +1225,31 @@ describe('person pages (#159) and episode credits (#160)', () => {
 				() =>
 					json({
 						data: {
-							Staff: {
-								name: { full: 'Atsumi Tanezaki' },
-								image: { large: 'https://img/large.jpg' },
-								description: 'Voice actress.',
-								dateOfBirth: { year: 1989, month: 9, day: 27 },
-								staffMedia: {
-									edges: [
-										{ staffRole: 'Theme Song Performance', node: media(1, 2020) },
-										{ staffRole: 'Director', node: media(2, 2022) }
-									]
-								},
-								characterMedia: {
-									edges: [
-										{
-											characters: [{ name: { full: 'Frieren' } }],
-											node: media(154587, 2023)
+							Page: {
+								staff: [
+									{
+										id: 95869,
+										name: { full: 'Atsumi Tanezaki' },
+										image: { large: 'https://img/large.jpg' },
+										description: 'Voice actress.',
+										dateOfBirth: { year: 1989, month: 9, day: 27 },
+										staffMedia: {
+											edges: [
+												{ staffRole: 'Theme Song Performance', node: media(1, 2020) },
+												{ staffRole: 'Director', node: media(2, 2022) }
+											]
 										},
-										{ characters: [null], node: media(3, 2019, { isAdult: true }) }
-									]
-								}
+										characterMedia: {
+											edges: [
+												{
+													characters: [{ name: { full: 'Frieren' } }],
+													node: media(154587, 2023)
+												},
+												{ characters: [null], node: media(3, 2019, { isAdult: true }) }
+											]
+										}
+									}
+								]
 							}
 						}
 					})

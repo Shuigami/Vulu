@@ -1,8 +1,16 @@
 // Test data, written with the app's own server code (library changes through updateEntry).
 // Every name carries a unique suffix, so tests run in parallel on a reused database.
 import { expect, test, type Page } from '@playwright/test';
+import { PgBoss } from 'pg-boss';
 import { createDb } from '../src/lib/server/db/index.ts';
-import { episodes, media, mediaTitles, seasons } from '../src/lib/server/db/schema.ts';
+import {
+	episodes,
+	media,
+	mediaExternalIds,
+	mediaTitles,
+	providerCache,
+	seasons
+} from '../src/lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
 
@@ -85,4 +93,66 @@ export async function seedEpisodes(mediaId: number, count: number) {
 		)
 		.returning({ id: episodes.id });
 	return rows.map((r) => r.id);
+}
+
+/** Someone's page as the worker stores it: `count` works not out yet. */
+const person = (provider: 'tmdb' | 'openlibrary', title: string, count: number) => ({
+	name: title,
+	image: null,
+	bio: null,
+	birthday: null,
+	works: Array.from({ length: count }, (_, i) => ({
+		provider,
+		externalId: `${title} ${i + 1}`,
+		type: provider === 'tmdb' ? 'movie' : 'book',
+		title: `${title} ${i + 1}`,
+		originalTitle: null,
+		year: 2099,
+		releaseDate: '2099',
+		posterUrl: null,
+		isAdult: false,
+		role: provider === 'tmdb' ? 'director' : 'author',
+		character: null
+	}))
+});
+
+/** Gives a work its provider id and its maker, whose id is `maker`. */
+export async function seedMaker(mediaId: number, provider: 'tmdb' | 'openlibrary', maker: string) {
+	await db
+		.insert(mediaExternalIds)
+		.values({ mediaId, provider, externalId: `e2e-${maker}`, isPrimary: true });
+	const roles = [provider === 'tmdb' ? 'director' : 'author'];
+	const crew = [{ id: maker, name: maker, image: null, roles }];
+	await db
+		.update(media)
+		.set({ extra: { credits: { v: 2, crew, cast: [] } } })
+		.where(eq(media.id, mediaId));
+}
+
+/** An author's page already in the provider cache. */
+export const cacheAuthor = (id: string, title: string, count: number) =>
+	db.insert(providerCache).values({
+		key: `openlibrary:person:${id}`,
+		value: person('openlibrary', title, count),
+		expiresAt: new Date(Date.now() + 3600_000)
+	});
+
+/** Stands in for the worker: jobs of the home page can be sent, none is answered by itself. */
+export async function startQueues() {
+	const boss = new PgBoss(process.env.DATABASE_URL!);
+	await boss.start();
+	await boss.createQueue('provider-person');
+	return {
+		/** Answers the page's job for the film maker `id`. */
+		async answerMaker(id: string, title: string, count: number) {
+			const [job] = await boss.findJobs('provider-person', { data: { id } });
+			await boss.complete(
+				'provider-person',
+				job.id,
+				{ person: person('tmdb', title, count) },
+				{ includeQueued: true }
+			);
+		},
+		stop: () => boss.stop({ graceful: false })
+	};
 }

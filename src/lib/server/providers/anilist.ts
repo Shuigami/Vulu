@@ -424,23 +424,69 @@ const SERIES_FORMATS = ['TV', 'TV_SHORT', 'ONA'];
 const ANY_FORMATS = [...SERIES_FORMATS, 'MOVIE', 'OVA', 'SPECIAL'];
 const MAX_SEASONS = 30;
 
+/** The most ids of one page, so of one request. */
+const BATCH_MAX = 50;
+const BATCH_MS = 100;
+
+/**
+ * Lookups by id share one request (a home page asks for dozens at once): those made within
+ * `BATCH_MS`, and until the rate limiter lets the request start. AniList counts an `id_in` page as
+ * one request, but every aliased field as one.
+ */
+function batched<T extends { id: number }>(
+	limiter: RateLimiter,
+	load: (ids: number[], limiter: RateLimiter) => Promise<T[]>
+) {
+	type Batch = { ids: Set<number>; rows: Promise<Map<number, T>> };
+	let open: Batch | null = null;
+	return async (id: string): Promise<T | null> => {
+		const n = Number(id);
+		if (!Number.isInteger(n)) return null;
+		if (!open || open.ids.size >= BATCH_MAX) {
+			const ids = new Set<number>();
+			const batch: Batch = {
+				ids,
+				rows: new Promise((r) => setTimeout(r, BATCH_MS)).then(async () => {
+					await limiter();
+					if (open === batch) open = null;
+					// This wait was the first attempt's; only retries wait again
+					let waited = true;
+					const retries = async () => {
+						if (!waited) await limiter();
+						waited = false;
+					};
+					return new Map((await load([...ids], retries)).map((row) => [row.id, row]));
+				})
+			};
+			open = batch;
+		}
+		open.ids.add(n);
+		return (await open.rows).get(n) ?? null;
+	};
+}
+
 export function createAniListClient(
 	opts: { fetch?: Fetch; limiter?: RateLimiter } = {}
 ): AniListClient {
 	const fetch = opts.fetch ?? globalThis.fetch;
-	const limiter = opts.limiter ?? createRateLimiter(30);
+	// AniList allows 30 a minute: 25 and bursts of 5, so a page's few requests start together
+	const limiter = opts.limiter ?? createRateLimiter(25, 5);
 	const searches = new Map<
 		string,
 		Promise<Record<'anime' | 'manga', { media: AniMedia[] }> | null>
 	>();
 
-	async function query<T>(gql: string, variables: Record<string, unknown>): Promise<T | null> {
+	async function query<T>(
+		gql: string,
+		variables: Record<string, unknown>,
+		wait = limiter
+	): Promise<T | null> {
 		const res = await fetchJson<{
 			data: T | null;
 			errors?: { message: string; status?: number }[];
 		}>('anilist', URL, {
 			fetch,
-			limiter,
+			limiter: wait,
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ query: gql, variables })
@@ -457,26 +503,60 @@ export function createAniListClient(
 		throw new Error(`AniList does not handle ${type}`);
 	};
 
-	// The relations of every given entry (a franchise's seasons) in one request, the entries
-	// themselves left out (a season's sequel is the next season of the same work)
-	async function related(ids: string[], type: MediaType): Promise<RelatedResult[]> {
-		type Parent = Pick<AniMedia, 'type' | 'startDate'> & {
-			relations: { edges: { relationType: string; node: AniMedia }[] };
-		};
+	// Anime and manga share one id space, so a batch mixes both
+	type Parent = Pick<AniMedia, 'id' | 'type' | 'startDate'> & {
+		relations: { edges: { relationType: string; node: AniMedia }[] };
+	};
+	const relationsById = batched(limiter, async (ids, wait) => {
 		const data = await query<{ Page: { media: Parent[] } }>(
-			`query ($ids: [Int], $type: MediaType) {
-				Page(perPage: 50) { media(id_in: $ids, type: $type) {
-					type startDate { year month day } relations { edges { relationType node { ${FIELDS} } } }
+			`query ($ids: [Int]) {
+				Page(perPage: ${BATCH_MAX}) { media(id_in: $ids) {
+					id type startDate { year month day } relations { edges { relationType node { ${FIELDS} } } }
 				} }
 			}`,
-			{ ids: ids.map(Number), type: aniType(type) }
+			{ ids },
+			wait
 		);
-		return (data?.Page.media ?? []).flatMap((m) =>
-			m.relations.edges
+		return data?.Page.media ?? [];
+	});
+	type Recommended = {
+		id: number;
+		recommendations: { nodes: { mediaRecommendation: AniMedia | null }[] };
+	};
+	const recommendationsById = batched(limiter, async (ids, wait) => {
+		const data = await query<{ Page: { media: Recommended[] } }>(
+			`query ($ids: [Int]) {
+				Page(perPage: ${BATCH_MAX}) { media(id_in: $ids) {
+					id recommendations(sort: RATING_DESC, perPage: 15) { nodes { mediaRecommendation { ${FIELDS} } } }
+				} }
+			}`,
+			{ ids },
+			wait
+		);
+		return data?.Page.media ?? [];
+	});
+	const staffById = batched(limiter, async (ids, wait) => {
+		const data = await query<{ Page: { staff: (AniStaff & { id: number })[] } }>(
+			`query ($ids: [Int]) {
+				Page(perPage: ${BATCH_MAX}) { staff(id_in: $ids) { id ${STAFF_FIELDS} } }
+			}`,
+			{ ids },
+			wait
+		);
+		return data?.Page.staff ?? [];
+	});
+
+	// The relations of every given entry (a franchise's seasons), the entries themselves left out
+	// (a season's sequel is the next season of the same work)
+	async function related(ids: string[], type: MediaType): Promise<RelatedResult[]> {
+		aniType(type);
+		const parents = await Promise.all(ids.map(relationsById));
+		return parents.flatMap((m) =>
+			(m?.relations.edges ?? [])
 				.filter((e) => RELATIONS[e.relationType] && !ids.includes(String(e.node.id)))
 				.map((e) => ({
 					...toSearchResult(e.node),
-					relation: relationOf(e.relationType, m, e.node)
+					relation: relationOf(e.relationType, m!, e.node)
 				}))
 		);
 	}
@@ -516,17 +596,8 @@ export function createAniListClient(
 		},
 
 		async recommendations(id, type) {
-			const data = await query<{
-				Media: { recommendations: { nodes: { mediaRecommendation: AniMedia | null }[] } };
-			}>(
-				`query ($id: Int, $type: MediaType) {
-					Media(id: $id, type: $type) {
-						recommendations(sort: RATING_DESC, perPage: 15) { nodes { mediaRecommendation { ${FIELDS} } } }
-					}
-				}`,
-				{ id: Number(id), type: aniType(type) }
-			);
-			return (data?.Media.recommendations.nodes ?? [])
+			aniType(type);
+			return ((await recommendationsById(id))?.recommendations.nodes ?? [])
 				.map((n) => n.mediaRecommendation)
 				.filter((m): m is AniMedia => !!m)
 				.map(toSearchResult);
@@ -552,11 +623,8 @@ export function createAniListClient(
 		related,
 
 		async person(id) {
-			const data = await query<{ Staff: AniStaff | null }>(
-				`query ($id: Int) { Staff(id: $id) { ${STAFF_FIELDS} } }`,
-				{ id: Number(id) }
-			);
-			return data?.Staff ? toPerson(data.Staff) : null;
+			const staff = await staffById(id);
+			return staff ? toPerson(staff) : null;
 		},
 
 		async get(id, type) {
