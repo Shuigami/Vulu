@@ -1,13 +1,16 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
 import { expect, test, type Page } from '@playwright/test';
 import {
+	cacheAuthor,
 	seedEpisodes,
 	seedInProgress,
 	seedMedia,
+	seedMaker,
 	seedColor,
 	seedPlanned,
 	seedProgress,
 	signUp,
+	startQueues,
 	unique
 } from './fixtures.ts';
 
@@ -880,4 +883,51 @@ test("a reader's own photo of their book replaces its cover, then is removed", a
 	await page.getByRole('button', { name: 'Remove it' }).click();
 	await expect(page.getByText('Use my photo')).toBeVisible();
 	await expect(page.locator('img[src^="/covers/"]')).toHaveCount(0);
+});
+
+test('a slow list slips into its home shelf without moving the cards on screen', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	const book = await seedMedia('book', `E2E Liked book ${run}`, 300);
+	const film = await seedMedia('movie', `E2E Liked film ${run}`, 1);
+	await seedMaker(book, 'openlibrary', `author-${run}`);
+	await seedMaker(film, 'tmdb', `maker-${run}`);
+	await seedInProgress(user.id, book);
+	await seedInProgress(user.id, film);
+	await cacheAuthor(`author-${run}`, 'Early', 14);
+	const queues = await startQueues();
+	try {
+		// `vite preview` holds a compressed page back until every list has arrived
+		await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
+		// The page is only loaded once every list has arrived
+		await page.goto('/', { waitUntil: 'commit' });
+		const shelf = page.getByRole('region', { name: 'Coming soon' });
+		const titles = async () =>
+			(await shelf.getByRole('listitem').allInnerTexts()).map(
+				(t) => t.match(/(Early|Late) \d+/)?.[0]
+			);
+		await expect(shelf.getByRole('link', { name: 'Early 1 By' })).toBeVisible();
+		await shelf.scrollIntoViewIfNeeded();
+		const place = () => shelf.getByRole('link', { name: 'Early 3 By' }).boundingBox();
+		const [before, box] = [await titles(), await place()];
+		expect(before.length).toBeGreaterThanOrEqual(14);
+		await queues.answerMaker(`maker-${run}`, 'Late', 2);
+		await expect(shelf.getByRole('link', { name: 'Late 1 By' })).toBeAttached();
+		const after = await titles();
+		const at = after.indexOf('Late 1');
+		expect(at).toBeGreaterThan(3);
+		// Beyond the row's edge, yet before the works nobody has seen
+		await expect(shelf.getByRole('link', { name: 'Late 1 By' })).not.toBeInViewport();
+		// A shelf holds 18 works; popular ones may be cached in a reused database
+		expect(after).toEqual(
+			[...before.slice(0, at), 'Late 1', 'Late 2', ...before.slice(at)].slice(0, 18)
+		);
+		expect(await place()).toEqual(box);
+		if (process.env.E2E_SHOTS)
+			await shelf.screenshot({ path: `${process.env.E2E_SHOTS}/coming-soon.png` });
+	} finally {
+		await queues.stop();
+	}
 });

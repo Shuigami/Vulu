@@ -193,17 +193,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 		trending: Object.fromEntries(
 			MEDIA_TYPES.map((type) => [type, quiet(boss.then((b) => trending(db, b, type)))])
 		) as Record<(typeof MEDIA_TYPES)[number], Promise<DiscoverItem[] | null>>,
-		discoveries: userId
-			? quiet(boss.then((b) => recommendations(db, b, userId)))
-			: Promise.resolve(null),
+		discoveries: userId ? recommendations(db, boss, userId).map(quiet) : [],
 		// #176: one liked work's recommendations, and what follows finished works
 		because: userId
 			? quiet(boss.then((b) => becauseYouLiked(db, b, userId)))
 			: Promise.resolve(null),
-		saga: userId ? quiet(boss.then((b) => continueSaga(db, b, userId))) : Promise.resolve(null),
+		saga: userId ? continueSaga(db, boss, userId).map(quiet) : [],
 		planned,
 		// #166: signed out, the providers' popular upcoming works only
-		comingSoon: quiet(boss.then((b) => comingSoon(db, b, userId ?? null, locals.locale))),
+		comingSoon: comingSoon(db, boss, userId ?? null, locals.locale).map(quiet),
 
 		// Ready to watch first (#124): episodes out past the progress; the most recent after that
 		entries: entries

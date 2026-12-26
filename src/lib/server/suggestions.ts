@@ -66,33 +66,32 @@ export async function becauseYouLiked(db: Db, boss: PgBoss, userId: string, now 
 
 /**
  * "Continue the saga": what follows the works the member finished last (sequels, the next parts
- * of a film saga) and is not in their library yet, each with the work it follows.
+ * of a film saga) and is not in their library yet, each with the work it follows. One list per
+ * finished work, for `StreamedShelf`.
  */
-export async function continueSaga(db: Db, boss: PgBoss, userId: string) {
-	const done = await db
+export function continueSaga(db: Db, boss: Promise<PgBoss>, userId: string): Promise<SagaItem[]>[] {
+	const finished = db
 		.select({ mediaId: media.id, title: titleSql(), startDate: media.startDate })
 		.from(libraryEntries)
 		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.status, 'completed')))
 		.orderBy(desc(lastSeenSql))
-		.limit(4);
-	const settled = await Promise.allSettled(
+		.limit(SAGA_WORKS)
+		.then((rows) => rows);
+	const dismissed = dismissedKeys(db, userId);
+	return Array.from({ length: SAGA_WORKS }, async (_, i) => {
+		const [b, done, out] = await Promise.all([boss, finished, dismissed]);
+		const d = done[i];
+		if (!d) return [];
 		// The home page's other provider shelves wait as long (the default job timeout)
-		done.map((d) => relatedWorks(db, boss, d.mediaId, userId, 8000))
-	);
-	const dismissed = await dismissedKeys(db, userId);
-	const items = oncePerWork(
-		done.flatMap((d, i) => {
-			const r = settled[i];
-			if (r.status !== 'fulfilled') return [];
-			return pickNext(r.value, d.startDate).map((w) => ({ ...w, after: d.title }));
-		})
-	).filter(
-		(r, i, all) => !dismissed.has(keyOf(r)) && all.findIndex((o) => keyOf(o) === keyOf(r)) === i
-	);
-	// What comes next is worth a shelf even alone
-	return items.length ? items.slice(0, 18) : null;
+		const related = await relatedWorks(db, b, d.mediaId, userId, 8000);
+		return oncePerWork(
+			pickNext(related, d.startDate).map((w) => ({ ...w, after: d.title }))
+		).filter((r) => !out.has(keyOf(r)));
+	});
 }
+/** The works finished last that the shelf follows. */
+const SAGA_WORKS = 4;
 
 /**
  * Of a finished work's relations, what comes next and is not in the library: sequels, and the
