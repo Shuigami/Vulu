@@ -1929,12 +1929,6 @@
 				</section>
 			{/if}
 
-			{#if shelves?.watch}
-				<WhereToWatch tmdb={shelves.watch} streaming={extra.streaming} />
-			{:else if extra.streaming?.length}
-				<WhereToWatch tmdb={Promise.resolve(null)} streaming={extra.streaming} />
-			{/if}
-
 			{#if shelves}{#await shelves.related}
 					<section aria-labelledby="related-title" class="flex flex-col gap-3.5">
 						<h2 id="related-title" class="h2">{m.media.related}</h2>
@@ -2481,6 +2475,12 @@
 				</section>
 			{/if}
 		{/await}{/if}
+
+	{#if shelves?.watch}
+		<WhereToWatch tmdb={shelves.watch} streaming={extra.streaming} />
+	{:else if extra.streaming?.length}
+		<WhereToWatch tmdb={Promise.resolve(null)} streaming={extra.streaming} />
+	{/if}
 
 	{#if data.ratings.count || data.followed.length || data.reviews.length}
 		<section aria-labelledby="members-title" class="flex flex-col gap-8 border-t border-line pt-10">
