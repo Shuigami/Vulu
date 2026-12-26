@@ -251,9 +251,12 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 		...(override !== undefined && { totalUnitsOverride: override || null }),
 		score: rawScore === '' ? null : fromScale(scoreValue, ratingScale),
 		startedOn,
-		notes: text('notes'),
-		review: text('review'),
-		reviewSpoiler: form.get('reviewSpoiler') === 'on',
+		// Each written in its own place (the actions menu, the rating sheet): only when a form sends it
+		...(form.has('notes') && { notes: text('notes') }),
+		...(form.has('review') && {
+			review: text('review'),
+			reviewSpoiler: form.get('reviewSpoiler') === 'on'
+		}),
 		isFavorite: form.get('isFavorite') === 'on',
 		isPrivate: form.get('isPrivate') === 'on',
 		// Series only (#140): absent elsewhere, so it never changes there
@@ -356,7 +359,15 @@ export const actions: Actions = {
 					eq(libraryEntries.mediaId, parseId(params.id, locals.locale))
 				)
 			);
-		const patch = { score: halves * 10, ...(review && { review }) };
+		// From the media page (`edit`): the review as written, emptied or not, and its spoiler flag;
+		// from the notice after a completion, only a review typed there
+		const patch: EntryPatch = form.has('edit')
+			? {
+					score: halves * 10,
+					review: review || null,
+					reviewSpoiler: form.get('reviewSpoiler') === 'on'
+				}
+			: { score: halves * 10, ...(review && { review }) };
 		if (!entry || !(await updateEntry(db, userId, entry.id, patch)))
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},

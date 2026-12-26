@@ -1,5 +1,5 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
 	seedEpisodes,
 	seedInProgress,
@@ -10,6 +10,16 @@ import {
 	signUp,
 	unique
 } from './fixtures.ts';
+
+/** The media page's "⋯" menu, opened once the page is hydrated (before, the button does nothing). */
+async function openActions(page: Page, title: string) {
+	const menu = page.getByRole('dialog', { name: title });
+	await expect(async () => {
+		await page.getByRole('button', { name: 'More actions' }).click();
+		await expect(menu).toBeVisible({ timeout: 1000 });
+	}).toPass();
+	return menu;
+}
 
 test('signing up lands on the home page, signed in', async ({ page }) => {
 	const username = `e2e_${unique()}`;
@@ -167,6 +177,40 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	);
 });
 
+test('the review is written in the rating sheet, from the tracking card', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `Review ${unique()}`;
+	const mediaId = await seedMedia('movie', title, 1);
+	await seedInProgress(user.id, mediaId);
+	await page.goto(`/media/${mediaId}`);
+	await (await openActions(page, title)).getByRole('button', { name: 'Close' }).click();
+
+	await page.getByRole('button', { name: '✎ Write a review' }).click();
+	const sheet = page.getByRole('dialog', { name: 'My rating and review' });
+	await sheet.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
+	await sheet.getByRole('textbox').fill('A quiet film that stays with you.');
+	await sheet.getByRole('checkbox', { name: /Contains spoilers/ }).check();
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toBeHidden();
+
+	// The card says a review exists
+	await expect(page.getByRole('button', { name: 'My review ›' })).toBeVisible();
+	await expect(page.getByRole('button', { name: '4 stars out of 5', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+
+	// Opened again, filled with it; saving the tracking card keeps it
+	await page.getByRole('button', { name: 'My review ›' }).click();
+	await expect(sheet.getByRole('textbox')).toHaveValue('A quiet film that stays with you.');
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+	const saved = page.waitForResponse((r) => r.url().includes('?/update') && r.ok());
+	await page.getByRole('button', { name: '5 stars out of 5', exact: true }).click();
+	await saved;
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'My review ›' })).toBeVisible();
+});
+
 test('a movie finished on its page is rated on the next page, and can be removed', async ({
 	page
 }) => {
@@ -175,10 +219,12 @@ test('a movie finished on its page is rated on the next page, and can be removed
 	const mediaId = await seedMedia('movie', title, 1);
 	await seedInProgress(user.id, mediaId);
 	await page.goto(`/media/${mediaId}`);
+	// Once the page is hydrated (the "⋯" menu opens), the status menu saves on change
+	await (await openActions(page, title)).getByRole('button', { name: 'Close' }).click();
 
 	// Finished on its own page: the stars are right there, so the rating waits for the next page (#123)
 	const saved = page.waitForResponse((r) => r.url().includes('?/update') && r.ok());
-	await page.locator('label', { hasText: 'Completed' }).click();
+	await page.getByRole('combobox', { name: 'Status' }).selectOption('completed');
 	await saved;
 	const notice = page.getByRole('status').filter({ hasText: 'Rate it' });
 	await expect(notice).toBeHidden();
@@ -189,7 +235,11 @@ test('a movie finished on its page is rated on the next page, and can be removed
 
 	// Removing it stays on the page, which offers to add it again (no toast)
 	await page.goto(`/media/${mediaId}`);
-	await page.getByRole('button', { name: 'Remove' }).first().click();
+	await (
+		await openActions(page, title)
+	)
+		.getByRole('button', { name: 'Remove from my library' })
+		.click();
 	await page.locator('button[formaction="?/remove"]').click();
 	await expect(page.locator('form[action="?/add"]')).toBeVisible();
 	await expect(page.getByRole('status')).not.toContainText('Removed');
@@ -217,7 +267,11 @@ test.describe('on iOS', () => {
 
 		// Removing used to post "?/update" right after "?/remove" (the switch's change event
 		// bubbled to the form saved on change), and the page fell on "Error 204"
-		await page.getByRole('button', { name: 'Remove' }).first().click();
+		await (
+			await openActions(page, title)
+		)
+			.getByRole('button', { name: 'Remove from my library' })
+			.click();
 		await page.locator('button[formaction="?/remove"]').click();
 		await expect(page.locator('form[action="?/add"]')).toBeVisible();
 		await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
@@ -254,7 +308,11 @@ test('new episodes are flagged, and a muted show leaves Continue (#124, #140)', 
 
 	await page.goto(`/media/${id}`);
 	const saved = page.waitForResponse((r) => r.url().includes('?/update') && r.ok());
-	await page.getByText('Not interested any more').first().click();
+	await (
+		await openActions(page, title)
+	)
+		.getByRole('button', { name: 'Not interested any more' })
+		.click();
 	await saved;
 	await expect(page.getByText(/^Not interested: its new episodes/)).toBeVisible();
 	if (process.env.E2E_SHOTS)
