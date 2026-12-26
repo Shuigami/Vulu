@@ -60,7 +60,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ mediaId });
 	}
 	if (!isEntryStatus(body.status)) error(400, m.errors.invalidStatus);
-	const change = await setWorkStatus(db, locals.user.id, mediaId, body.status);
+	const change = await setWorkStatus(
+		db,
+		locals.user.id,
+		mediaId,
+		body.status,
+		body.before === true
+	);
 	if (!change) error(404, m.errors.invalidWork);
 	return json(change);
 };

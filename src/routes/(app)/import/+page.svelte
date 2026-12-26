@@ -17,7 +17,8 @@
 		goodreads: 'Goodreads',
 		letterboxd: 'Letterboxd',
 		mal: 'MyAnimeList',
-		trakt: 'Trakt'
+		trakt: 'Trakt',
+		tvtime: 'TV Time'
 	};
 	// Job statuses, worker errors, and the outcome of the Trakt sign-in (import/trakt callback)
 	const statusText = $derived(m.imports.status);
@@ -131,6 +132,33 @@
 		</label>
 		<button disabled={sending !== null || active} class="mt-auto btn-accent">
 			{m.imports.from('Letterboxd')}
+		</button>
+	</form>
+
+	<form
+		method="post"
+		action="?/tvtime"
+		enctype="multipart/form-data"
+		use:enhance={submit('tvtime')}
+		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
+	>
+		<h2 class="h2">TV Time</h2>
+		<p class="text-sm text-muted">
+			{m.imports.tvtimeHelp}
+		</p>
+		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
+			{m.imports.exportFile}
+			<input
+				name="file"
+				type="file"
+				accept=".zip,.csv"
+				multiple
+				required
+				class="w-full min-w-0 text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface-2 file:px-3 file:py-2 file:text-ink"
+			/>
+		</label>
+		<button disabled={sending !== null || active} class="mt-auto btn-accent">
+			{m.imports.from('TV Time')}
 		</button>
 	</form>
 

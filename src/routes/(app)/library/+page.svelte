@@ -24,6 +24,7 @@
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import { statusName } from '#lib/i18n/index.ts';
@@ -105,6 +106,14 @@
 		}
 		saving = false;
 	}
+	async function applyStatus() {
+		// Series finished in bulk are mostly a past being entered: ask once for all of them
+		const series = data.entries.find(
+			(e) => selected.has(e.id) && e.status !== 'completed' && ['tv', 'anime'].includes(e.type)
+		);
+		const when = bulkStatus === 'completed' && series ? await askSeenWhen(series.type, null) : {};
+		if (when) await apply('?/bulkStatus', { status: bulkStatus, ...when });
+	}
 	const GRID_ICON = 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z';
 	const LIST_ICON = 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01';
 
@@ -129,6 +138,9 @@
 		if (favorite) params.set('fav', '');
 		if (muted) params.set('muted', '');
 		if (data.q) params.set('q', data.q);
+		if (data.genre) params.set('genre', data.genre);
+		if (data.length) params.set('length', data.length);
+		if (data.decade) params.set('decade', String(data.decade));
 		if (data.sort !== 'updated') params.set('sort', data.sort);
 		if (change.page && change.page > 1) params.set('page', String(change.page));
 		else if (change.view) {
@@ -144,7 +156,13 @@
 	const scale = $derived(data.ratingScale);
 	// Phones: search and sort fold behind a button, open while in use
 	let tools = $state(false);
-	const toolsOpen = $derived(tools || !!data.q || data.sort !== 'updated');
+	const narrowed = $derived(!!(data.q || data.genre || data.length || data.decade));
+	const toolsOpen = $derived(tools || narrowed || data.sort !== 'updated');
+	const lengths = ['short', 'medium', 'long', 'longer'] as const;
+	const select =
+		'h-10 min-w-0 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-accent max-sm:flex-[1_1_40%] sm:max-w-44';
+	const submitForm = (e: Event & { currentTarget: HTMLSelectElement }) =>
+		e.currentTarget.form?.requestSubmit();
 	const allCount = $derived(Object.values(data.counts).reduce((a, b) => a + b, 0));
 </script>
 
@@ -282,12 +300,34 @@
 					aria-label={m.library.search}
 					class="h-10 min-w-0 flex-[1_1_220px] rounded-xl border border-line bg-surface px-3.5 text-sm text-ink outline-none placeholder:text-muted focus:border-accent"
 				/>
+				{#if data.facets.genres.length || data.genre}
+					<select name="genre" aria-label={m.library.genre} class={select} onchange={submitForm}>
+						<option value="">{m.library.anyGenre}</option>
+						{#each data.facets.genres as g (g)}
+							<option value={g} selected={data.genre === g}>{g}</option>
+						{/each}
+					</select>
+				{/if}
+				<select name="length" aria-label={m.library.length} class={select} onchange={submitForm}>
+					<option value="">{m.library.anyLength}</option>
+					{#each lengths as l (l)}
+						<option value={l} selected={data.length === l}>{m.library.lengths[l]}</option>
+					{/each}
+				</select>
+				{#if data.facets.decades.length || data.decade}
+					<select name="decade" aria-label={m.library.decade} class={select} onchange={submitForm}>
+						<option value="">{m.library.anyDecade}</option>
+						{#each data.facets.decades as d (d)}
+							<option value={d} selected={data.decade === d}>{m.library.decades(d)}</option>
+						{/each}
+					</select>
+				{/if}
 				<label class="flex items-center gap-2 text-sm text-muted">
 					{m.library.sortBy}
 					<select
 						name="sort"
 						class="h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-accent"
-						onchange={(e) => e.currentTarget.form?.requestSubmit()}
+						onchange={submitForm}
 					>
 						{#each sorts as o (o)}
 							<option value={o} selected={data.sort === o}>{m.library.sorts[o]}</option>
@@ -601,7 +641,7 @@
 				</nav>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{/if}
-		{:else if data.q || data.type || data.status || data.favorite || data.muted || data.page > 1}
+		{:else if narrowed || data.type || data.status || data.favorite || data.muted || data.page > 1}
 			<p class="text-muted">{m.library.noMatch}</p>
 		{:else}
 			<StartHere title={m.library.empty} />
@@ -634,7 +674,7 @@
 				type="button"
 				class="btn-ink min-h-10 text-sm"
 				disabled={!selected.size || saving}
-				onclick={() => apply('?/bulkStatus', { status: bulkStatus })}>{m.library.apply}</button
+				onclick={applyStatus}>{m.library.apply}</button
 			>
 		</div>
 		{#if data.lists.length}

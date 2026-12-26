@@ -94,7 +94,7 @@ export type LibraryImportJob = { importId: number; userId: string } & (
 	| { source: 'trakt'; userName: string }
 	// Private profile: the OAuth code and PKCE verifier, traded for a token by the worker (never stored)
 	| { source: 'trakt'; code: string; redirectUri: string; codeVerifier: string }
-	| { source: 'goodreads' | 'letterboxd'; items: ImportItem[] }
+	| { source: 'goodreads' | 'letterboxd' | 'tvtime'; items: ImportItem[] }
 	| { source: 'mal'; items: MalItem[] }
 );
 export type JellyfinJob = { integrationId: number; userId: string; event: JellyfinEvent };
@@ -107,6 +107,8 @@ export type ImportOutput = { mediaId: number | null };
  * Sends a job and waits for the worker's result: lets the app use provider APIs
  * while only the worker calls them. Throws if the job fails or takes too long.
  * When `signal` aborts (the browser gave up), the job is cancelled so it stops holding a worker slot.
+ * On a timeout, a job still queued is cancelled too: nobody waits for it any more, and left there
+ * it would delay every later request (a running one goes on, its result is cached for a retry).
  */
 export async function requestJob<O extends object>(
 	boss: PgBoss,
@@ -124,6 +126,7 @@ export async function requestJob<O extends object>(
 	if (!id) throw new Error(`Job ${name} was not created`);
 
 	const deadline = Date.now() + timeoutMs;
+	let queued = true;
 	for (let delay = 20; Date.now() < deadline; delay = Math.min(delay * 2, 100)) {
 		await new Promise((r) => setTimeout(r, delay));
 		if (signal?.aborted) {
@@ -131,12 +134,14 @@ export async function requestJob<O extends object>(
 			throw new Error(`Job ${name} cancelled: request aborted`);
 		}
 		const [job] = await boss.findJobs<object>(name, { id });
+		queued = job?.state === 'created';
 		if (job?.state === 'completed') return job.output as O;
 		if (job?.state === 'failed' || job?.state === 'cancelled') {
 			const message = (job.output as { message?: string } | null)?.message ?? job.state;
 			throw new Error(`Job ${name} ${job.state}: ${message}`);
 		}
 	}
+	if (queued) await boss.cancel(name, id).catch(() => {});
 	throw new Error(`Job ${name} timed out after ${timeoutMs} ms`);
 }
 

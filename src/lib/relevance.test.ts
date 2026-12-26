@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byRelevance, groupVolumes, isSequel, relevance, volumeOf } from './relevance';
+import { byRelevance, groupVolumes, isSequel, isWellKnown, relevance, volumeOf } from './relevance';
 
 describe('relevance', () => {
 	it('ranks exact, prefix, whole word, then other matches', () => {
@@ -41,6 +41,14 @@ describe('relevance', () => {
 		expect(isSequel('Rocky II')).toBe(true);
 		expect(isSequel('Part of the World')).toBe(false);
 	});
+});
+
+it('tells well-known works from obscure ones, on each provider’s scale', () => {
+	expect(isWellKnown({ provider: 'tmdb', votes: 2500 })).toBe(true);
+	expect(isWellKnown({ provider: 'tmdb', votes: 3 })).toBe(false);
+	expect(isWellKnown({ provider: 'anilist', votes: 2500 })).toBe(false);
+	expect(isWellKnown({ provider: 'tmdb' })).toBe(false);
+	expect(isWellKnown({ provider: null, votes: 9999 })).toBe(false);
 });
 
 describe('noisy results', () => {

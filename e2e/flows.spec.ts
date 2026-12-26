@@ -306,7 +306,7 @@ test('new episodes are flagged, and a muted show leaves Continue (#124, #140)', 
 	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
 	await page.goto('/');
 	const card = page.locator('[data-entry]', { hasText: title });
-	await expect(card.getByText('3 new', { exact: true })).toBeVisible();
+	await expect(card.getByText('3 to watch', { exact: true })).toBeVisible();
 	if (process.env.E2E_SHOTS) await card.screenshot({ path: `${process.env.E2E_SHOTS}/new.png` });
 
 	await page.goto(`/media/${id}`);

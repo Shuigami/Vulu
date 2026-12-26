@@ -32,6 +32,7 @@
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import {
 		enqueue,
@@ -93,7 +94,9 @@
 	);
 	/** The progress shown: a save on its way, plus the +1s waiting for the connection (#133). */
 	const shown = (e: Resume) => {
-		const p = (bumped[e.id] ?? e.progress) + queuedIncrements(e.id);
+		// An open sheet or menu holds the entry as it was before the page data reloaded
+		const { progress } = resume.find((r) => r.id === e.id) ?? e;
+		const p = (bumped[e.id] ?? progress) + queuedIncrements(e.id);
 		return e.totalUnits ? Math.min(p, e.totalUnits) : p;
 	};
 
@@ -135,6 +138,8 @@
 		// The progress shown: a save may still be on its way, before the page data reloads
 		const progress = shown(e);
 		if (e.type === 'movie' || !total || progress >= total) return null;
+		// Several episodes: the sheet asking when they were seen confirms it
+		if ((e.type === 'tv' || e.type === 'anime') && total - progress > 1) return null;
 		return m.home.completeJump(e.type, progress + 1, total);
 	};
 	async function post(action: string, fields: Record<string, string | number>) {
@@ -158,10 +163,16 @@
 	// Mounted within the tap, so its field can take the focus there (iOS keyboard)
 	const openSheet = (e: Resume) => flushSync(() => (sheet = e));
 	async function saveProgress(e: Resume, progress: number) {
+		const when = await askSeenWhen(e.type, progress - shown(e));
+		if (!when) return;
 		bumped[e.id] = progress;
 		pending = e.id;
 		try {
-			const change = (await post('?/progress', { entryId: e.id, progress })) as EntryChange;
+			const change = (await post('?/progress', {
+				entryId: e.id,
+				progress,
+				...when
+			})) as EntryChange;
 			done();
 			rateIfDone(e, change);
 			await invalidateAll();
@@ -169,7 +180,8 @@
 			toastError(m.home.progressFailed);
 		}
 		pending = null;
-		delete bumped[e.id];
+		// A later save may have replaced it meanwhile
+		if (bumped[e.id] === progress) delete bumped[e.id];
 	}
 	// "Tonight" (#134): +1 on a show in progress, start a planned work, a movie in progress seen
 	let tonightPending = $state<number | null>(null);
@@ -197,9 +209,14 @@
 			done();
 			return;
 		}
+		const when =
+			status === 'completed'
+				? await askSeenWhen(e.type, e.totalUnits ? e.totalUnits - shown(e) : null)
+				: {};
+		if (!when) return;
 		removed[e.id] = true;
 		try {
-			await post('?/status', { entryId: e.id, status });
+			await post('?/status', { entryId: e.id, status, ...when });
 			if (status === 'completed')
 				askRating(
 					{ mediaId: e.mediaId, title: e.title, type: e.type, posterUrl: e.posterUrl },

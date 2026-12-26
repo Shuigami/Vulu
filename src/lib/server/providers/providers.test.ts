@@ -1544,7 +1544,7 @@ describe('provider ratings (#165)', () => {
 		};
 		const { fetch, calls } = fakeFetch([['anilist', () => json({ data: { Media: media } })]]);
 		const result = await createAniListClient({ fetch, limiter: noWait }).get('1', 'manga');
-		expect(String(calls[0].init?.body)).toContain('averageScore meanScore popularity');
+		expect(String(calls[0].init?.body)).toMatch(/popularity .*averageScore meanScore/s);
 		expect(result?.media.extra?.ratings).toEqual([
 			{ source: 'anilist', score: 71, votes: 2048, url: 'https://anilist.co/manga/1' }
 		]);

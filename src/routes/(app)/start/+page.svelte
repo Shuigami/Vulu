@@ -16,8 +16,10 @@
 
 	let { data }: PageProps = $props();
 
-	// Quick start (#130): one work at a time; right "seen", left "not for me", up "want to"
-	type Choice = 'seen' | 'want' | 'skip';
+	// Quick start (#130): one work at a time; right "seen", left "not for me", up "want to",
+	// down "in progress" (nothing to be in the middle of in a movie)
+	type Choice = 'seen' | 'want' | 'current' | 'skip';
+	const FLING = { seen: 'right', want: 'up', current: 'down', skip: 'left' } as const;
 	// The first cards, then the streamed ones: the queue grows on its own once the page is open
 	let queue = $state<QuickCard[]>(untrack(() => [...data.cards]));
 	let index = $state(0);
@@ -44,8 +46,8 @@
 	async function choose(choice: Choice) {
 		const c = card;
 		// One card at a time: a choice made while the last one flies away would land on it again
-		if (!c || fling) return;
-		fling = choice === 'seen' ? 'right' : choice === 'want' ? 'up' : 'left';
+		if (!c || fling || (choice === 'current' && c.type === 'movie')) return;
+		fling = FLING[choice];
 		haptic(choice === 'skip' ? 'tap' : 'success');
 		// The next card shows at once; the save runs behind it
 		setTimeout(
@@ -90,7 +92,7 @@
 	let dx = $state(0);
 	let dy = $state(0);
 	let dragging = $state(false);
-	let fling = $state<'left' | 'right' | 'up' | null>(null);
+	let fling = $state<(typeof FLING)[Choice] | null>(null);
 	let start: { x: number; y: number; id: number } | null = null;
 	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -103,7 +105,8 @@
 	function move(e: PointerEvent) {
 		if (!start || e.pointerId !== start.id) return;
 		dx = e.clientX - start.x;
-		dy = Math.min(0, e.clientY - start.y);
+		dy = e.clientY - start.y;
+		if (card?.type === 'movie') dy = Math.min(0, dy);
 	}
 	function up(e: PointerEvent) {
 		if (!start || e.pointerId !== start.id) return;
@@ -112,12 +115,17 @@
 		if (dx > THRESHOLD) choose('seen');
 		else if (dx < -THRESHOLD) choose('skip');
 		else if (dy < -THRESHOLD) choose('want');
+		else if (dy > THRESHOLD) choose('current');
 		else dx = dy = 0;
 	}
 	function onkeydown(e: KeyboardEvent) {
 		if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
-		const choice = { ArrowRight: 'seen', ArrowLeft: 'skip', ArrowUp: 'want' }[e.key] as
-			Choice | undefined;
+		const choice = {
+			ArrowRight: 'seen',
+			ArrowLeft: 'skip',
+			ArrowUp: 'want',
+			ArrowDown: 'current'
+		}[e.key] as Choice | undefined;
 		if (!choice) return;
 		e.preventDefault();
 		choose(choice);
@@ -129,11 +137,21 @@
 				? 'translateX(-120vw) rotate(-20deg)'
 				: fling === 'up'
 					? 'translateY(-110vh)'
-					: `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`
+					: fling === 'down'
+						? 'translateY(110vh)'
+						: `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`
 	);
 	// Which choice the drag points to, shown as a stamp on the card
 	const hint = $derived<Choice | null>(
-		dx > THRESHOLD / 2 ? 'seen' : dx < -THRESHOLD / 2 ? 'skip' : dy < -THRESHOLD / 2 ? 'want' : null
+		dx > THRESHOLD / 2
+			? 'seen'
+			: dx < -THRESHOLD / 2
+				? 'skip'
+				: dy < -THRESHOLD / 2
+					? 'want'
+					: dy > THRESHOLD / 2
+						? 'current'
+						: null
 	);
 </script>
 
@@ -178,14 +196,16 @@
 							class="absolute top-8 left-1/2 -translate-x-1/2 -rotate-6 rounded-xl border-4 px-4 py-1 font-display text-2xl font-extrabold uppercase {hint ===
 							'seen'
 								? 'border-success text-success'
-								: hint === 'want'
+								: hint === 'want' || hint === 'current'
 									? 'border-accent text-accent-ink'
 									: 'border-danger text-danger'} bg-surface/80"
 							>{hint === 'seen'
 								? seenLabel
 								: hint === 'want'
 									? m.quickStart.want
-									: m.quickStart.notSeen}</span
+									: hint === 'current'
+										? m.quickStart.current
+										: m.quickStart.notSeen}</span
 						>
 					{/if}
 					<div class="flex flex-col gap-1 px-1 pb-1">
@@ -199,13 +219,18 @@
 			{/key}
 		</div>
 
-		<div class="grid grid-cols-3 gap-2">
+		<div class="grid gap-2 {card.type === 'movie' ? 'grid-cols-3' : 'grid-cols-2'}">
 			<button type="button" class="btn-ghost min-h-12" onclick={() => choose('skip')}
 				>{m.quickStart.notSeen}</button
 			>
 			<button type="button" class="btn-ghost min-h-12" onclick={() => choose('want')}
 				>{m.quickStart.want}</button
 			>
+			{#if card.type !== 'movie'}
+				<button type="button" class="btn-ghost min-h-12" onclick={() => choose('current')}
+					>{m.quickStart.current}</button
+				>
+			{/if}
 			<button type="button" class="btn-accent min-h-12" onclick={() => choose('seen')}
 				>{seenLabel}</button
 			>

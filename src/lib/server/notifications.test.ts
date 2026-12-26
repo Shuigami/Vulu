@@ -141,9 +141,16 @@ describe('release notifications in the database', () => {
 		const tomorrow = await newShow('Tomorrow', ['2031-03-10T23:30:00Z']);
 		const dropped = await newShow('Dropped', ['2031-03-10T12:00:00Z']);
 		const muted = await newShow('Muted', ['2031-03-10T12:00:00Z']);
+		// A movie comes out on its release date
+		const [film] = await db
+			.insert(media)
+			.values({ type: 'movie', title: `Film ${run}`, startDate: '2031-03-10' })
+			.returning({ id: media.id });
+		mediaIds.push(film.id);
 		for (const userId of [mailer, pusher, silent]) {
 			await db.insert(libraryEntries).values([
 				{ userId, mediaId: today, status: 'in_progress' },
+				{ userId, mediaId: film.id, status: 'planned' },
 				{ userId, mediaId: tomorrow, status: 'planned' },
 				{ userId, mediaId: dropped, status: 'dropped' },
 				// "Not interested any more" (#140)
@@ -170,7 +177,7 @@ describe('release notifications in the database', () => {
 		const ours = (to: string) => to.includes(run);
 		expect(mails.filter((m) => ours(m.to))).toHaveLength(1);
 		expect(mails[0].to).toBe(`notif-mail-${run}@test.vulu`);
-		expect(mails[0].text).toContain(`- Today ${run}, Ép. 2 à Ép. 3\n\n`);
+		expect(mails[0].text).toContain(`- Film ${run}\n- Today ${run}, Ép. 2 à Ép. 3\n\n`);
 		const ourPushes = pushes.filter((p) => p.endpoint.includes(run));
 		expect(ourPushes.map((p) => p.endpoint.split('/').pop()).sort()).toEqual([
 			'push-gone',
@@ -178,8 +185,8 @@ describe('release notifications in the database', () => {
 		]);
 		expect(ourPushes[0].payload).toEqual({
 			title: 'Sorties du jour',
-			body: `Today ${run}, Ép. 2 à Ép. 3`,
-			url: `media/${today}`,
+			body: `Film ${run}\nToday ${run}, Ép. 2 à Ép. 3`,
+			url: 'calendar',
 			tag: 'releases-2031-03-10'
 		});
 		// The gone device is dropped

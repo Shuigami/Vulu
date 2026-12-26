@@ -71,7 +71,7 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const form = await request.formData();
 		const choice = form.get('choice');
-		if (choice !== 'seen' && choice !== 'want') return fail(400);
+		if (choice !== 'seen' && choice !== 'want' && choice !== 'current') return fail(400);
 		const raw = Number(form.get('mediaId'));
 		const mediaId = raw > 0 ? raw : await importResult(form, locals.locale);
 		if (typeof mediaId !== 'number') return mediaId;

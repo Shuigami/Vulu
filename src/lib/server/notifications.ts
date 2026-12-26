@@ -1,11 +1,10 @@
-// Release notifications: each morning, the episodes of followed shows and anime airing today,
+// Release notifications: each morning, the followed movies and episodes out today,
 // by e-mail (opt-in) and web push (every subscribed device). Sent by the worker.
 import { and, asc, eq, exists, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { DEFAULT_LOCALE, isLocale, messages, type Locale } from '../i18n';
-import { describeAirDate, episodeLabel, FOLLOWED, startOfToday } from './calendar';
+import { describeAirDate, episodeLabel, FOLLOWED, releases, startOfToday } from './calendar';
 import type { Db } from './db';
 import {
-	episodes,
 	libraryEntries,
 	media,
 	notificationSettings,
@@ -48,7 +47,7 @@ export async function removePushSubscription(db: Db, userId: string, endpoint: s
 		.where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, endpoint)));
 }
 
-/** One work airing today, its episodes in airing order. */
+/** One work out today, its episodes in airing order (a movie: a single one without a label). */
 export type Release = {
 	mediaId: number;
 	title: string;
@@ -62,7 +61,7 @@ type Recipient = {
 	releaseEmail: boolean;
 };
 
-/** Today's episodes of followed works, for users with e-mail on or a push device. */
+/** Today's releases of followed works, for users with e-mail on or a push device. */
 export async function releasesOfDay(db: Db, from: Date, to: Date) {
 	const hasDevice = exists(
 		db
@@ -70,6 +69,7 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 			.from(pushSubscriptions)
 			.where(eq(pushSubscriptions.userId, users.id))
 	);
+	const out = releases(db);
 	const rows = await db
 		.select({
 			userId: users.id,
@@ -79,14 +79,15 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 			locale: users.locale,
 			releaseEmail: notificationSettings.releaseEmail,
 			mediaId: media.id,
+			type: media.type,
 			// In the recipient's language (#180)
 			title: sql<string>`coalesce(${media.extra} -> 'i18n' -> ${users.locale} ->> 'title', ${media.title})`,
-			airDate: episodes.airDate,
-			number: episodes.number,
+			airDate: out.airDate,
+			number: out.number,
 			seasonNumber: seasons.number
 		})
-		.from(episodes)
-		.innerJoin(media, eq(media.id, episodes.mediaId))
+		.from(out)
+		.innerJoin(media, eq(media.id, out.mediaId))
 		.innerJoin(
 			libraryEntries,
 			and(
@@ -97,15 +98,15 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 		)
 		.innerJoin(users, eq(users.id, libraryEntries.userId))
 		.leftJoin(notificationSettings, eq(notificationSettings.userId, users.id))
-		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
+		.leftJoin(seasons, eq(seasons.id, out.seasonId))
 		.where(
 			and(
-				gte(episodes.airDate, from),
-				lt(episodes.airDate, to),
+				gte(out.airDate, from),
+				lt(out.airDate, to),
 				or(eq(notificationSettings.releaseEmail, true), hasDevice)
 			)
 		)
-		.orderBy(asc(users.id), asc(episodes.airDate), asc(media.title), asc(episodes.number));
+		.orderBy(asc(users.id), asc(out.airDate), asc(media.title), asc(out.number));
 
 	const byUser = new Map<string, { recipient: Recipient; releases: Release[] }>();
 	for (const r of rows) {
@@ -128,7 +129,7 @@ export async function releasesOfDay(db: Db, from: Date, to: Date) {
 		}
 		const { locale } = user.recipient;
 		release.episodes.push({
-			label: episodeLabel(r, locale),
+			label: r.type === 'movie' ? '' : episodeLabel(r, locale),
 			time: describeAirDate(r.airDate!, locale).time
 		});
 	}
@@ -142,7 +143,7 @@ export function releaseLine(r: Release, locale: Locale) {
 	const last = r.episodes[r.episodes.length - 1];
 	const episodes =
 		r.episodes.length === 1 ? first.label : m.home.episodeRange(first.label, last.label);
-	return `${r.title}, ${episodes}${first.time ? m.notify.at(first.time) : ''}`;
+	return `${r.title}${episodes && `, ${episodes}`}${first.time ? m.notify.at(first.time) : ''}`;
 }
 
 /** "One Piece", "One Piece and The Bear", "One Piece, The Bear and 2 others". */

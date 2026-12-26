@@ -157,6 +157,7 @@ const toResult = (d: SearchDoc): SearchResult => ({
 	title: d.title,
 	originalTitle: null,
 	year: d.first_publish_year ?? null,
+	votes: d.ratings_count,
 	posterUrl: cover(d.cover_i, 'M'),
 	isAdult: false
 });

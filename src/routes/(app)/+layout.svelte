@@ -9,6 +9,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import CompletionDate from '#lib/components/CompletionDate.svelte';
 	import RateSheet from '#lib/components/RateSheet.svelte';
+	import SeenWhen from '#lib/components/SeenWhen.svelte';
 	import { askPendingRating } from '#lib/rating.svelte.ts';
 	import { flush, loadQueue } from '#lib/offline.svelte.ts';
 	import { toastError } from '#lib/toast.svelte.ts';
@@ -401,4 +402,4 @@
 </nav>
 
 <Toaster />
-{#if data.user}<CompletionDate /><RateSheet />{/if}
+{#if data.user}<CompletionDate /><RateSheet /><SeenWhen />{/if}

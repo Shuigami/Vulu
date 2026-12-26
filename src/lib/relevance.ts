@@ -34,6 +34,12 @@ const LATIN = /\p{Script=Latin}/u;
 const noise = (query: string, item: { title: string; posterUrl?: string | null }) =>
 	+('posterUrl' in item && !item.posterUrl) + +(LATIN.test(query) && !LATIN.test(item.title));
 
+/** From how many votes (see `SearchResult.votes`) a work is well known; each provider's scale. */
+const WELL_KNOWN = { tmdb: 200, anilist: 5000, openlibrary: 50 };
+/** A provider result many people know: shown before obscure works of the same title. */
+export const isWellKnown = (r: { provider?: string | null; votes?: number }) =>
+	(r.votes ?? 0) >= (WELL_KNOWN[r.provider as keyof typeof WELL_KNOWN] ?? Infinity);
+
 /**
  * Sorted copy, most relevant first, then cleaner results (poster, same script as the query),
  * then works before their sequels; other ties keep their order (providers rank them already).
