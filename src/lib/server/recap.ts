@@ -7,8 +7,7 @@ import type { Locale } from '../i18n';
 import { dateFormat, TIMEZONE } from './calendar';
 import type { Db } from './db';
 import { activityEvents, libraryEntries, media, users } from './db/schema';
-import { entryPosterSql } from './library';
-import { mediaGenreNames } from './stats';
+import { entryPosterSql, mediaGenreNames } from './library';
 import { visibleTo } from './social';
 
 export const RECAP_YEAR = 2026;
@@ -25,6 +24,22 @@ export const RECAP_FAVORITES = 60;
 export const RECAP_STARS_MIN = 3;
 
 export const recapOpen = (now = new Date()) => now >= RECAP_RELEASE;
+
+/** Whether the year has anything to tell: the home banner stays away from an empty recap. */
+export async function hasRecap(db: Db, userId: string, year = RECAP_YEAR) {
+	const [row] = await db
+		.select({ id: activityEvents.id })
+		.from(activityEvents)
+		.where(
+			and(
+				eq(activityEvents.userId, userId),
+				sql`extract(year from ${activityEvents.occurredAt} at time zone ${TIMEZONE}) = ${year}`,
+				sql`${activityEvents.precision} is distinct from 'unknown'`
+			)
+		)
+		.limit(1);
+	return !!row;
+}
 
 const zeros = () => Object.fromEntries(MEDIA_TYPES.map((t) => [t, 0])) as Record<MediaType, number>;
 

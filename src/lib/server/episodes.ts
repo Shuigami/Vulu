@@ -228,6 +228,7 @@ export async function airedUpTo(db: Db, mediaIds: number[], now = new Date()) {
  * Marks an episode seen ("up to here": progress moves to its absolute number, the episodes
  * newly covered get a view) or unseen (progress goes back to the episode before it).
  * Specials are toggled on their own. Adds the work to the library if needed.
+ * `seenBefore`: catching up, on unknown days: undated events, and no view (views are dates).
  * Returns false when the episode is not one of this media's.
  */
 export async function markEpisode(
@@ -235,7 +236,8 @@ export async function markEpisode(
 	userId: string,
 	mediaId: number,
 	episodeId: number,
-	seen: boolean
+	seen: boolean,
+	seenBefore = false
 ): Promise<boolean> {
 	const [ep] = await db
 		.select({ absolute: episodes.absoluteNumber })
@@ -267,7 +269,7 @@ export async function markEpisode(
 		(current) => {
 			before = current.progress;
 			target = seen ? Math.max(before, ep.absolute!) : Math.min(before, ep.absolute! - 1);
-			return { progress: target };
+			return { progress: target, seenBefore: seen && seenBefore };
 		},
 		{ episodeId }
 	);
@@ -283,7 +285,7 @@ export async function markEpisode(
 					lte(episodes.absoluteNumber, to)
 				)
 			);
-	if (target > before) {
+	if (target > before && !seenBefore) {
 		const ids = await covered(before, target);
 		if (ids.length)
 			await db
@@ -309,7 +311,13 @@ export async function markEpisode(
 }
 
 /** Marks every aired episode of a season (0: anime episodes) seen (specials: each one gets a view). */
-export async function markSeason(db: Db, userId: string, mediaId: number, seasonId: number) {
+export async function markSeason(
+	db: Db,
+	userId: string,
+	mediaId: number,
+	seasonId: number,
+	seenBefore = false
+) {
 	const aired = await db
 		.select({ id: episodes.id, absolute: episodes.absoluteNumber })
 		.from(episodes)
@@ -323,7 +331,7 @@ export async function markSeason(db: Db, userId: string, mediaId: number, season
 		.orderBy(asc(episodes.number));
 	if (!aired.length) return false;
 	const last = aired.findLast((e) => e.absolute !== null);
-	if (last) return markEpisode(db, userId, mediaId, last.id, true);
+	if (last) return markEpisode(db, userId, mediaId, last.id, true, seenBefore);
 	for (const e of aired) await markEpisode(db, userId, mediaId, e.id, true);
 	return true;
 }

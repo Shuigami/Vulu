@@ -17,6 +17,7 @@
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { bottombar } from '#lib/bottombar.ts';
 
 	const m = $derived(i18n.m);
@@ -92,7 +93,12 @@
 		});
 		stripShown = true;
 	});
-	const toggleSeen = () => send('episode', { seen: String(!ep.seen) });
+	async function toggleSeen() {
+		// Earlier episodes not seen yet are marked with this one (specials stand alone)
+		const catchUp = !ep.seen && ep.seasonNumber !== 0 && ep.previous && !ep.previous.seen;
+		const when = catchUp ? await askSeenWhen(work.type, null) : {};
+		if (when) await send('episode', { seen: String(!ep.seen), ...when });
+	}
 	// Clicking the current rating again clears it
 	const rate = (h: number) => send('rate', { score: h === rated ? '' : toScale(h * 10, scale) });
 	const neighbourMeta = (n: NonNullable<typeof ep.next>) =>

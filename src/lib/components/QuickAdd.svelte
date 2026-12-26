@@ -7,6 +7,7 @@
 	import { MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import { rememberSearch } from '#lib/recent-searches.svelte.ts';
@@ -160,9 +161,11 @@
 
 	async function add(r: Result, as: EntryStatus = status) {
 		if (pending || r.entry) return;
+		const n = as === 'in_progress' && r.type !== 'movie' ? progress : 0;
+		const when = as === 'planned' ? {} : await askSeenWhen(r.type, as === 'completed' ? null : n);
+		if (!when) return;
 		pending = true;
 		rememberSearch(query, type);
-		const n = as === 'in_progress' && r.type !== 'movie' ? progress : 0;
 		// A provider result is imported into the catalogue first (the worker fetches it)
 		if (r.id === null) r.id = await importResult(r);
 		const res =
@@ -171,7 +174,8 @@
 				: await postAction(`${mediaHref(r)}?/add`, {
 						status: as,
 						progress: n,
-						score: as !== 'planned' && rating ? rating * 10 : ''
+						score: as !== 'planned' && rating ? rating * 10 : '',
+						...when
 					}).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
 		pending = false;

@@ -10,11 +10,12 @@ type LetterboxdFiles = Partial<Record<(typeof FILES)[number], string>>;
 const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
 
 /**
- * Reads the top-level files named in `wanted` from a ZIP archive (stored or deflated).
+ * Reads the top-level files named in `wanted` from a ZIP archive (stored or deflated); with
+ * `nested`, in any folder of it.
  * shortcut: no ZIP64 nor CRC check; fine for Letterboxd exports, use a library if other
  * sources need ZIP files.
  */
-export function unzip(zip: Buffer, wanted: readonly string[]): Map<string, Buffer> {
+export function unzip(zip: Buffer, wanted: readonly string[], nested = false): Map<string, Buffer> {
 	const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
 	if (eocd < 0) throw new ImportError('zipUnreadable');
 	const count = zip.readUInt16LE(eocd + 10);
@@ -26,7 +27,8 @@ export function unzip(zip: Buffer, wanted: readonly string[]): Map<string, Buffe
 		const size = zip.readUInt32LE(at + 20);
 		const nameLength = zip.readUInt16LE(at + 28);
 		const local = zip.readUInt32LE(at + 42);
-		const name = zip.toString('utf8', at + 46, at + 46 + nameLength);
+		const path = zip.toString('utf8', at + 46, at + 46 + nameLength);
+		const name = nested ? path.slice(path.lastIndexOf('/') + 1) : path;
 		at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
 		if (!wanted.includes(name)) continue;
 		// Sizes come from the central directory: local headers may defer them to a data descriptor
@@ -45,20 +47,25 @@ export function unzip(zip: Buffer, wanted: readonly string[]): Map<string, Buffe
 }
 
 /** Accepts the export ZIP as downloaded, or its CSV files (some browsers unzip downloads). */
-export async function readLetterboxdFiles(uploads: File[]): Promise<LetterboxdFiles> {
-	const out: LetterboxdFiles = {};
+export async function readExportFiles<T extends string>(
+	uploads: File[],
+	wanted: readonly T[],
+	nested = false
+): Promise<Partial<Record<T, string>>> {
+	const out: Partial<Record<T, string>> = {};
 	for (const file of uploads) {
 		const bytes = Buffer.from(await file.arrayBuffer());
 		if (bytes.readUInt32LE(0) === 0x04034b50) {
-			for (const [name, data] of unzip(bytes, FILES))
-				out[name as keyof LetterboxdFiles] = String(data);
+			for (const [name, data] of unzip(bytes, wanted, nested)) out[name as T] = String(data);
 		} else {
-			const name = FILES.find((f) => file.name.toLowerCase() === f);
+			const name = wanted.find((f) => file.name.toLowerCase() === f);
 			if (name) out[name] = bytes.toString('utf8');
 		}
 	}
 	return out;
 }
+export const readLetterboxdFiles = (uploads: File[]): Promise<LetterboxdFiles> =>
+	readExportFiles(uploads, FILES);
 
 /** Turns the export's CSV files into import rows; throws an ImportError when none is found. */
 export function parseLetterboxd(files: LetterboxdFiles): ImportItem[] {

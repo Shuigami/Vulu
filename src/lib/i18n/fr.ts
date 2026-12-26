@@ -75,6 +75,7 @@ const fr: Messages = {
 	},
 	episode: {
 		absolute: (n) => `Ép. ${n}`,
+		movie: 'Sortie',
 		special: (n) => `Spécial ${n}`,
 		season: (season, n) => `S${season}E${n}`,
 		short: (n) => `E${n}`
@@ -156,6 +157,13 @@ const fr: Messages = {
 		editTitle: 'Ma note et ma critique',
 		reviewEdit: 'Ma critique (facultative, lisible par les autres membres)'
 	},
+	seenWhen: {
+		title: (n) => (n ? `Quand as-tu vu ces ${n} épisodes ?` : 'Quand l’as-tu vu ?'),
+		before: 'Avant aujourd’hui',
+		beforeHint: 'Je rattrape mon retard : sans date, mes stats du jour restent justes',
+		now: 'À l’instant',
+		nowHint: 'Compté aujourd’hui dans mes stats et mon historique'
+	},
 	completion: {
 		title: (read: boolean) => (read ? 'Lu quand ?' : 'Vu quand ?'),
 		today: 'Aujourd’hui',
@@ -213,7 +221,7 @@ const fr: Messages = {
 	theme: { label: 'Basculer entre thème clair et sombre', title: 'Thème clair ou sombre' },
 	social: { continueWith: (provider) => `Continuer avec ${provider}` },
 	startHere: {
-		text: 'Cherche une œuvre pour l’ajouter, ou récupère ta bibliothèque depuis AniList, MyAnimeList, Trakt ou Goodreads.',
+		text: 'Cherche une œuvre pour l’ajouter, ou récupère ta bibliothèque depuis AniList, MyAnimeList, Trakt, TV Time ou Goodreads.',
 		search: 'Chercher une œuvre',
 		import: 'Importer ma bibliothèque',
 		importFrom: 'Importer depuis Letterboxd, MAL, AniList…',
@@ -223,11 +231,12 @@ const fr: Messages = {
 	quickStart: {
 		title: 'Démarrage rapide',
 		intro:
-			'Dis-nous ce que tu as vu ou lu : glisse à droite si oui, à gauche si non, vers le haut pour le garder pour plus tard.',
+			'Dis-nous ce que tu as vu ou lu : glisse à droite si oui, à gauche si non, vers le haut pour le garder pour plus tard, vers le bas si c’est en cours.',
 		seen: 'Vu',
 		read: 'Lu',
 		notSeen: 'Pas pour moi',
 		want: 'Envie',
+		current: 'En cours',
 		added: (n) => `${n} ${n > 1 ? 'ajoutées' : 'ajoutée'}`,
 		done: 'Terminé',
 		importInstead: 'Importer plutôt',
@@ -236,10 +245,10 @@ const fr: Messages = {
 		endText: 'Ta bibliothèque est prête. Retrouve-la quand tu veux dans l’onglet Bibliothèque.',
 		loading: 'On cherche d’autres œuvres…',
 		failed: 'Cette œuvre n’a pas pu être ajoutée.',
-		keys: 'Touches : → vu, ← pas pour moi, ↑ envie'
+		keys: 'Touches : → vu, ← pas pour moi, ↑ envie, ↓ en cours'
 	},
 	empty: {
-		calendarTitle: 'Aucun épisode à venir',
+		calendarTitle: 'Rien à venir',
 		addAiring: 'Ajouter une série en cours de diffusion',
 		listsTitle: 'Pas encore de liste',
 		listsText: 'Rassemble des œuvres par thème, humeur ou classement, puis partage-les.',
@@ -489,16 +498,16 @@ const fr: Messages = {
 			'Note tes films, avance d’un épisode ou d’un chapitre en un geste, et vois ce qui sort cette semaine pour tout ce que tu suis.',
 		explore: 'Explorer sans compte',
 		importFrom:
-			'Importe ta bibliothèque depuis Letterboxd, MyAnimeList, AniList, Trakt ou Goodreads.',
+			'Importe ta bibliothèque depuis Letterboxd, TV Time, MyAnimeList, AniList, Trakt ou Goodreads.',
 		recapOut: 'C’est sorti',
 		recapSoon: 'Bientôt',
 		recapTitle: (year) => `Ton Récap ${year}`,
 		recapDiscover: 'Découvrir ton année',
 		recapIn: (days, release) => `Dans ${days} jours, le ${release}`,
 		resume: 'Reprendre',
-		newEpisodes: (n: number) => `${n} nouveau${n > 1 ? 'x' : ''}`,
-		newEpisodesLabel: (n: number) =>
-			n > 1 ? `${n} nouveaux épisodes sortis` : '1 nouvel épisode sorti',
+		newEpisodes: (n) => `${n} à voir`,
+		newEpisodesLabel: (n) =>
+			`${n} épisode${n > 1 ? 's' : ''} déjà sorti${n > 1 ? 's' : ''}, à voir`,
 		upToDate: 'À jour',
 		nextSeason: (n: number, date: string | null) =>
 			date ? `Saison ${n} le ${date}` : `Saison ${n} annoncée`,
@@ -581,20 +590,19 @@ const fr: Messages = {
 	},
 	calendar: {
 		days: 'Jours avec des sorties',
-		intro: 'Prochains épisodes des séries et anime que tu suis · heure de Paris',
+		intro: 'Prochains épisodes et films que tu suis · heure de Paris',
 		view: 'Affichage',
 		list: 'Liste',
 		month: 'Mois',
 		empty: (days) =>
-			`Aucun épisode prévu sur ${days} jours. Ajoute des séries ou des anime en cours de diffusion à ta bibliothèque : leurs prochains épisodes apparaîtront ici.`,
+			`Rien de prévu sur ${days} jours. Ajoute des séries en cours de diffusion ou des films à venir à ta bibliothèque : leurs sorties apparaîtront ici.`,
 		prev: 'Mois précédent',
 		next: 'Mois suivant',
 		weekdays: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
-		day: (label, n) => `${label}, ${n ? `${n} ${s(n, 'épisode', 'épisodes')}` : 'aucun épisode'}`,
+		day: (label, n) => `${label}, ${n ? `${n} ${s(n, 'sortie', 'sorties')}` : 'aucune sortie'}`,
 		nothing: 'Rien de prévu ce jour-là.',
-		publicIntro:
-			'Cette semaine sur Vulu : prochains épisodes des séries et anime les plus suivis · heure de Paris',
-		publicEmpty: 'Aucun épisode des œuvres les plus suivies cette semaine.'
+		publicIntro: 'Cette semaine sur Vulu : sorties des œuvres les plus suivies · heure de Paris',
+		publicEmpty: 'Aucune sortie des œuvres les plus suivies cette semaine.'
 	},
 	library: {
 		byType: 'Filtrer par type',
@@ -604,7 +612,20 @@ const fr: Messages = {
 		notInterestedHint:
 			'Ses nouveaux épisodes restent hors de ton calendrier et de tes notifications',
 		favorite: 'Favori',
-		tools: 'Chercher et trier',
+		tools: 'Rechercher, filtrer et trier',
+		genre: 'Genre',
+		anyGenre: 'Tous les genres',
+		length: 'Durée',
+		anyLength: 'Toutes les durées',
+		lengths: {
+			short: 'Moins de 30 min',
+			medium: '30 min à 1 h',
+			long: '1 h à 2 h',
+			longer: '2 h ou plus'
+		},
+		decade: 'Années',
+		anyDecade: 'Toutes les années',
+		decades: (d) => `Années ${d}`,
 		byStatus: 'Filtrer par statut',
 		allStatuses: 'Tous les statuts',
 		search: 'Chercher dans ma bibliothèque',
@@ -648,7 +669,7 @@ const fr: Messages = {
 		signIn: 'J’ai déjà un compte',
 		library: 'Toute ta bibliothèque au même endroit',
 		libraryText:
-			'Films, séries, anime, mangas et livres : suis ta progression, note ce que tu termines et vois ce qui arrive. Ramène ton historique de Letterboxd, MyAnimeList, Goodreads ou Trakt.',
+			'Films, séries, anime, mangas et livres : suis ta progression, note ce que tu termines et vois ce qui arrive. Ramène ton historique de Letterboxd, TV Time, MyAnimeList, Goodreads ou Trakt.',
 		lists: 'Crée tes propres listes',
 		listsText:
 			'Rassemble des œuvres par thème, humeur ou classement, partage-les et copie celles qui te plaisent.',
@@ -928,6 +949,7 @@ const fr: Messages = {
 		add: (title) => `Ajouter ${title} à ma bibliothèque`,
 		providers: 'Recherche chez les fournisseurs…',
 		failed: 'Certains fournisseurs n’ont pas répondu : des résultats peuvent manquer.',
+		retry: 'Réessayer',
 		none: (q) => `Aucun résultat pour « ${q} ».`
 	},
 	settings: {
@@ -992,7 +1014,7 @@ const fr: Messages = {
 			other: 'Navigateur'
 		},
 		addedOn: (date: string) => `Ajouté le ${date}`,
-		importHelp: 'Depuis AniList, MyAnimeList, Trakt, Letterboxd ou Goodreads.',
+		importHelp: 'Depuis AniList, MyAnimeList, Trakt, TV Time, Letterboxd ou Goodreads.',
 		integrationsHelp: 'Jellyfin marque ce que vous regardez.',
 		widget: 'Widget « en cours »',
 		widgetHelp:
@@ -1101,7 +1123,9 @@ const fr: Messages = {
 			zipUnreadable: 'Archive ZIP illisible.',
 			zipTooLarge: 'Fichier trop volumineux une fois décompressé (20 Mo max).',
 			letterboxdNoFiles:
-				'Aucun fichier Letterboxd reconnu (watched.csv, diary.csv, ratings.csv ou watchlist.csv).'
+				'Aucun fichier Letterboxd reconnu (watched.csv, diary.csv, ratings.csv ou watchlist.csv).',
+			tvtimeNoFiles:
+				'Aucun fichier TV Time trouvé (tracking-prod-records-v2.csv ou tracking-prod-records.csv).'
 		},
 		unreadable: 'Ce fichier n’a pas pu être lu.',
 		busy: 'Un import est déjà en cours, attends qu’il se termine.',
@@ -1111,6 +1135,7 @@ const fr: Messages = {
 		traktOff: 'L’import Trakt n’est pas configuré.',
 		pickGoodreads: 'Choisis le fichier CSV exporté depuis Goodreads.',
 		pickLetterboxd: 'Choisis l’export Letterboxd (fichier ZIP).',
+		pickTvTime: 'Choisis l’export TV Time (fichier ZIP).',
 		pickMal: 'Choisis le fichier exporté depuis MyAnimeList.',
 		tooBig: 'Fichier trop volumineux (5 Mo max).',
 		noBook: 'Aucun livre trouvé dans ce fichier.',
@@ -1144,6 +1169,8 @@ const fr: Messages = {
 		csvFile: 'Fichier CSV',
 		letterboxdHelp:
 			'Sur Letterboxd : Settings, puis Import & Export, puis Export your data. Envoie le fichier ZIP obtenu (ou ses fichiers CSV). Films vus, notes, journal et watchlist.',
+		tvtimeHelp:
+			'Le fichier ZIP de tes données personnelles envoyé par TV Time (ou ses fichiers CSV tracking-prod-records). Séries, épisodes vus, films et watchlist.',
 		exportFile: 'Fichier d’export',
 		malHelp:
 			'Sur MyAnimeList : profil, puis Export. Envoie le fichier .xml.gz (anime ou manga, un à la fois).',

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
-import { airingWithoutEpisodes, upsertMedia, type Providers } from '../catalogue';
+import { withoutEpisodes, upsertMedia, type Providers } from '../catalogue';
 import { listEntries } from '../library';
 import { createDb } from '../db';
 import { activityEvents, importJobs, libraryEntries, media, users } from '../db/schema';
@@ -299,7 +299,7 @@ describe('runImport', () => {
 
 		// The airing anime (A1) is queued for an episode sync, the finished one is not
 		const a1 = entries.find((e) => e.mediaId !== a2 && e.progress === 12)!.mediaId;
-		expect(await airingWithoutEpisodes(db, userId)).toEqual([a1]);
+		expect(await withoutEpisodes(db, userId)).toEqual([a1]);
 
 		// Replaying the same import changes nothing
 		await runImport(db, providers, { importId: await newJob(), userId, source: 'anilist', items });

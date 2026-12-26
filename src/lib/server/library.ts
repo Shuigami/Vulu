@@ -1,7 +1,22 @@
 // Library entries: current state in library_entries, history in activity_events (docs/v1-spec.md).
 import { titleSql } from './titles';
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, gt, gte, inArray, like, notLike, or, isNull, sql } from 'drizzle-orm';
+import {
+	and,
+	desc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	like,
+	lt,
+	notLike,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import { entryTotal, type MediaType } from '../labels';
 import { dayKey } from './calendar';
 import type { Db } from './db';
@@ -47,6 +62,11 @@ export type EntryPatch = Partial<
 	 * the status stays.
 	 */
 	rescaled?: true;
+	/**
+	 * Catching up: what this change covers was seen before, on an unknown day. Its journal events
+	 * are undated (in no day, streak or year of the stats), and so is a completion it makes.
+	 */
+	seenBefore?: boolean;
 	/** Rewatch / reread a completed work: +1 repeat, progress starts over (a movie is logged again). */
 	rewatch?: true;
 	/** A viewing finished before this one (#102): +1 repeat and a dated completion, nothing else. */
@@ -73,6 +93,42 @@ const currentCompletion = (userId: string, mediaId: number) =>
 		and ${activityEvents.mediaId} = ${mediaId}
 		and ${activityEvents.kind} = 'completed'
 		and (${activityEvents.dedupKey} is null or ${activityEvents.dedupKey} not like ${`${PAST}%`}))`;
+/**
+ * Dates a completion's journal event, and the progress logged with it (same transaction, so same
+ * moment): the last episodes were seen the day the work was finished.
+ */
+async function redateCompletion(db: Pick<Db, 'update'>, completion: SQL | number, when: Dated) {
+	const at = { occurredAt: when.occurredAt ?? sql`now()`, precision: when.precision ?? null };
+	await db
+		.update(activityEvents)
+		.set(at)
+		.where(
+			and(
+				inArray(activityEvents.kind, ['episode', 'chapter', 'volume', 'pages']),
+				sql`(${activityEvents.userId}, ${activityEvents.mediaId}, ${activityEvents.occurredAt}) =
+					(select c.user_id, c.media_id, c.occurred_at from ${activityEvents} c where c.id = ${completion})`
+			)
+		);
+	await db.update(activityEvents).set(at).where(eq(activityEvents.id, completion));
+}
+
+/**
+ * Screen time of episode events from the episodes they cover, whose lengths differ (a pilot, a
+ * finale); from the show's usual runtime when some of them are unknown.
+ */
+export const setEpisodeMinutes = (db: Pick<Db, 'execute'>, where: SQL) =>
+	db.execute(sql`
+		update activity_events a set minutes = coalesce((
+			select case when count(coalesce(e.runtime_minutes, m.runtime_minutes)) = a.amount
+				then sum(coalesce(e.runtime_minutes, m.runtime_minutes)) end
+			from episodes e
+			where e.media_id = a.media_id
+			and e.absolute_number > coalesce(a.progress_after, a.amount) - a.amount
+			and e.absolute_number <= coalesce(a.progress_after, a.amount)
+		), m.runtime_minutes * a.amount, a.minutes)
+		from media m
+		where m.id = a.media_id and a.kind = 'episode' and ${where}`);
+
 /** When a completion happened, for its journal event; empty = right now. */
 type Dated = Partial<Pick<EventInsert, 'occurredAt' | 'precision'>>;
 
@@ -128,7 +184,7 @@ const progressKind = { tv: 'episode', anime: 'episode', manga: 'chapter', book: 
  */
 export function applyChange(
 	current: Entry,
-	{ rewatch, pastView, rewatched, rescaled, ...patch }: EntryPatch,
+	{ rewatch, pastView, rewatched, rescaled, seenBefore, ...patch }: EntryPatch,
 	m: MediaInfo,
 	today: string
 ): { next: Entry; events: Event[]; moved?: Dated } {
@@ -170,7 +226,10 @@ export function applyChange(
 			next.status = 'in_progress';
 	}
 	if (next.status === 'completed' && total && patch.progress === undefined) next.progress = total;
-	if (next.status === 'in_progress' || next.status === 'completed') next.startedOn ??= today;
+	if (!seenBefore && (next.status === 'in_progress' || next.status === 'completed'))
+		next.startedOn ??= today;
+	if (seenBefore && current.status !== 'completed' && patch.completedOn === undefined)
+		next.completedPrecision = 'unknown';
 	// A completion is dated today unless the user said otherwise (#102); only finished works have one
 	if (next.status !== 'completed') {
 		// Reopened: a later completion is dated then, not at this one's day
@@ -181,6 +240,7 @@ export function applyChange(
 	else next.completedOn ??= today;
 	const when = completionMoment(next, today);
 
+	const undated: Dated = seenBefore ? { precision: 'unknown' } : {};
 	const events: Event[] = [];
 	const delta = next.progress - current.progress;
 	if (delta > 0 && m.type !== 'movie' && !rescaled) {
@@ -189,7 +249,8 @@ export function applyChange(
 			kind: m.type === 'book' && next.bookUnit === 'chapters' ? 'chapter' : progressKind[m.type],
 			amount: delta,
 			progressAfter: next.progress,
-			minutes: perUnit ? perUnit * delta : null
+			minutes: perUnit ? perUnit * delta : null,
+			...undated
 		});
 	}
 	if (next.status !== current.status) {
@@ -201,7 +262,7 @@ export function applyChange(
 				...when
 			});
 		} else if (next.status === 'in_progress' && (current.status === 'planned' || again)) {
-			events.push({ kind: 'started', amount: null, minutes: null });
+			events.push({ kind: 'started', amount: null, minutes: null, ...undated });
 		} else {
 			events.push({ kind: 'status_changed', amount: null, minutes: null });
 		}
@@ -370,10 +431,7 @@ export async function updateEntry(
 			})
 			.where(eq(libraryEntries.id, entryId));
 		if (moved && !opts.revert)
-			await tx
-				.update(activityEvents)
-				.set({ occurredAt: moved.occurredAt ?? sql`now()`, precision: moved.precision ?? null })
-				.where(eq(activityEvents.id, currentCompletion(userId, mediaId)));
+			await redateCompletion(tx, currentCompletion(userId, mediaId), moved);
 		let eventIds: number[] = [];
 		if (events.length) {
 			// A concurrent delivery of the same webhook fails here on the unique dedup key
@@ -393,6 +451,8 @@ export async function updateEntry(
 				)
 				.returning({ id: activityEvents.id });
 			eventIds = inserted.map((e) => e.id);
+			if (events.some((e) => e.kind === 'episode'))
+				await setEpisodeMinutes(tx, sql`${inArray(sql`a.id`, eventIds)}`);
 		}
 		opts.onApplied?.({ previous: row.entry, next, eventIds });
 		return true;
@@ -436,12 +496,22 @@ export const incrementProgress = (db: Db, userId: string, entryId: number) =>
 	changeEntry(db, userId, entryId, (e) => ({ progress: e.progress + 1 }));
 
 /** Jumps to a page / chapter / episode (#138); the usual rules cap it and follow with the status. */
-export const setProgress = (db: Db, userId: string, entryId: number, progress: number) =>
-	changeEntry(db, userId, entryId, { progress });
+export const setProgress = (
+	db: Db,
+	userId: string,
+	entryId: number,
+	progress: number,
+	seenBefore = false
+) => changeEntry(db, userId, entryId, { progress, seenBefore });
 
 /** Quick status change (home page menu); null if the entry is not the user's. */
-export const changeStatus = (db: Db, userId: string, entryId: number, status: Entry['status']) =>
-	changeEntry(db, userId, entryId, { status });
+export const changeStatus = (
+	db: Db,
+	userId: string,
+	entryId: number,
+	status: Entry['status'],
+	seenBefore = false
+) => changeEntry(db, userId, entryId, { status, seenBefore });
 
 /** "Not interested any more" (#140): hides its releases, logs nothing (not a status change). */
 export const setNotInterested = (db: Db, userId: string, entryId: number, on: boolean) =>
@@ -451,12 +521,18 @@ export const setNotInterested = (db: Db, userId: string, entryId: number, on: bo
  * Library multi-select (#129): one status for several entries, each through `updateEntry` (its
  * rules and journal), all or nothing. Returns how many were the user's.
  */
-export function bulkStatus(db: Db, userId: string, entryIds: number[], status: Entry['status']) {
+export function bulkStatus(
+	db: Db,
+	userId: string,
+	entryIds: number[],
+	status: Entry['status'],
+	seenBefore = false
+) {
 	return db.transaction(async (tx) => {
 		let changed = 0;
 		// The transaction stands in for the database: updateEntry nests a savepoint in it
 		for (const id of entryIds)
-			if (await updateEntry(tx as unknown as Db, userId, id, { status })) changed++;
+			if (await updateEntry(tx as unknown as Db, userId, id, { status, seenBefore })) changed++;
 		return changed;
 	});
 }
@@ -528,19 +604,21 @@ export async function redateView(
 ) {
 	if (await isCurrentView(db, userId, e, eventId)) return false;
 	const when = completionMoment(date, today);
-	const updated = await db
-		.update(activityEvents)
-		.set({ occurredAt: when.occurredAt ?? sql`now()`, precision: when.precision ?? null })
-		.where(
-			and(
-				eq(activityEvents.id, eventId),
-				eq(activityEvents.userId, userId),
-				eq(activityEvents.mediaId, e.mediaId),
-				eq(activityEvents.kind, 'completed')
-			)
-		)
-		.returning({ id: activityEvents.id });
-	return updated.length > 0;
+	return db.transaction(async (tx) => {
+		const [event] = await tx
+			.select({ id: activityEvents.id })
+			.from(activityEvents)
+			.where(
+				and(
+					eq(activityEvents.id, eventId),
+					eq(activityEvents.userId, userId),
+					eq(activityEvents.mediaId, e.mediaId),
+					eq(activityEvents.kind, 'completed')
+				)
+			);
+		if (event) await redateCompletion(tx, event.id, when);
+		return !!event;
+	});
 }
 
 /** Removes a past completion (logged by mistake): its event goes, one repeat less. */
@@ -585,6 +663,7 @@ const sortOrder = {
 			where ${activityEvents.userId} = ${libraryEntries.userId}
 			and ${activityEvents.mediaId} = ${libraryEntries.mediaId}
 			and ${activityEvents.kind} in ('episode', 'chapter', 'volume', 'pages', 'completed')
+			and ${activityEvents.precision} is distinct from 'unknown'
 			and not (${activityEvents.source} = 'import'
 				and ${activityEvents.occurredAt} = ${libraryEntries.createdAt})) desc nulls last`
 	],
@@ -598,11 +677,64 @@ const sortOrder = {
 	}
 } satisfies Record<LibrarySort, unknown[]>;
 
+/** Length of a film or of one episode, in minutes: from (included) and up to (excluded). */
+export const LIBRARY_LENGTHS = {
+	short: [1, 30],
+	medium: [30, 60],
+	long: [60, 120],
+	longer: [120, null]
+} as const;
+export type LibraryLength = keyof typeof LIBRARY_LENGTHS;
+
+/** Library filters on the work itself. */
+export type WorkFilters = {
+	type?: MediaType;
+	genre?: string;
+	length?: LibraryLength;
+	/** First year of a decade: 1990 for the 90s. */
+	decade?: number;
+};
+const releaseYear = sql<number>`extract(year from ${media.startDate})::int`;
+const decadeOf = sql<number>`(${releaseYear} / 10 * 10)`;
+
+function ofWork({ type, genre, length, decade }: WorkFilters) {
+	const [min, max] = length ? LIBRARY_LENGTHS[length] : [null, null];
+	return and(
+		type ? eq(media.type, type) : undefined,
+		genre ? sql`${media.extra} -> 'genres' ? ${genre}` : undefined,
+		min !== null ? gte(media.runtimeMinutes, min) : undefined,
+		max !== null ? lt(media.runtimeMinutes, max) : undefined,
+		decade !== undefined ? sql`${decadeOf} = ${decade}` : undefined
+	);
+}
+
+/** The genres (most frequent first) and decades found in the user's library, to filter it. */
+export async function libraryFacets(db: Db, userId: string, type?: MediaType) {
+	const mine = and(eq(libraryEntries.userId, userId), ofWork({ type }));
+	const [genres, decades] = await Promise.all([
+		db
+			.select({ name: sql<string>`g.name` })
+			.from(libraryEntries)
+			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+			.innerJoin(mediaGenreNames, sql`true`)
+			.where(mine)
+			.groupBy(sql`g.name`)
+			.orderBy(sql`count(*) desc`, sql`g.name`),
+		db
+			.selectDistinct({ decade: decadeOf })
+			.from(libraryEntries)
+			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+			.where(and(mine, isNotNull(media.startDate)))
+			.orderBy(sql`1 desc`)
+	]);
+	return { genres: genres.map((g) => g.name), decades: decades.map((d) => d.decade) };
+}
+
 /** Number of the user's entries per status, for the library tabs (type and favorite filters apply). */
 export async function countByStatus(
 	db: Db,
 	userId: string,
-	filters: { type?: MediaType; favorite?: boolean } = {}
+	filters: WorkFilters & { favorite?: boolean } = {}
 ) {
 	const rows = await db
 		.select({ status: libraryEntries.status, count: sql<number>`count(*)::int` })
@@ -611,7 +743,7 @@ export async function countByStatus(
 		.where(
 			and(
 				eq(libraryEntries.userId, userId),
-				filters.type ? eq(media.type, filters.type) : undefined,
+				ofWork(filters),
 				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined
 			)
 		)
@@ -637,6 +769,9 @@ export async function countNotInterested(db: Db, userId: string) {
 export const entryPosterSql = sql<string | null>`coalesce(${libraryEntries.coverUrl},
 	${libraryEntries.edition} ->> 'cover', ${media.posterUrl})`;
 
+// Genres come from the provider, kept in media.extra (the genres tables are not filled)
+export const mediaGenreNames = sql`lateral jsonb_array_elements_text(coalesce(${media.extra} -> 'genres', '[]')) as g(name)`;
+
 /** An entry's total in its unit (`entryTotal` in SQL): a book by chapter has only the reader's. */
 export const entryTotalSql = sql<number | null>`case when ${libraryEntries.bookUnit} = 'chapters'
 	then ${libraryEntries.totalUnitsOverride}
@@ -649,8 +784,7 @@ export const entryTotalSql = sql<number | null>`case when ${libraryEntries.bookU
 export function listEntries(
 	db: Db,
 	userId: string,
-	filters: {
-		type?: MediaType;
+	filters: WorkFilters & {
 		status?: Entry['status'];
 		favorite?: boolean;
 		/** true: only works muted as "not interested" (#140); false: leaves them out. */
@@ -687,7 +821,7 @@ export function listEntries(
 		.where(
 			and(
 				eq(libraryEntries.userId, userId),
-				filters.type ? eq(media.type, filters.type) : undefined,
+				ofWork(filters),
 				filters.status ? eq(libraryEntries.status, filters.status) : undefined,
 				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined,
 				filters.notInterested !== undefined

@@ -2,7 +2,7 @@
 // Only the worker calls the TMDB, AniList and Open Library APIs.
 import { PgBoss } from 'pg-boss';
 import {
-	airingWithoutEpisodes,
+	withoutEpisodes,
 	createProviders,
 	discoverProvider,
 	hasEpisodes,
@@ -368,8 +368,8 @@ await boss.work<LibraryImportJob>(QUEUES.libraryImport, async ([job]) => {
 		items
 	});
 	console.log(`[worker] library import ${importId} (${job.data.source})`, stats);
-	// Imported airing shows need their episodes now, not at the next daily refresh
-	for (const mediaId of await airingWithoutEpisodes(db, userId)) {
+	// Imported shows need their episodes now: the calendar, and the time spent watching them
+	for (const mediaId of await withoutEpisodes(db, userId)) {
 		await boss.send(QUEUES.syncEpisodes, { mediaId });
 	}
 });

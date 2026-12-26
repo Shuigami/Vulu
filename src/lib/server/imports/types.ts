@@ -1,7 +1,14 @@
 import type { EntryStatus } from '../../labels';
 import type { BookEdition, MediaType, Provider, ProviderMedia } from '../providers/types';
 
-export const IMPORT_SOURCES = ['anilist', 'goodreads', 'letterboxd', 'mal', 'trakt'] as const;
+export const IMPORT_SOURCES = [
+	'anilist',
+	'goodreads',
+	'letterboxd',
+	'mal',
+	'trakt',
+	'tvtime'
+] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
 /** Library state carried over from the source service. */
@@ -22,7 +29,7 @@ export type ImportedEntry = {
 /**
  * One row of an import, with one way to find its media: the media itself (AniList lists embed
  * it), a provider id (Trakt gives TMDB ids), a book lookup (Goodreads) or a title and year to
- * search (Letterboxd).
+ * search (Letterboxd, TV Time).
  */
 export type ImportItem = {
 	label: string; // shown when the row cannot be matched
@@ -30,7 +37,8 @@ export type ImportItem = {
 	media?: ProviderMedia;
 	ref?: { provider: Provider; externalId: string };
 	lookup?: BookLookup;
-	search?: { title: string; year: number | null };
+	/** `alt`: another title to try; `tvdb`: the show's TVDB id, tried first (TV Time). */
+	search?: { title: string; year: number | null; alt?: string; tvdb?: string };
 	entry: ImportedEntry;
 };
 
@@ -45,7 +53,8 @@ export type ImportErrorCode =
 	| 'malTooLarge'
 	| 'zipUnreadable'
 	| 'zipTooLarge'
-	| 'letterboxdNoFiles';
+	| 'letterboxdNoFiles'
+	| 'tvtimeNoFiles';
 
 export class ImportError extends Error {
 	constructor(readonly code: ImportErrorCode) {
