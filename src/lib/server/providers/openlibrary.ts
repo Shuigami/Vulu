@@ -168,6 +168,8 @@ export type OpenLibraryDoc = {
 	year: number | null;
 	cover: number | null;
 	isbns: string[];
+	/** Readers who rated it. */
+	votes?: number;
 	/** The edition the index picked for the query and the language asked. */
 	edition: {
 		title: string;
@@ -190,6 +192,7 @@ function toDoc(d: SearchDoc): OpenLibraryDoc {
 		editionCount: d.edition_count ?? 0,
 		year: d.first_publish_year ?? null,
 		cover: d.cover_i ?? null,
+		votes: d.ratings_count,
 		isbns: isbnsOf([...(d.isbn ?? []), ...(e?.isbn ?? [])]),
 		edition: e?.title
 			? {
@@ -202,7 +205,8 @@ function toDoc(d: SearchDoc): OpenLibraryDoc {
 			: null
 	};
 }
-const DOC_FIELDS = 'key,title,author_name,author_key,edition_count,first_publish_year,cover_i';
+const DOC_FIELDS =
+	'key,title,author_name,author_key,edition_count,first_publish_year,cover_i,ratings_count';
 /** A search result's cover. */
 export const openLibraryCover = (id: number | null) => cover(id, 'M');
 
@@ -224,6 +228,7 @@ const toResult = (d: SearchDoc): SearchResult => ({
 	title: d.title,
 	originalTitle: null,
 	year: d.first_publish_year ?? null,
+	votes: d.ratings_count,
 	posterUrl: cover(d.cover_i, 'M'),
 	isAdult: false
 });

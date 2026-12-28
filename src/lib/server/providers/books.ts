@@ -157,6 +157,7 @@ export function mergeResults(
 			title,
 			originalTitle: ws.find((w) => w.originalTitle)?.originalTitle ?? null,
 			year: years.length ? Math.min(...years) : null,
+			votes: ds.reduce((n, d) => n + (d.votes ?? 0), 0),
 			posterUrl:
 				openLibraryCover(spoken?.cover ?? main?.cover ?? null) ?? (isbn ? isbnImage(isbn) : null),
 			isAdult: false,

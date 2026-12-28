@@ -40,6 +40,7 @@ import {
 	daysToRelease,
 	RECAP_BANNER_END,
 	RECAP_YEAR,
+	hasRecap,
 	recapOpen,
 	releaseLabel
 } from '#lib/server/recap.ts';
@@ -185,7 +186,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		plannedCount: counts.planned ?? 0,
 		// Teaser until the release, then a link to one's recap, until the banner's end date
 		recap:
-			userId && now < RECAP_BANNER_END
+			userId && now < RECAP_BANNER_END && (await hasRecap(db, userId))
 				? {
 						year: RECAP_YEAR,
 						open: recapOpen(now),
@@ -200,17 +201,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 		trending: Object.fromEntries(
 			MEDIA_TYPES.map((type) => [type, quiet(boss.then((b) => trending(db, b, type)))])
 		) as Record<(typeof MEDIA_TYPES)[number], Promise<DiscoverItem[] | null>>,
-		discoveries: userId
-			? quiet(boss.then((b) => recommendations(db, b, userId)))
-			: Promise.resolve(null),
+		discoveries: userId ? recommendations(db, boss, userId).map(quiet) : [],
 		// #176: one liked work's recommendations, and what follows finished works
 		because: userId
 			? quiet(boss.then((b) => becauseYouLiked(db, b, userId)))
 			: Promise.resolve(null),
-		saga: userId ? quiet(boss.then((b) => continueSaga(db, b, userId))) : Promise.resolve(null),
+		saga: userId ? continueSaga(db, boss, userId).map(quiet) : [],
 		planned,
 		// #166: signed out, the providers' popular upcoming works only
-		comingSoon: quiet(boss.then((b) => comingSoon(db, b, userId ?? null, locals.locale))),
+		comingSoon: comingSoon(db, boss, userId ?? null, locals.locale).map(quiet),
 
 		// Ready to watch first (#124): episodes out past the progress; the most recent after that
 		entries: entries
@@ -243,7 +242,13 @@ export const actions: Actions = {
 		const m = messages(locals.locale).errors;
 		if (!Number.isInteger(progress) || progress < 0 || progress > 1_000_000)
 			return fail(400, { message: m.invalidProgress });
-		const change = await setProgress(db, userId, Number(form.get('entryId')), progress);
+		const change = await setProgress(
+			db,
+			userId,
+			Number(form.get('entryId')),
+			progress,
+			form.has('before')
+		);
 		if (!change) error(404, m.entryNotFound);
 		return change;
 	},
@@ -261,7 +266,13 @@ export const actions: Actions = {
 		const status = form.get('status');
 		const m = messages(locals.locale).errors;
 		if (!isEntryStatus(status)) return fail(400, { message: m.invalidStatus });
-		const change = await changeStatus(db, userId, Number(form.get('entryId')), status);
+		const change = await changeStatus(
+			db,
+			userId,
+			Number(form.get('entryId')),
+			status,
+			form.has('before')
+		);
 		if (!change) error(404, m.entryNotFound);
 		return change;
 	}

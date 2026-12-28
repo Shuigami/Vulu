@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { describeAirDate, episodeLabel, startOfToday, upcomingEpisodes } from './calendar';
 import {
@@ -24,6 +24,7 @@ import {
 	nextSeasons,
 	airedUpTo
 } from './episodes';
+import { addToLibrary, updateEntry } from './library';
 import type { Credits, ProviderEpisodes, ProviderMedia } from './providers/types';
 
 describe('calendar helpers', () => {
@@ -749,5 +750,83 @@ describe('episodes in the database', () => {
 		expect((await episodePage(db, id, e1, alice, null, 'fr'))!.myScore).toBeNull();
 		expect((await episodePage(db, id, e2, alice, null, 'fr'))!.previous?.id).toBe(e1);
 		expect(await episodePage(db, await newMedia(13), e1, alice, null, 'fr')).toBeNull();
+	});
+});
+
+describe('screen time and catching up', () => {
+	const db = createDb(process.env.DATABASE_URL ?? 'postgres://vulu:vulu@localhost:5432/vulu');
+	const run = randomUUID().slice(0, 8);
+	afterAll(async () => {
+		await db.delete(users).where(eq(users.username, `catchup_${run}`));
+		await db.delete(media).where(eq(media.title, `Catch-up ${run}`));
+		await db.$client.end();
+	});
+
+	it('counts the episodes covered at their own length, specials aside', async () => {
+		const [{ id: userId }] = await db
+			.insert(users)
+			.values({ username: `catchup_${run}`, email: `catchup_${run}@example.test` })
+			.returning({ id: users.id });
+		const [{ id }] = await db
+			.insert(media)
+			.values({ type: 'tv', title: `Catch-up ${run}`, totalUnits: 4, status: 'finished' })
+			.returning({ id: media.id });
+		const entryId = await addToLibrary(db, userId, id);
+		// Ticked before the episodes are known: no length yet
+		await updateEntry(db, userId, entryId, { progress: 2 });
+		const minutes = async () =>
+			(
+				await db
+					.select({ minutes: activityEvents.minutes })
+					.from(activityEvents)
+					.where(and(eq(activityEvents.userId, userId), eq(activityEvents.kind, 'episode')))
+					.orderBy(asc(activityEvents.id))
+			).map((e) => e.minutes);
+		expect(await minutes()).toEqual([null]);
+
+		const ep = (seasonNumber: number, number: number, runtimeMinutes: number) => ({
+			seasonNumber,
+			number,
+			absoluteNumber: seasonNumber ? number : null,
+			title: null,
+			airDate: new Date('2020-01-01'),
+			runtimeMinutes,
+			overview: null,
+			stillUrl: null
+		});
+		await storeEpisodes(db, id, {
+			upcomingOnly: false,
+			seasons: [0, 1].map((number) => ({
+				number,
+				title: null,
+				airDate: null,
+				episodeCount: null,
+				posterUrl: null
+			})),
+			episodes: [
+				...[1, 2, 3, 4, 5, 6].map((n) => ep(0, n, 3)),
+				ep(1, 1, 60),
+				ep(1, 2, 50),
+				ep(1, 3, 50),
+				ep(1, 4, 80)
+			]
+		});
+		const [work] = await db
+			.select({ runtime: media.runtimeMinutes })
+			.from(media)
+			.where(eq(media.id, id));
+		expect(work.runtime).toBe(60);
+		expect(await minutes()).toEqual([110]);
+
+		// The rest was seen before: undated, no view, but its length still counts
+		const [season] = (await seasonList(db, id, userId, null, 'fr')).filter((s) => s.number === 1);
+		await markSeason(db, userId, id, season.id, true);
+		expect(await minutes()).toEqual([110, 130]);
+		const [done] = await db
+			.select({ on: libraryEntries.completedOn, precision: libraryEntries.completedPrecision })
+			.from(libraryEntries)
+			.where(eq(libraryEntries.id, entryId));
+		expect(done).toEqual({ on: null, precision: 'unknown' });
+		expect(await db.select().from(episodeViews).where(eq(episodeViews.userId, userId))).toEqual([]);
 	});
 });

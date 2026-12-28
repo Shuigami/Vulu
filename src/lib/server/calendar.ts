@@ -1,6 +1,7 @@
-// Upcoming episodes of the shows and anime a user follows.
+// Upcoming releases a user follows: episodes of shows and anime, and movies.
 import { titleSql } from './titles';
-import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { unionAll } from 'drizzle-orm/pg-core';
 import type { Db } from './db';
 import { episodes, libraryEntries, media, seasons, users } from './db/schema';
 import { intlLocale, messages, type Locale } from '../i18n';
@@ -11,13 +12,44 @@ export const TIMEZONE = 'Europe/Paris';
 /** Statuses that count as "followed" for the calendar. */
 export const FOLLOWED = ['planned', 'in_progress', 'paused'] as const;
 
+/**
+ * What comes out and when: every dated episode, and every movie as a single release on its date
+ * here (#178), stored like TMDB's air dates (00:00 UTC, shown without a time).
+ */
+export const releases = (db: Db) =>
+	unionAll(
+		db
+			.select({
+				mediaId: episodes.mediaId,
+				seasonId: episodes.seasonId,
+				airDate: episodes.airDate,
+				number: episodes.number,
+				absoluteNumber: episodes.absoluteNumber,
+				title: episodes.title
+			})
+			.from(episodes)
+			.where(isNotNull(episodes.airDate)),
+		db
+			.select({
+				mediaId: media.id,
+				seasonId: sql<number | null>`null::bigint`,
+				airDate: sql<Date | null>`${media.startDate}::timestamp at time zone 'UTC'`,
+				number: sql<number>`1`,
+				absoluteNumber: sql<number | null>`null::int`,
+				title: sql<string | null>`null`
+			})
+			.from(media)
+			.where(and(eq(media.type, 'movie'), isNotNull(media.startDate)))
+	).as('releases');
+
 export function upcomingEpisodes(db: Db, userId: string, from: Date, to: Date) {
+	const out = releases(db);
 	return db
 		.select({
-			airDate: episodes.airDate,
-			number: episodes.number,
-			absoluteNumber: episodes.absoluteNumber,
-			title: episodes.title,
+			airDate: out.airDate,
+			number: out.number,
+			absoluteNumber: out.absoluteNumber,
+			title: out.title,
 			seasonNumber: seasons.number,
 			mediaId: media.id,
 			mediaTitle: titleSql(),
@@ -26,8 +58,8 @@ export function upcomingEpisodes(db: Db, userId: string, from: Date, to: Date) {
 			totalUnits: media.totalUnits,
 			progress: libraryEntries.progress
 		})
-		.from(episodes)
-		.innerJoin(media, eq(media.id, episodes.mediaId))
+		.from(out)
+		.innerJoin(media, eq(media.id, out.mediaId))
 		.innerJoin(
 			libraryEntries,
 			and(
@@ -37,9 +69,9 @@ export function upcomingEpisodes(db: Db, userId: string, from: Date, to: Date) {
 				eq(libraryEntries.notInterested, false)
 			)
 		)
-		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
-		.where(and(gte(episodes.airDate, from), lt(episodes.airDate, to)))
-		.orderBy(asc(episodes.airDate), asc(media.title), asc(episodes.number));
+		.leftJoin(seasons, eq(seasons.id, out.seasonId))
+		.where(and(gte(out.airDate, from), lt(out.airDate, to)))
+		.orderBy(asc(out.airDate), asc(media.title), asc(out.number));
 }
 
 /** How many members follow a work, counting only what anyone may see (public entries). */
@@ -51,16 +83,17 @@ const publicFollowers = sql<number>`(select count(*)::int from ${libraryEntries}
 		and ${users.profileVisibility} <> 'private')`;
 
 /**
- * The signed-out calendar (#182): episodes airing between `from` and `to` of the `limit` works
+ * The signed-out calendar (#182): releases between `from` and `to` of the `limit` works
  * most followed on Vulu, by air date.
  */
 export async function popularUpcoming(db: Db, from: Date, to: Date, limit = 20) {
+	const out = releases(db);
 	const rows = await db
 		.select({
-			airDate: episodes.airDate,
-			number: episodes.number,
-			absoluteNumber: episodes.absoluteNumber,
-			title: episodes.title,
+			airDate: out.airDate,
+			number: out.number,
+			absoluteNumber: out.absoluteNumber,
+			title: out.title,
 			seasonNumber: seasons.number,
 			mediaId: media.id,
 			mediaTitle: titleSql(),
@@ -69,11 +102,11 @@ export async function popularUpcoming(db: Db, from: Date, to: Date, limit = 20) 
 			totalUnits: media.totalUnits,
 			followers: publicFollowers
 		})
-		.from(episodes)
-		.innerJoin(media, eq(media.id, episodes.mediaId))
-		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
-		.where(and(gte(episodes.airDate, from), lt(episodes.airDate, to), sql`${publicFollowers} > 0`))
-		.orderBy(asc(episodes.airDate), asc(media.title), asc(episodes.number));
+		.from(out)
+		.innerJoin(media, eq(media.id, out.mediaId))
+		.leftJoin(seasons, eq(seasons.id, out.seasonId))
+		.where(and(gte(out.airDate, from), lt(out.airDate, to), sql`${publicFollowers} > 0`))
+		.orderBy(asc(out.airDate), asc(media.title), asc(out.number));
 	const top = new Set(
 		[...new Map(rows.map((r) => [r.mediaId, r.followers]))]
 			.sort((a, b) => b[1] - a[1])
@@ -149,9 +182,13 @@ export function describeAirDate(d: Date, locale: Locale) {
 	};
 }
 
-/** "S2E3" for seasons, "Ep. 12" for anime, "Special 1" for season 0. */
-export function episodeLabel(e: { seasonNumber: number | null; number: number }, locale: Locale) {
+/** "S2E3" for seasons, "Ep. 12" for anime, "Special 1" for season 0, "Release" for a movie. */
+export function episodeLabel(
+	e: { seasonNumber: number | null; number: number; type?: string },
+	locale: Locale
+) {
 	const m = messages(locale).episode;
+	if (e.type === 'movie') return m.movie;
 	if (e.seasonNumber === null) return m.absolute(e.number);
 	if (e.seasonNumber === 0) return m.special(e.number);
 	return m.season(e.seasonNumber, e.number);

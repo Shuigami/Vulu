@@ -2,7 +2,7 @@
 // Only the worker calls the TMDB, AniList and Open Library APIs.
 import { PgBoss } from 'pg-boss';
 import {
-	airingWithoutEpisodes,
+	withoutEpisodes,
 	createProviders,
 	discoverProvider,
 	hasEpisodes,
@@ -11,6 +11,7 @@ import {
 	isBookToGather,
 	mediaWithoutCredits,
 	personProvider,
+	refreshList,
 	relatedProvider,
 	watchProvider,
 	editionsProvider,
@@ -45,6 +46,7 @@ import {
 	type PersonOutput,
 	type PushTestJob,
 	type RatingsJob,
+	type RefreshListJob,
 	type RelatedJob,
 	type RelatedOutput,
 	type WatchJob,
@@ -76,7 +78,7 @@ if (!process.env.TMDB_API_KEY)
 const db = createDb(url);
 const providers = createProviders(process.env);
 // Lists shown to English pages (#180): TMDB in English; imports always use `providers` (French)
-const english = createProviders(process.env, 'en-US');
+const english = createProviders(process.env, 'en-US', providers.anilist);
 const shownIn = (job: { data: object }) =>
 	(job.data as { locale?: string }).locale === 'en' ? english : providers;
 // Ratings from IMDb, Trakt, MyAnimeList and Google Books (#172); sources without a key are skipped
@@ -165,6 +167,12 @@ await boss.work<PersonJob, PersonOutput>(
 	async ([job]) => ({
 		person: await personProvider(db, shownIn(job), job.data.provider, job.data.id)
 	})
+);
+
+// Expired lists the app already served from the cache. Two at a time: they share the providers' rate
+// limiters with the jobs a visitor waits for, so few may stand before those
+await boss.work<RefreshListJob>(QUEUES.refreshList, { localConcurrency: 2 }, async ([job]) =>
+	refreshList(db, shownIn(job.data), wikidata, job.data)
 );
 
 // A book's editions (#168): the reader waits for the picker
@@ -381,8 +389,8 @@ await boss.work<LibraryImportJob>(QUEUES.libraryImport, async ([job]) => {
 		items
 	});
 	console.log(`[worker] library import ${importId} (${job.data.source})`, stats);
-	// Imported airing shows need their episodes now, not at the next daily refresh
-	for (const mediaId of await airingWithoutEpisodes(db, userId)) {
+	// Imported shows need their episodes now: the calendar, and the time spent watching them
+	for (const mediaId of await withoutEpisodes(db, userId)) {
 		await boss.send(QUEUES.syncEpisodes, { mediaId });
 	}
 });

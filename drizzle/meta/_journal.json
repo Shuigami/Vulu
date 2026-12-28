@@ -194,15 +194,15 @@
     {
       "idx": 27,
       "version": "7",
-      "when": 1798021942519,
-      "tag": "0027_book_toc_redirects",
+      "when": 1798309433475,
+      "tag": "0027_episode_minutes",
       "breakpoints": true
     },
     {
       "idx": 28,
       "version": "7",
-      "when": 1798032752416,
-      "tag": "0028_chapter_marks",
+      "when": 1798416667629,
+      "tag": "0028_book_places",
       "breakpoints": true
     }
   ]

@@ -74,9 +74,9 @@ Le SQL complet est fourni dans `schema.sql` (chargé et testé sur PostgreSQL 16
 
 - Inscription et connexion (e-mail, Google ou GitHub).
 - Recherche et ajout pour les cinq types de médias.
-- Bibliothèque : statut, progression, note, dates, filtres par type et par statut.
+- Bibliothèque : statut, progression, note, dates, filtres par type, statut, genre, durée et décennie.
 - Page « En cours » : tout ce que tu suis, avec bouton +1.
-- Calendrier des prochains épisodes des séries et anime suivis.
+- Calendrier des prochains épisodes des séries et anime suivis, et des sorties de films suivis.
 - Imports : AniList, MAL (export XML), Goodreads (CSV), Trakt.
 - Webhook Jellyfin pour cocher automatiquement ce que tu regardes.
 - Statistiques simples (temps total, œuvres terminées par mois et par type).

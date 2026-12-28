@@ -62,11 +62,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 export const actions: Actions = {
 	episode: async ({ params, request, locals, url }) => {
 		const userId = requireUser(locals, url).id;
-		const seen = (await request.formData()).get('seen') === 'true';
+		const form = await request.formData();
+		const seen = form.get('seen') === 'true';
 		const { locale } = locals;
 		const mediaId = parseId(params.id, locale);
 		const episodeId = parseId(params.episodeId, locale);
-		if (!(await markEpisode(db, userId, mediaId, episodeId, seen)))
+		if (!(await markEpisode(db, userId, mediaId, episodeId, seen, form.has('before'))))
 			error(404, messages(locale).errors.episodeNotFound);
 		// Seen: to rate (#123), unless rated already
 		return {

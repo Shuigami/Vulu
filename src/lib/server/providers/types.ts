@@ -15,7 +15,10 @@ export type SearchResult = {
 	year: number | null;
 	posterUrl: string | null;
 	isAdult: boolean;
-	/** How many users rated it, when the provider says (TMDB): tells homonyms apart. */
+	/**
+	 * How many users rated it (TMDB, Open Library) or have it in a list (AniList), when the provider
+	 * says: tells homonyms apart, and well-known works from obscure ones in a search.
+	 */
 	votes?: number;
 	/** TMDB, with `keepAnime`: Japanese animation, which AniList owns (imports look it up there). */
 	anime?: boolean;
@@ -302,6 +305,8 @@ export interface ProviderClient {
 	bookEditions?(work: BookIds): Promise<BookEdition[]>;
 	/** Books: the other volumes of a series, numbered. */
 	volumes?(series: BookSeries, author: string): Promise<RelatedResult[]>;
+	/** Shows (TMDB): the one with this TVDB id (TV Time imports); anime included. */
+	findByTvdb?(id: string): Promise<SearchResult | null>;
 	/** Books only: finds a book from an import row (ISBN first, then title and author). */
 	lookup?(book: BookLookup): Promise<ProviderMedia | null>;
 }

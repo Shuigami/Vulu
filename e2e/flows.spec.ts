@@ -2,13 +2,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
 	seedIsbn,
+	cacheAuthor,
 	seedEpisodes,
 	seedInProgress,
 	seedMedia,
+	seedMaker,
 	seedColor,
 	seedPlanned,
 	seedProgress,
 	signUp,
+	startQueues,
 	unique
 } from './fixtures.ts';
 import { container, opf, zipOf } from '../src/lib/epub.fixture.ts';
@@ -298,7 +301,7 @@ test('new episodes are flagged, and a muted show leaves Continue (#124, #140)', 
 	await seedProgress(user.id, await seedInProgress(user.id, id), 5);
 	await page.goto('/');
 	const card = page.locator('[data-entry]', { hasText: title });
-	await expect(card.getByText('3 new', { exact: true })).toBeVisible();
+	await expect(card.getByText('3 to watch', { exact: true })).toBeVisible();
 	if (process.env.E2E_SHOTS) await card.screenshot({ path: `${process.env.E2E_SHOTS}/new.png` });
 
 	await page.goto(`/media/${id}`);
@@ -1041,4 +1044,51 @@ test('a scanned or typed ISBN opens the book it is an edition of', async ({ page
 	await sheet.getByRole('textbox', { name: 'ISBN' }).fill(isbn);
 	await sheet.getByRole('button', { name: 'Find' }).click();
 	await expect(page).toHaveURL(`/media/${mediaId}?isbn=${isbn}`);
+});
+
+test('a slow list slips into its home shelf without moving the cards on screen', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	const book = await seedMedia('book', `E2E Liked book ${run}`, 300);
+	const film = await seedMedia('movie', `E2E Liked film ${run}`, 1);
+	await seedMaker(book, 'openlibrary', `author-${run}`);
+	await seedMaker(film, 'tmdb', `maker-${run}`);
+	await seedInProgress(user.id, book);
+	await seedInProgress(user.id, film);
+	await cacheAuthor(`author-${run}`, 'Early', 14);
+	const queues = await startQueues();
+	try {
+		// `vite preview` holds a compressed page back until every list has arrived
+		await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
+		// The page is only loaded once every list has arrived
+		await page.goto('/', { waitUntil: 'commit' });
+		const shelf = page.getByRole('region', { name: 'Coming soon' });
+		const titles = async () =>
+			(await shelf.getByRole('listitem').allInnerTexts()).map(
+				(t) => t.match(/(Early|Late) \d+/)?.[0]
+			);
+		await expect(shelf.getByRole('link', { name: 'Early 1 By' })).toBeVisible();
+		await shelf.scrollIntoViewIfNeeded();
+		const place = () => shelf.getByRole('link', { name: 'Early 3 By' }).boundingBox();
+		const [before, box] = [await titles(), await place()];
+		expect(before.length).toBeGreaterThanOrEqual(14);
+		await queues.answerMaker(`maker-${run}`, 'Late', 2);
+		await expect(shelf.getByRole('link', { name: 'Late 1 By' })).toBeAttached();
+		const after = await titles();
+		const at = after.indexOf('Late 1');
+		expect(at).toBeGreaterThan(3);
+		// Beyond the row's edge, yet before the works nobody has seen
+		await expect(shelf.getByRole('link', { name: 'Late 1 By' })).not.toBeInViewport();
+		// A shelf holds 18 works; popular ones may be cached in a reused database
+		expect(after).toEqual(
+			[...before.slice(0, at), 'Late 1', 'Late 2', ...before.slice(at)].slice(0, 18)
+		);
+		expect(await place()).toEqual(box);
+		if (process.env.E2E_SHOTS)
+			await shelf.screenshot({ path: `${process.env.E2E_SHOTS}/coming-soon.png` });
+	} finally {
+		await queues.stop();
+	}
 });

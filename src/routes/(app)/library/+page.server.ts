@@ -7,8 +7,11 @@ import {
 	countNotInterested,
 	entryMedia,
 	incrementProgress,
+	LIBRARY_LENGTHS,
 	LIBRARY_SORTS,
+	libraryFacets,
 	listEntries,
+	type LibraryLength,
 	type LibrarySort
 } from '#lib/server/library.ts';
 import { episodeToRate, withSeasons } from '#lib/server/episodes.ts';
@@ -50,6 +53,12 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	// Works muted as "not interested" (#140)
 	const muted = url.searchParams.has('muted');
 	const q = url.searchParams.get('q')?.trim().slice(0, 100) || undefined;
+	// On the works themselves: a genre as the provider names it, a length, a decade
+	const genre = url.searchParams.get('genre')?.slice(0, 60) || undefined;
+	const l = url.searchParams.get('length');
+	const length = l && Object.hasOwn(LIBRARY_LENGTHS, l) ? (l as LibraryLength) : undefined;
+	const d = url.searchParams.get('decade');
+	const decade = d && /^\d{3}0$/.test(d) ? Number(d) : undefined;
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
 	// Signed out (#182): the page explains itself and asks to sign up, nothing to read
 	if (!locals.user)
@@ -61,6 +70,10 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 			favorite,
 			muted,
 			mutedCount: 0,
+			genre,
+			length,
+			decade,
+			facets: { genres: [], decades: [] },
 			view,
 			lists: [],
 			sort,
@@ -71,9 +84,12 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 			entries: []
 		};
 	const userId = requireUser(locals, url).id;
-	const [entries, counts, mutedCount, lists] = await Promise.all([
+	const [entries, counts, mutedCount, lists, facets] = await Promise.all([
 		listEntries(db, requireUser(locals, url).id, {
 			type,
+			genre,
+			length,
+			decade,
 			status,
 			favorite,
 			notInterested: muted || undefined,
@@ -82,9 +98,10 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 			limit: PAGE_SIZE,
 			offset: (page - 1) * PAGE_SIZE
 		}),
-		countByStatus(db, requireUser(locals, url).id, { type, favorite }),
+		countByStatus(db, requireUser(locals, url).id, { type, genre, length, decade, favorite }),
 		countNotInterested(db, requireUser(locals, url).id),
-		listsOf(db, userId, userId)
+		listsOf(db, userId, userId),
+		libraryFacets(db, userId, type)
 	]);
 	const day = dateFormat(locals.locale, { day: 'numeric', month: 'short', year: 'numeric' });
 	// Past the last page no row carries the count: the page then shows its empty state
@@ -97,6 +114,10 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 		favorite,
 		muted,
 		mutedCount,
+		genre,
+		length,
+		decade,
+		facets,
 		view,
 		lists: lists.map((l) => ({ id: l.id, name: l.name })),
 		sort,
@@ -120,7 +141,7 @@ export const actions: Actions = {
 		const status = form.get('status');
 		const m = messages(locals.locale).errors;
 		if (!ids || !isEntryStatus(status)) return fail(400, { message: m.invalidStatus });
-		return { changed: await bulkStatus(db, userId, ids, status) };
+		return { changed: await bulkStatus(db, userId, ids, status, form.has('before')) };
 	},
 	// Multi-select (#129): every selected work into one of the user's lists
 	bulkList: async ({ request, locals, url }) => {

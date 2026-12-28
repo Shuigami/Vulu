@@ -7,6 +7,7 @@
 	import type { EntryStatus } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { enqueue, isOffline } from '#lib/offline.svelte.ts';
 	import { done, toastError } from '#lib/toast.svelte.ts';
 	import { dismissedHere, forgetEntries, workMenu, type OpenMenu } from '#lib/work-menu.svelte.ts';
@@ -31,6 +32,8 @@
 	const completeJump = (o: OpenMenu) => {
 		const e = o.entry;
 		if (!e || e.type === 'movie' || !e.totalUnits || e.progress >= e.totalUnits) return null;
+		// Several episodes: the sheet asking when they were seen confirms it
+		if ((e.type === 'tv' || e.type === 'anime') && e.totalUnits - e.progress > 1) return null;
 		return m.home.completeJump(e.type, e.progress + 1, e.totalUnits);
 	};
 
@@ -58,8 +61,18 @@
 			enqueue({ entryId: o.entry.id, kind: 'status', status });
 			return done();
 		}
+		const e = o.entry;
+		const when =
+			status === 'completed'
+				? await askSeenWhen(o.work.type, e?.totalUnits ? e.totalUnits - e.progress : null)
+				: {};
+		if (!when) return;
 		try {
-			const change = (await post({ ...target(o), status })) as EntryChange;
+			const change = (await post({
+				...target(o),
+				status,
+				before: 'before' in when
+			})) as EntryChange;
 			if (change.completed)
 				askRating(
 					{

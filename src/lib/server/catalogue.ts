@@ -24,9 +24,10 @@ import {
 	seasons
 } from './db/schema';
 import { createAniListClient, type AniListClient } from './providers/anilist';
-import { cached, DAY } from './providers/cache';
+import { cached, cacheName, DAY, listKeys } from './providers/cache';
 import type { BookSeries } from '../book-titles';
-import type { DiscoverJob } from './jobs';
+import { setEpisodeMinutes } from './library';
+import { QUEUES, type DiscoverJob, type RefreshListJob } from './jobs';
 import { localWork } from './titles';
 import { mergeBooks } from './book-merge';
 import { createBnfClient } from './providers/bnf';
@@ -58,7 +59,12 @@ export type Providers = Record<MediaType, { name: Provider; client: ProviderClie
 	language?: string;
 };
 
-export function createProviders(env: { TMDB_API_KEY?: string }, language?: string): Providers {
+/** `anilist`: a client to share, since its rate limit and answers are the same in every language. */
+export function createProviders(
+	env: { TMDB_API_KEY?: string },
+	language?: string,
+	anilist = createAniListClient()
+): Providers {
 	const tmdb: ProviderClient = env.TMDB_API_KEY
 		? createTmdbClient({ apiKey: env.TMDB_API_KEY, language })
 		: {
@@ -66,7 +72,6 @@ export function createProviders(env: { TMDB_API_KEY?: string }, language?: strin
 				search: () => Promise.reject(new Error('TMDB_API_KEY is not set')),
 				get: () => Promise.reject(new Error('TMDB_API_KEY is not set'))
 			};
-	const anilist = createAniListClient();
 	const books = createBooksClient(
 		createOpenLibraryClient(),
 		createBnfClient(),
@@ -83,12 +88,6 @@ export function createProviders(env: { TMDB_API_KEY?: string }, language?: strin
 	};
 }
 
-/** A provider's name in cache keys: TMDB's and the books' answers differ by language (#180). */
-const cacheName = (providers: Providers, name: Provider) =>
-	providers.language && (name === 'tmdb' || name === 'openlibrary')
-		? `${name}:${providers.language}`
-		: name;
-
 const normalize = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
 
 export async function searchProvider(
@@ -101,7 +100,7 @@ export async function searchProvider(
 	const q = normalize(query);
 	if (!q) return [];
 	const { name, client } = providers[type];
-	const key = `${cacheName(providers, name)}:search${type === 'book' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
+	const key = `${cacheName(name, providers.language)}:search${type === 'book' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
 	// Books come from two catalogues: an answer missing one of them is asked again next time
 	// (nor a quick one, though it may be answered by the full one kept)
 	const keep = (r: SearchResult[]) => !opts.quick && !(r as { partial?: boolean }).partial;
@@ -115,32 +114,21 @@ export async function searchProvider(
 export async function discoverProvider(
 	db: Db,
 	providers: Providers,
-	{ type, externalId, kind }: DiscoverJob
+	job: DiscoverJob
 ): Promise<SearchResult[]> {
-	const { name, client } = providers[type];
+	const { type, externalId, kind } = job;
+	const { client } = providers[type];
 	const id = externalId ?? '';
-	const [key, compute] =
+	const compute =
 		kind === 'upcoming'
-			? [
-					`${cacheName(providers, name)}:upcoming:${type}`,
-					client.upcoming && (() => client.upcoming!(type))
-				]
+			? client.upcoming && (() => client.upcoming!(type))
 			: kind === 'sequels'
-				? [
-						`${cacheName(providers, name)}:sequels:${type}:${id}`,
-						client.sequels && (() => client.sequels!(id, type))
-					]
+				? client.sequels && (() => client.sequels!(id, type))
 				: externalId
-					? [
-							`${cacheName(providers, name)}:recs:${type}:${id}`,
-							client.recommendations && (() => client.recommendations!(id, type))
-						]
-					: [
-							`${cacheName(providers, name)}:trending:${type}`,
-							client.trending && (() => client.trending!(type))
-						];
+					? client.recommendations && (() => client.recommendations!(id, type))
+					: client.trending && (() => client.trending!(type));
 	if (!compute) return [];
-	return (await cached(db, key, DAY, compute)) ?? [];
+	return (await cached(db, listKeys.discover(job, providers.language), DAY, compute)) ?? [];
 }
 
 /** A provider's full answer as a light result (for cards). */
@@ -260,7 +248,7 @@ export async function relatedProvider(
 				).map((s) => s.id!)
 			: [];
 	const ids = [...new Set([primary.externalId, ...seasonIds])];
-	const key = `${cacheName(providers, name)}:related${series ? '3' : ''}:${work.type}:${primary.externalId}`;
+	const key = listKeys.related(work.type, primary.externalId, providers.language, !!series);
 	return (
 		(await cached(db, key, DAY, async () => {
 			const [own, links] = await Promise.all([
@@ -293,9 +281,21 @@ export async function personProvider(
 		provider
 	].client;
 	if (!client.person) return null;
-	return cached(db, `${cacheName(providers, provider)}:person:${id}`, DAY, () =>
+	return cached(db, listKeys.person(provider, id, providers.language), DAY, () =>
 		client.person!(id)
 	);
+}
+
+/** Fetches an expired list again (nothing to do when another job did). */
+export async function refreshList(
+	db: Db,
+	providers: Providers,
+	wikidata: ReturnType<typeof createWikidataClient>,
+	{ queue, data }: RefreshListJob
+) {
+	if (queue === QUEUES.discover) await discoverProvider(db, providers, data);
+	else if (queue === QUEUES.person) await personProvider(db, providers, data.provider, data.id);
+	else await relatedProvider(db, providers, wikidata, data.mediaId);
 }
 
 /**
@@ -813,8 +813,10 @@ export function storeEpisodes(db: Db, mediaId: number, data: ProviderEpisodes): 
 				);
 		}
 
-		// TMDB no longer gives a show-level runtime: use the median episode runtime
+		// TMDB no longer gives a show-level runtime: use the median episode runtime, without the
+		// specials (no absolute number), often clips of a few minutes
 		const runtimes = rows
+			.filter((e) => e.absoluteNumber !== null)
 			.map((e) => e.runtimeMinutes)
 			.filter((r): r is number => !!r)
 			.sort((a, b) => a - b);
@@ -824,6 +826,8 @@ export function storeEpisodes(db: Db, mediaId: number, data: ProviderEpisodes): 
 				.set({ runtimeMinutes: runtimes[Math.floor(runtimes.length / 2)] })
 				.where(and(eq(media.id, mediaId), isNull(media.runtimeMinutes)));
 		}
+		// Episodes ticked before their lengths were known had no screen time
+		await setEpisodeMinutes(tx, sql`a.media_id = ${mediaId} and a.minutes is null`);
 		return rows.length;
 	});
 }
@@ -919,8 +923,11 @@ export function mediaWithoutCredits(db: Db, after: number, limit: number) {
 	);
 }
 
-/** A user's TV shows and anime still airing whose episodes were never synced (e.g. after an import). */
-export async function airingWithoutEpisodes(db: Db, userId: string): Promise<number[]> {
+/**
+ * A user's works whose episodes were never synced, after an import: TV shows and anime still
+ * airing first, then finished shows started (TMDB often has no runtime but its episodes').
+ */
+export async function withoutEpisodes(db: Db, userId: string): Promise<number[]> {
 	const rows = await db
 		.select({ id: media.id })
 		.from(libraryEntries)
@@ -929,9 +936,13 @@ export async function airingWithoutEpisodes(db: Db, userId: string): Promise<num
 			and(
 				eq(libraryEntries.userId, userId),
 				inArray(media.type, ['tv', 'anime']),
-				inArray(media.status, ['releasing', 'announced']),
+				or(
+					inArray(media.status, ['releasing', 'announced']),
+					and(eq(media.type, 'tv'), gt(libraryEntries.progress, 0))
+				),
 				sql`not exists (select 1 from ${episodes} where ${episodes.mediaId} = ${media.id})`
 			)
-		);
+		)
+		.orderBy(sql`${media.status} not in ('releasing', 'announced')`, media.id);
 	return rows.map((r) => r.id);
 }

@@ -1,12 +1,12 @@
 // Quick start (#130): a new member swipes through popular works to fill an empty library.
-// "Seen" completes the work without a date, "want to" plans it; both are marked like an import
+// "Seen" completes the work without a date, "current" starts it, "want to" plans it; all are marked like an import
 // (`source: 'import'`), so the feeds and "popular on Vulu" do not see a burst of activity.
 import { and, eq } from 'drizzle-orm';
 import type { Db } from './db';
 import { libraryEntries } from './db/schema';
 import { updateEntry } from './library';
 
-export type QuickChoice = 'seen' | 'want';
+export type QuickChoice = 'seen' | 'want' | 'current';
 
 /** A work offered on the quick start screen: in the catalogue, or a provider result. */
 export type QuickCard = {
@@ -50,7 +50,8 @@ export function interleave(sources: QuickCard[][], known: Set<number>, limit = 6
 }
 
 /**
- * Adds a work seen (completed, date unknown, optionally rated out of 100) or wanted (planned).
+ * Adds a work seen (completed, date unknown, optionally rated out of 100), in progress or wanted
+ * (planned).
  * Only a work not in the library yet: an existing entry is never changed. Returns whether added.
  */
 export async function quickAdd(
@@ -66,12 +67,16 @@ export async function quickAdd(
 		.onConflictDoNothing()
 		.returning({ id: libraryEntries.id });
 	if (!created) return false;
-	if (choice === 'seen')
+	if (choice !== 'want')
 		await updateEntry(
 			db,
 			userId,
 			created.id,
-			{ status: 'completed', completedPrecision: 'unknown', ...(score !== null && { score }) },
+			{
+				status: choice === 'seen' ? 'completed' : 'in_progress',
+				seenBefore: true,
+				...(choice === 'seen' && score !== null && { score })
+			},
 			{ source: 'import' }
 		);
 	return true;

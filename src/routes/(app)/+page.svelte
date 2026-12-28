@@ -18,6 +18,7 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
+	import StreamedShelf from '#lib/components/StreamedShelf.svelte';
 	import StartHere from '#lib/components/StartHere.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import Tonight from '#lib/components/Tonight.svelte';
@@ -32,6 +33,7 @@
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
 	import {
 		enqueue,
@@ -94,8 +96,9 @@
 	);
 	/** The progress shown: a save on its way, plus the +1s waiting for the connection (#133). */
 	const shown = (e: Resume) => {
-		const p =
-			queuedProgress(e.id)?.progress ?? (bumped[e.id] ?? e.progress) + queuedIncrements(e.id);
+		// An open sheet or menu holds the entry as it was before the page data reloaded
+		const { progress } = resume.find((r) => r.id === e.id) ?? e;
+		const p = queuedProgress(e.id)?.progress ?? (bumped[e.id] ?? progress) + queuedIncrements(e.id);
 		return e.totalUnits ? Math.min(p, e.totalUnits) : p;
 	};
 
@@ -137,6 +140,8 @@
 		// The progress shown: a save may still be on its way, before the page data reloads
 		const progress = shown(e);
 		if (e.type === 'movie' || !total || progress >= total) return null;
+		// Several episodes: the sheet asking when they were seen confirms it
+		if ((e.type === 'tv' || e.type === 'anime') && total - progress > 1) return null;
 		return m.home.completeJump(e.type, progress + 1, total);
 	};
 	async function post(action: string, fields: Record<string, string | number>) {
@@ -160,12 +165,15 @@
 	// Mounted within the tap, so its field can take the focus there (iOS keyboard)
 	const openSheet = (e: Resume) => flushSync(() => (sheet = e));
 	async function saveProgress(e: Resume, progress: number) {
+		const when = await askSeenWhen(e.type, progress - shown(e));
+		if (!when) return;
 		bumped[e.id] = progress;
 		pending = e.id;
 		try {
 			const change = (await post('?/progress', {
 				entryId: e.id,
-				progress
+				progress,
+				...when
 			})) as EntryChange;
 			done();
 			rateIfDone(e, change);
@@ -174,7 +182,8 @@
 			toastError(m.home.progressFailed);
 		}
 		pending = null;
-		delete bumped[e.id];
+		// A later save may have replaced it meanwhile
+		if (bumped[e.id] === progress) delete bumped[e.id];
 	}
 	// "Tonight" (#134): +1 on a show in progress, start a planned work, a movie in progress seen
 	let tonightPending = $state<number | null>(null);
@@ -202,9 +211,14 @@
 			done();
 			return;
 		}
+		const when =
+			status === 'completed'
+				? await askSeenWhen(e.type, e.totalUnits ? e.totalUnits - shown(e) : null)
+				: {};
+		if (!when) return;
 		removed[e.id] = true;
 		try {
-			await post('?/status', { entryId: e.id, status });
+			await post('?/status', { entryId: e.id, status, ...when });
 			if (status === 'completed')
 				askRating(
 					{ mediaId: e.mediaId, title: e.title, type: e.type, posterUrl: e.posterUrl },
@@ -608,19 +622,15 @@
 
 	{#if !hasLibrary}{@render trendingShelf()}{/if}
 
-	{#await discoveries}
-		<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
-			<h2 id="discover" class="h2">{m.home.discover}</h2>
-			<ShelfSkeleton label={m.home.discoverLoading} noteLines={2} />
-		</section>
-	{:then list}
-		{#if list?.length}
-			<section aria-labelledby="discover" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="discover" class="h2">{m.home.discover}</h2>
-				<MediaShelf items={shelf(list)} label={m.home.discover} />
-			</section>
-		{/if}
-	{/await}
+	{#if data.user}
+		<StreamedShelf
+			id="discover"
+			title={m.home.discover}
+			loading={m.home.discoverLoading}
+			parts={discoveries}
+			items={shelf}
+		/>
+	{/if}
 
 	{#await because then b}
 		{#if b && kept(b.items).length}
@@ -641,26 +651,18 @@
 	{/await}
 
 	{#if data.user}
-		{#await saga}
-			<section aria-labelledby="saga" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="saga" class="h2">{m.home.continueSaga}</h2>
-				<ShelfSkeleton label={m.home.sagaLoading} noteLines={2} />
-			</section>
-		{:then list}
-			{#if list && kept(list).length}
-				<section aria-labelledby="saga" class="flex flex-col gap-2.5 sm:gap-4">
-					<h2 id="saga" class="h2">{m.home.continueSaga}</h2>
-					<MediaShelf
-						items={kept(list).map((r) => ({
-							...r,
-							key: `${r.provider}:${r.externalId}`,
-							note: m.home.sequelOf(r.after)
-						}))}
-						label={m.home.continueSaga}
-					/>
-				</section>
-			{/if}
-		{/await}
+		<StreamedShelf
+			id="saga"
+			title={m.home.continueSaga}
+			loading={m.home.sagaLoading}
+			parts={saga}
+			items={(list) =>
+				kept(list).map((r) => ({
+					...r,
+					key: `${r.provider}:${r.externalId}`,
+					note: m.home.sequelOf(r.after)
+				}))}
+		/>
 	{/if}
 
 	{#if data.planned.length}
@@ -677,27 +679,19 @@
 		</section>
 	{/if}
 
-	{#await comingSoon}
-		<section aria-labelledby="coming-soon" class="flex flex-col gap-2.5 sm:gap-4">
-			<h2 id="coming-soon" class="h2">{m.home.comingSoon}</h2>
-			<ShelfSkeleton label={m.home.comingSoonLoading} noteLines={2} />
-		</section>
-	{:then list}
-		{#if list?.length}
-			<section aria-labelledby="coming-soon" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="coming-soon" class="h2">{m.home.comingSoon}</h2>
-				<MediaShelf
-					items={list.map((r) => ({
-						...r,
-						key: `${r.provider}:${r.externalId}`,
-						badge: r.release,
-						note: r.sequelOf ? m.home.sequelOf(r.sequelOf) : r.by ? m.home.by(r.by) : undefined
-					}))}
-					label={m.home.comingSoon}
-				/>
-			</section>
-		{/if}
-	{/await}
+	<StreamedShelf
+		id="coming-soon"
+		title={m.home.comingSoon}
+		loading={m.home.comingSoonLoading}
+		parts={comingSoon}
+		items={(list) =>
+			list.map((r) => ({
+				...r,
+				key: `${r.provider}:${r.externalId}`,
+				badge: r.release,
+				note: r.sequelOf ? m.home.sequelOf(r.sequelOf) : r.by ? m.home.by(r.by) : undefined
+			}))}
+	/>
 
 	{#if hasLibrary}{@render trendingShelf()}{/if}
 

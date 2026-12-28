@@ -1,1 +1,0 @@
-ALTER TABLE "library_entries" ADD COLUMN "chapter_marks" jsonb;
