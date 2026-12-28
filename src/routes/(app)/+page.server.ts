@@ -32,6 +32,7 @@ import {
 	setNotInterested,
 	setProgress
 } from '#lib/server/library.ts';
+import { bookChapters } from '#lib/server/books.ts';
 import { feed, feedView } from '#lib/server/social.ts';
 import { popularLists } from '#lib/server/lists.ts';
 import { becauseYouLiked, continueSaga, plannedShelf } from '#lib/server/suggestions.ts';
@@ -140,9 +141,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const from = startOfToday();
 	const [entries, upcoming, friends, popular, lists, tonight, planned] = await Promise.all([
 		userId
-			? listEntries(db, userId, { status: 'in_progress', notInterested: false }).then((r) =>
-					withSeasons(db, r, locals.locale)
-				)
+			? listEntries(db, userId, { status: 'in_progress', notInterested: false })
+					.then((r) => withSeasons(db, r, locals.locale))
+					.then(async (rows) => {
+						// Books by page name the chapter they are in
+						const pages = rows.filter((e) => e.type === 'book' && e.bookUnit !== 'chapters');
+						const ids = pages.map((e) => e.id);
+						const byEntry = await bookChapters(db, userId, ids, locals.locale);
+						return rows.map((e) => ({ ...e, book: byEntry.get(e.id) ?? null }));
+					})
 			: [],
 		userId
 			? upcomingEpisodes(db, userId, from, new Date(from.getTime() + WEEK)).then(async (rows) => ({

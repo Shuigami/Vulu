@@ -1,4 +1,5 @@
 import type { media, mediaExternalIds, mediaTitles } from '../db/schema';
+import type { BookSeries } from '../../book-titles';
 import type { BookLookup } from '../imports/types';
 
 export type MediaType = (typeof media.$inferInsert)['type'];
@@ -29,6 +30,10 @@ export type SearchResult = {
 	 */
 	seasonOf?: string;
 	sideOf?: string;
+	/** Books: who wrote it, its place in a series, and its other ids (`openlibrary:OL1W`, `isbn13:…`). */
+	authors?: string[];
+	series?: BookSeries | null;
+	aliases?: string[];
 };
 
 /** How a work relates to another (#173), in the order the media page lists them. */
@@ -126,7 +131,7 @@ export function providerRating(
  * on the reader's entry (`library_entries.edition`): its cover, title and page count are theirs.
  */
 export type BookEdition = {
-	/** Open Library edition id, e.g. OL26979318M. */
+	/** Open Library edition id, e.g. OL26979318M, or the BnF record's, e.g. cb42440795q. */
 	key: string;
 	title: string;
 	publisher: string | null;
@@ -179,7 +184,13 @@ export type PersonProvider = keyof typeof PERSON_IDS;
 export const newestFirst = (a: { year: number | null }, b: { year: number | null }) =>
 	(b.year ?? -1) - (a.year ?? -1);
 
-export type SearchOptions = { year?: number; english?: boolean; keepAnime?: boolean };
+export type SearchOptions = {
+	year?: number;
+	english?: boolean;
+	keepAnime?: boolean;
+	/** Books: Open Library's answer alone, shown while the slower BnF is still searching. */
+	quick?: boolean;
+};
 
 /** Everything needed to insert or refresh a media in the catalogue. */
 export type ProviderMedia = {
@@ -191,6 +202,8 @@ export type ProviderMedia = {
 	seasons?: FranchiseSeason[];
 	/** Books found by ISBN (#168): the edition it names, for the imported entry. */
 	edition?: BookEdition | null;
+	/** Only the search index's view of a book (`lookup`): never overwrites a work already stored. */
+	brief?: true;
 };
 
 export type FranchiseSeason = {
@@ -240,6 +253,16 @@ export type WatchOption = {
 /** Where to watch a work in a country (#183): JustWatch's data through TMDB, its watch page. */
 export type WatchProviders = { link: string; options: WatchOption[] };
 
+/** How a catalogue book is known: its Open Library works, an ISBN, its French title and author. */
+export type BookIds = {
+	workIds: string[];
+	isbns: string[];
+	title: string | null;
+	author: string | null;
+};
+
+export type { Chapter, Toc } from '../../book-progress';
+
 export interface ProviderClient {
 	readonly types: readonly MediaType[];
 	/**
@@ -249,7 +272,12 @@ export interface ProviderClient {
 	 */
 	search(query: string, type: MediaType, opts?: SearchOptions): Promise<SearchResult[]>;
 	/** Null when the provider does not know this id. */
-	get(externalId: string, type: MediaType): Promise<ProviderMedia | null>;
+	/** `quick`: someone is waiting, what one request or two tell is enough (books). */
+	get(
+		externalId: string,
+		type: MediaType,
+		opts?: { quick?: boolean }
+	): Promise<ProviderMedia | null>;
 	/** Only for types with episodes (tv, anime). Null when the provider does not know this id. */
 	episodes?(externalId: string, type: MediaType): Promise<ProviderEpisodes | null>;
 	/** What is popular this week. */
@@ -273,8 +301,10 @@ export interface ProviderClient {
 	watch?(externalId: string, type: MediaType, country: string): Promise<WatchProviders | null>;
 	/** Books (#168): the editions of a work, those with a cover and a page count first. */
 	editions?(workId: string): Promise<BookEdition[] | null>;
-	/** Books (#168): the edition with this ISBN, if it is one of the work's. */
-	editionByIsbn?(isbn: string): Promise<(BookEdition & { work: string | null }) | null>;
+	/** Books: the editions of a work under all its ids, French ones completed by the BnF. */
+	bookEditions?(work: BookIds): Promise<BookEdition[]>;
+	/** Books: the other volumes of a series, numbered. */
+	volumes?(series: BookSeries, author: string): Promise<RelatedResult[]>;
 	/** Shows (TMDB): the one with this TVDB id (TV Time imports); anime included. */
 	findByTvdb?(id: string): Promise<SearchResult | null>;
 	/** Books only: finds a book from an import row (ISBN first, then title and author). */

@@ -2,8 +2,9 @@ import { json } from '@sveltejs/kit';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
 import { libraryEntries, media } from '#lib/server/db/schema.ts';
+import { entryTotalSql } from '#lib/server/library.ts';
 import { searchMedia, searchProviders } from '#lib/server/search.ts';
-import { entryTotal, isMediaType } from '#lib/labels.ts';
+import { isMediaType } from '#lib/labels.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -16,11 +17,17 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 	const type = isMediaType(t) ? t : undefined;
 	if (q.length < 2) return json([]);
 
-	// `remote`: provider results not yet in the catalogue, asked for when the local ones are few
+	// `remote`: provider results not yet in the catalogue, asked for when the local ones are few;
+	// `first`: without waiting for the BnF
 	if (url.searchParams.has('remote')) {
 		const { results } = await getBoss()
 			// Each keystroke aborts the previous fetch: drop its jobs so they do not queue up
-			.then((boss) => searchProviders(db, boss, q, type, request.signal))
+			.then((boss) =>
+				searchProviders(db, boss, q, type, {
+					signal: request.signal,
+					quick: url.searchParams.has('first')
+				})
+			)
 			.catch(() => ({ results: [] }));
 		return json(
 			results.slice(0, 12).map(({ provider, externalId, type, title, posterUrl, year }) => ({
@@ -58,10 +65,11 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 						mediaId: libraryEntries.mediaId,
 						status: libraryEntries.status,
 						progress: libraryEntries.progress,
-						totalUnitsOverride: libraryEntries.totalUnitsOverride,
-						bookUnit: libraryEntries.bookUnit
+						bookUnit: libraryEntries.bookUnit,
+						total: entryTotalSql
 					})
 					.from(libraryEntries)
+					.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 					.where(
 						and(eq(libraryEntries.userId, locals.user.id), inArray(libraryEntries.mediaId, ids))
 					)
@@ -77,9 +85,7 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 			posterUrl,
 			year,
 			overview: detail.get(id)?.overview ?? null,
-			totalUnits: entry.has(id)
-				? entryTotal(entry.get(id)!, detail.get(id)?.totalUnits ?? null)
-				: (detail.get(id)?.totalUnits ?? null),
+			totalUnits: entry.has(id) ? entry.get(id)!.total : (detail.get(id)?.totalUnits ?? null),
 			entry: entry.get(id) ?? null
 		}))
 	);

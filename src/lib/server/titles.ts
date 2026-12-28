@@ -1,12 +1,13 @@
 // Works in the reader's language (#180). TMDB is queried in French, so `media.title` and
 // `media.overview` are French; its English title and synopsis are kept in `media.extra.i18n.en`
-// at import. AniList and Open Library titles are the same in both languages.
+// at import. AniList titles are the same in both languages. Books keep both (books.ts), their
+// stored title being the original's ("Miecz przeznaczenia").
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql } from 'drizzle-orm';
 import { media } from './db/schema';
 import type { Locale } from '../i18n';
 
-/** Translations stored at import, by language: only English for now (TMDB). */
+/** Translations stored at import, by language: English for TMDB's works, both for books. */
 export type WorkI18n = Partial<Record<Locale, { title?: string; overview?: string }>>;
 
 /**
@@ -17,7 +18,7 @@ export const requestLocale = new AsyncLocalStorage<Locale>();
 
 /** SQL for a work's title in `locale` (the request's by default), else its stored title. */
 export function titleSql(locale = requestLocale.getStore()) {
-	return locale && locale !== 'fr'
+	return locale
 		? sql<string>`coalesce(${media.extra} #>> ${`{i18n,${locale},title}`}, ${media.title})`
 		: sql<string>`${media.title}`;
 }

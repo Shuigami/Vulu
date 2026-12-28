@@ -1,5 +1,5 @@
 // Related and similar works on the media page (#173). Providers are reached through the worker.
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import type { Db } from './db';
 import { libraryEntries, media, mediaExternalIds } from './db/schema';
@@ -71,18 +71,25 @@ export async function relatedWorks(
 		.select({
 			type: media.type,
 			provider: mediaExternalIds.provider,
-			externalId: mediaExternalIds.externalId
+			externalId: mediaExternalIds.externalId,
+			series: sql<boolean>`${media.type} = 'book' and jsonb_typeof(${media.extra} -> 'series') = 'object'`
 		})
 		.from(mediaExternalIds)
 		.innerJoin(media, eq(media.id, mediaExternalIds.mediaId))
 		.where(and(eq(mediaExternalIds.mediaId, mediaId), eq(mediaExternalIds.isPrimary, true)));
-	// Another provider's id would name another work in the cache
-	if (!primary || primary.provider !== PROVIDER_OF[primary.type]) return [];
+	// Another provider's id would name another work in the cache; a book only the BnF has goes by
+	// its ISBN, its volumes by its series' name
+	if (!primary || (primary.provider !== PROVIDER_OF[primary.type] && !primary.series)) return [];
 	const results = await requestCached<RelatedResult[]>(
 		db,
 		boss,
 		{ queue: QUEUES.related, data: { mediaId } },
-		listKeys.related(primary.type, primary.externalId, tmdbLanguage(requestLocale.getStore())),
+		listKeys.related(
+			primary.type,
+			primary.externalId,
+			tmdbLanguage(requestLocale.getStore()),
+			primary.series
+		),
 		() =>
 			requestJob<RelatedOutput>(boss, QUEUES.related, { mediaId }, timeout).then((o) => o.results)
 	);

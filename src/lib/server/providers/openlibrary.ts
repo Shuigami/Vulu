@@ -1,7 +1,9 @@
 // Open Library API (books). No key; requests must carry an identifying User-Agent.
 // https://openlibrary.org/developers/api — kept to 1 request/second.
+import { isbn13 } from '../../book-titles';
 import { createRateLimiter, fetchJson, type Fetch, type RateLimiter } from './http';
 import {
+	type MediaType,
 	CREDITS_VERSION,
 	mergeCrew,
 	plainText,
@@ -32,13 +34,16 @@ type SearchDoc = {
 	cover_i?: number;
 	number_of_pages_median?: number;
 	language?: string[];
+	edition_count?: number;
+	isbn?: string[];
 	ratings_average?: number;
 	ratings_count?: number;
-	// The edition matching the query (an ISBN), with `EDITION_FIELDS` (#168)
+	// The edition matching the query (an ISBN, a title in a language), with `EDITION_FIELDS` (#168)
 	editions?: {
 		docs: {
 			key: string;
 			title?: string;
+			subtitle?: string;
 			publisher?: string[];
 			publish_date?: string[];
 			cover_i?: number;
@@ -59,7 +64,7 @@ type Edition = {
 	isbn_13?: string[];
 	isbn_10?: string[];
 	physical_format?: string;
-	table_of_contents?: { level?: number; title?: string; label?: string }[];
+	table_of_contents?: { level?: number; title?: string; label?: string; pagenum?: string }[];
 };
 type Work = {
 	key: string;
@@ -94,12 +99,15 @@ const yearIn = (date: string | null | undefined) => {
 	const y = date?.match(/\b(1[5-9]\d\d|20\d\d)\b/)?.[0];
 	return y ? Number(y) : null;
 };
-/** Chapters from a table of contents: its top-level entries (#167), null when it has none. */
-function tocChapters(toc: Edition['table_of_contents']) {
+/** The top-level entries of a table of contents, empty when it has none. */
+function tocRows(toc: Edition['table_of_contents']) {
 	const rows = (toc ?? []).filter((r) => (r.title ?? r.label ?? '').trim());
-	if (rows.length < 2) return null;
 	const top = Math.min(...rows.map((r) => r.level ?? 0));
-	const n = rows.filter((r) => (r.level ?? 0) === top).length;
+	return rows.filter((r) => (r.level ?? 0) === top);
+}
+/** Chapters from a table of contents (#167), null when it has none. */
+function tocChapters(toc: Edition['table_of_contents']) {
+	const n = tocRows(toc).length;
 	return n >= 2 ? n : null;
 }
 function toEdition(e: Edition): BookEdition {
@@ -121,7 +129,7 @@ function toEdition(e: Edition): BookEdition {
 	};
 }
 /** Editions with a cover and a page count first, then the newest. */
-const editionOrder = (a: BookEdition, b: BookEdition) =>
+export const editionOrder = (a: BookEdition, b: BookEdition) =>
 	Number(!!b.cover) + Number(!!b.pages) - (Number(!!a.cover) + Number(!!a.pages)) ||
 	(b.year ?? 0) - (a.year ?? 0);
 /** The edition an ISBN search matched, from the search index (no request of its own). */
@@ -144,12 +152,75 @@ function searchEdition(d: SearchDoc): BookEdition | null {
 	};
 }
 const EDITION_FIELDS =
-	'editions,editions.key,editions.title,editions.publisher,editions.publish_date,editions.cover_i,editions.isbn,editions.language';
+	'editions,editions.key,editions.title,editions.subtitle,editions.publisher,editions.publish_date,editions.cover_i,editions.isbn,editions.language';
 // Readers' stars (1-5), from the search index (#165)
 const ratings = (d: SearchDoc | undefined) =>
 	d
 		? providerRating('openlibrary', d.ratings_average, 5, d.ratings_count ?? 0, `${BASE}${d.key}`)
 		: [];
+/** A work of the search index, with what tells it from another record of the same book (books.ts). */
+export type OpenLibraryDoc = {
+	workId: string;
+	title: string;
+	authors: string[];
+	authorKeys: string[];
+	editionCount: number;
+	year: number | null;
+	cover: number | null;
+	isbns: string[];
+	/** Readers who rated it. */
+	votes?: number;
+	/** The edition the index picked for the query and the language asked. */
+	edition: {
+		title: string;
+		subtitle: string | null;
+		languages: string[];
+		cover: number | null;
+		isbn: string | null;
+	} | null;
+};
+const isbnsOf = (list: string[] | undefined) => [
+	...new Set((list ?? []).flatMap((i) => isbn13(i) ?? []))
+];
+function toDoc(d: SearchDoc): OpenLibraryDoc {
+	const e = d.editions?.docs[0];
+	return {
+		workId: workId(d.key),
+		title: d.title,
+		authors: d.author_name ?? [],
+		authorKeys: d.author_key ?? [],
+		editionCount: d.edition_count ?? 0,
+		year: d.first_publish_year ?? null,
+		cover: d.cover_i ?? null,
+		votes: d.ratings_count,
+		isbns: isbnsOf([...(d.isbn ?? []), ...(e?.isbn ?? [])]),
+		edition: e?.title
+			? {
+					title: e.title,
+					subtitle: e.subtitle ?? null,
+					languages: e.language ?? [],
+					cover: e.cover_i ?? null,
+					isbn: isbnsOf(e.isbn)[0] ?? null
+				}
+			: null
+	};
+}
+const DOC_FIELDS =
+	'key,title,author_name,author_key,edition_count,first_publish_year,cover_i,ratings_count';
+/** A search result's cover. */
+export const openLibraryCover = (id: number | null) => cover(id, 'M');
+
+/** What a work's editions say of it: their titles by language, ISBNs and tables of contents. */
+export type EditionDetails = {
+	titles: { title: string; subtitle: string | null; language: string | null }[];
+	isbns: { isbn: string; language: string | null }[];
+	tocs: {
+		language: string | null;
+		rows: { title: string; page: number | null }[];
+		pages: number | null;
+	}[];
+};
+
 const toResult = (d: SearchDoc): SearchResult => ({
 	provider: 'openlibrary',
 	externalId: workId(d.key),
@@ -162,13 +233,19 @@ const toResult = (d: SearchDoc): SearchResult => ({
 	isAdult: false
 });
 
-export function createOpenLibraryClient(
-	opts: { fetch?: Fetch; limiter?: RateLimiter } = {}
-): ProviderClient {
+export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLimiter } = {}) {
 	const fetch = opts.fetch ?? globalThis.fetch;
-	const limiter = opts.limiter ?? createRateLimiter(60);
-	const get = <T>(path: string, timeoutMs?: number) =>
-		fetchJson<T>('openlibrary', `${BASE}${path}`, { fetch, limiter, timeoutMs });
+	// Requests that name their application may go up to 3 a second: the 3 a book's page needs
+	// leave together, 2 a second on average
+	const limiter = opts.limiter ?? createRateLimiter(120, 3);
+	// `waiting`: someone is; Open Library lets some new connections hang for 5 s, then drops them
+	const get = <T>(path: string, timeoutMs?: number, waiting = false) =>
+		fetchJson<T>('openlibrary', `${BASE}${path}`, {
+			fetch,
+			limiter,
+			timeoutMs,
+			...(waiting && { hedgeMs: 1500 })
+		});
 
 	// `timeoutMs`: the search page gives up sooner (Open Library often takes 5-15 s); imports wait
 	async function searchDocs(
@@ -176,11 +253,16 @@ export function createOpenLibraryClient(
 		limit: number,
 		timeoutMs?: number,
 		sort?: string,
-		fields = SEARCH_FIELDS
+		fields = SEARCH_FIELDS,
+		language?: string,
+		waiting = false
 	) {
 		const params = new URLSearchParams({ q, fields, limit: String(limit) });
+		if (language) params.set('lang', language);
 		if (sort) params.set('sort', sort);
-		return (await get<{ docs: SearchDoc[] }>(`/search.json?${params}`, timeoutMs))?.docs ?? [];
+		return (
+			(await get<{ docs: SearchDoc[] }>(`/search.json?${params}`, timeoutMs, waiting))?.docs ?? []
+		);
 	}
 
 	/**
@@ -200,8 +282,80 @@ export function createOpenLibraryClient(
 		return null;
 	}
 
+	const allEditions = async (id: string, waiting = false) =>
+		(
+			await get<{ entries: Edition[] }>(
+				`/works/${encodeURIComponent(id)}/editions.json?limit=500`,
+				undefined,
+				waiting
+			)
+		)?.entries.filter((e) => e.key?.startsWith('/books/')) ?? null;
+
 	return {
-		types: ['book'],
+		types: ['book'] as const,
+
+		/** Works matching `q`, with the edition of each that answers it best in `language` ("fr"). */
+		async searchWorks(q: string, language: string, timeoutMs?: number) {
+			const fields = `${DOC_FIELDS},${EDITION_FIELDS}`;
+			return (await searchDocs(q, 20, timeoutMs, undefined, fields, language, true)).map(toDoc);
+		},
+
+		/** An author's works, those with the most editions first: duplicates are looked for in them. */
+		async authorWorks(authorKey: string) {
+			const fields = `${DOC_FIELDS},isbn,${EDITION_FIELDS}`;
+			return (await searchDocs(`author_key:${authorKey}`, 200, 20_000, 'editions', fields)).map(
+				toDoc
+			);
+		},
+
+		/** The works under an author's name, with the edition of each in `language` ("fr"). */
+		async worksBy(author: string, language: string) {
+			const words = author.replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim();
+			if (!words) return [];
+			const fields = `${DOC_FIELDS},isbn,${EDITION_FIELDS}`;
+			return (
+				await searchDocs(`author:(${words})`, 200, undefined, 'editions', fields, language, true)
+			).map(toDoc);
+		},
+
+		/** What the editions of a work say of it. */
+		async editionDetails(id: string, waiting = false): Promise<EditionDetails> {
+			const entries = (await allEditions(id, waiting)) ?? [];
+			const lang = (e: Edition) => e.languages?.[0]?.key.replace('/languages/', '') ?? null;
+			return {
+				titles: entries.flatMap((e) =>
+					e.title ? [{ title: e.title, subtitle: e.subtitle ?? null, language: lang(e) }] : []
+				),
+				isbns: entries.flatMap((e) =>
+					isbnsOf([...(e.isbn_13 ?? []), ...(e.isbn_10 ?? [])]).map((isbn) => ({
+						isbn,
+						language: lang(e)
+					}))
+				),
+				tocs: entries.flatMap((e) => {
+					const rows = tocRows(e.table_of_contents).map((r) => ({
+						title: (r.title || r.label || '').trim(),
+						page: Number(/^\d+$/.exec(r.pagenum?.trim() ?? '')?.[0]) || null
+					}));
+					return rows.length ? [{ language: lang(e), rows, pages: e.number_of_pages || null }] : [];
+				})
+			};
+		},
+
+		/** Whether a cover exists for this ISBN; its URL if so. */
+		async isbnCover(isbn: string) {
+			const url = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
+			try {
+				const res = await fetch(url, {
+					method: 'HEAD',
+					redirect: 'manual',
+					signal: AbortSignal.timeout(5000)
+				});
+				return res.status < 400 && res.status !== 0 ? url : null;
+			} catch {
+				return null;
+			}
+		},
 
 		// One search request per attempt: the search index carries everything a book needs.
 		async lookup({ isbn13, isbn, title, author }) {
@@ -265,14 +419,7 @@ export function createOpenLibraryClient(
 
 		// The editions of a work (#168), at most 500 (popular works have hundreds)
 		async editions(id) {
-			const res = await get<{ entries: Edition[] }>(
-				`/works/${encodeURIComponent(id)}/editions.json?limit=500`
-			);
-			if (!res) return null;
-			return res.entries
-				.filter((e) => e.key?.startsWith('/books/'))
-				.map(toEdition)
-				.sort(editionOrder);
+			return (await allEditions(id))?.map(toEdition).sort(editionOrder) ?? null;
 		},
 
 		async search(q) {
@@ -284,19 +431,40 @@ export function createOpenLibraryClient(
 			return (res?.works ?? []).map(toResult);
 		},
 
-		async get(id) {
-			let work = await get<Work>(`/works/${encodeURIComponent(id)}.json`);
+		// `quick`: the cover is not checked (a missing one shows the title's tile until it is)
+		async get(id: string, _type?: MediaType, { quick = false }: { quick?: boolean } = {}) {
+			// Authors and page count are only exposed by the search index
+			const about = async (key: string) =>
+				(
+					await searchDocs(
+						`key:/works/${key}`,
+						1,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						quick
+					)
+				)[0];
+			const [found, asked] = await Promise.all([
+				get<Work>(`/works/${encodeURIComponent(id)}.json`, undefined, quick),
+				about(id)
+			]);
+			let work = found;
 			// Merged works are redirects to the surviving one
 			if (work?.type.key === '/type/redirect' && work.location) {
 				work = await get<Work>(`${work.location}.json`);
 			}
 			if (!work?.title) return null;
 			const realId = workId(work.key);
-			// Authors and page count are only exposed by the search index
-			const [doc] = await searchDocs(`key:/works/${realId}`, 1);
+			const doc = realId === id ? asked : await about(realId);
 			// Deleted covers are listed as -1; some ids have no image (#185): the first that has one
 			const covers = [...new Set([...(work.covers ?? []), doc?.cover_i ?? 0])].filter((c) => c > 0);
-			const posterUrl = await firstCover(covers);
+			const posterUrl = quick
+				? covers.length
+					? strictCover(covers[0])
+					: null
+				: await firstCover(covers);
 
 			return {
 				media: {
@@ -321,5 +489,6 @@ export function createOpenLibraryClient(
 				titles: uniqueTitles([{ title: work.title, locale: null }])
 			};
 		}
-	};
+	} satisfies ProviderClient & Record<string, unknown>;
 }
+export type OpenLibraryClient = ReturnType<typeof createOpenLibraryClient>;

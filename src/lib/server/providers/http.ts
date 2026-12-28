@@ -34,24 +34,80 @@ export class ProviderError extends Error {
 
 const RETRIES = 3;
 
+type ProviderInit = RequestInit & {
+	fetch: Fetch;
+	limiter: RateLimiter;
+	timeoutMs?: number;
+	/** Still no answer after this long: asks again beside the first request, the first answer wins. */
+	hedgeMs?: number;
+};
+
+/** For someone waiting on a provider that leaves some new connections hanging (Open Library). */
+async function hedged(
+	send: (signal: AbortSignal) => Promise<Response>,
+	limiter: RateLimiter,
+	ms: number
+) {
+	const tries = [new AbortController(), new AbortController()];
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const start = async (i: number) => ({ i, res: await send(tries[i].signal) });
+	const later = new Promise<void>((r) => (timer = setTimeout(r, ms)));
+	try {
+		const won = await Promise.any([start(0), later.then(limiter).then(() => start(1))]);
+		tries[1 - won.i].abort();
+		return won.res;
+	} catch (err) {
+		throw err instanceof AggregateError ? err.errors[0] : err;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 /**
- * Fetches JSON through the limiter. Retries on 429 (honouring Retry-After) and 5xx;
- * returns null on 404 so callers can tell "not found" from a failure.
+ * Fetches JSON through the limiter. Retries on 429 (honouring Retry-After), 5xx and dropped
+ * connections; returns null on 404 so callers can tell "not found" from a failure.
  */
 export async function fetchJson<T>(
 	provider: string,
 	url: string,
-	init: RequestInit & { fetch: Fetch; limiter: RateLimiter; timeoutMs?: number }
+	init: ProviderInit
 ): Promise<T | null> {
-	const { fetch: doFetch, limiter, timeoutMs = 10_000, ...request } = init;
-	for (let attempt = 0; ; attempt++) {
-		await limiter();
-		const res = await doFetch(url, {
+	const res = await fetchProvider(provider, url, init);
+	return res && ((await res.json()) as T);
+}
+
+/** Same, for a provider that answers in text (XML). */
+export async function fetchText(provider: string, url: string, init: ProviderInit) {
+	const headers = { Accept: 'application/xml', ...init.headers };
+	const res = await fetchProvider(provider, url, { ...init, headers });
+	return res && res.text();
+}
+
+async function fetchProvider(
+	provider: string,
+	url: string,
+	init: ProviderInit
+): Promise<Response | null> {
+	const { fetch: doFetch, limiter, timeoutMs = 10_000, hedgeMs, ...request } = init;
+	const send = (signal: AbortSignal) =>
+		doFetch(url, {
 			...request,
 			headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...request.headers },
-			signal: AbortSignal.timeout(timeoutMs)
+			signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
 		});
-		if (res.ok) return (await res.json()) as T;
+	for (let attempt = 0; ; attempt++) {
+		await limiter();
+		let res: Response;
+		try {
+			res = hedgeMs
+				? await hedged(send, limiter, hedgeMs)
+				: await send(new AbortController().signal);
+		} catch (err) {
+			// A connection reset (Open Library drops some) is worth another try, a timeout is not
+			if (!(err instanceof TypeError) || attempt >= RETRIES) throw err;
+			continue;
+		}
+		if (res.ok) return res;
 		if (res.status === 404) return null;
 		const retryable = res.status === 429 || res.status >= 500;
 		if (!retryable || attempt >= RETRIES) {

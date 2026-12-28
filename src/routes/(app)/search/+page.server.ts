@@ -5,9 +5,9 @@ import { requireUser, viewerId } from '#lib/server/guard.ts';
 import { libraryEntries, seasons } from '#lib/server/db/schema.ts';
 import { addToLibrary } from '#lib/server/library.ts';
 import { importResult } from '#lib/server/provider-import.ts';
-import { LOCAL_ENOUGH, searchMedia, searchProviderType } from '#lib/server/search.ts';
+import { remoteTypes, searchMedia, searchProviderType } from '#lib/server/search.ts';
 import { searchUsers } from '#lib/server/social.ts';
-import { isMediaType, MEDIA_TYPES } from '#lib/labels.ts';
+import { isMediaType } from '#lib/labels.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -38,18 +38,22 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			).map((e) => e.mediaId)
 		: [];
 
-	// Streamed: local results show at once, each provider's when the worker answers it.
-	const remote =
-		local.length >= LOCAL_ENOUGH
-			? null
-			: (type ? [type] : MEDIA_TYPES).map((t) =>
-					getBoss()
-						.then((boss) => searchProviderType(db, boss, q, t))
-						.catch((err) => {
-							console.error('[search] provider search unavailable', err);
-							return { type: t, results: [], failed: true };
-						})
-				);
+	// Streamed: local results show at once, each provider's when the worker answers it. Books come
+	// twice: from Open Library first (`quick`), then with what the slower BnF adds.
+	const asked = remoteTypes(local.length, type).flatMap((t) =>
+		(t === 'book' ? [true, false] : [false]).map((quick) => ({ t, quick }))
+	);
+	const remote = !asked.length
+		? null
+		: asked.map(({ t, quick }) =>
+				getBoss()
+					.then((boss) => searchProviderType(db, boss, q, t, { quick }))
+					.catch((err) => {
+						console.error('[search] provider search unavailable', err);
+						return { type: t, results: [], failed: true };
+					})
+					.then((part) => ({ ...part, quick }))
+			);
 
 	return { q, type, members, local, inLibrary, remote };
 };
@@ -91,6 +95,9 @@ export const actions: Actions = {
 							)
 						)
 				: [];
-		redirect(303, `/media/${mediaId}${season ? `?saison=${season.id}` : ''}`);
+		// A scanned copy: adding the book then picks that edition
+		const isbn = form.get('provider') === 'isbn13' && String(form.get('externalId'));
+		const query = season ? `?saison=${season.id}` : isbn ? `?isbn=${isbn}` : '';
+		redirect(303, `/media/${mediaId}${query}`);
 	}
 };

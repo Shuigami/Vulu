@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
-import { discoverProvider, type Providers } from './catalogue';
+import { discoverProvider, relatedProvider, type Providers } from './catalogue';
 import { createDb } from './db';
-import { providerCache } from './db/schema';
+import { media, mediaExternalIds, providerCache } from './db/schema';
 import { discover } from './discover';
 import { listKeys, purgeExpired, readCached } from './providers/cache';
-import type { SearchResult } from './providers/types';
+import type { RelatedResult, SearchResult } from './providers/types';
+import { relatedWorks } from './related';
 import { requestLocale } from './titles';
 
 // Integration test: needs a migrated database (pnpm db:up && pnpm db:migrate).
@@ -85,4 +86,39 @@ it('keeps expired lists a few days, not the other answers', async () => {
 	expect(await readCached(db, french)).not.toBeNull();
 	expect(await readCached(db, english)).toBeNull();
 	expect(await readCached(db, search)).toBeNull();
+});
+
+it('shows the other volumes of a book only the BnF has, from the list the worker stored', async () => {
+	const key = listKeys.related('book', externalId, undefined, true);
+	const [{ id }] = await db
+		.insert(media)
+		.values({
+			type: 'book',
+			title: 'Tome 1',
+			extra: { series: { name: 'Saga', number: 1 }, authors: ['Autrice'] }
+		})
+		.returning({ id: media.id });
+	try {
+		await db
+			.insert(mediaExternalIds)
+			.values({ mediaId: id, provider: 'isbn13', externalId, isPrimary: true });
+		const volume = {
+			provider: 'isbn13',
+			externalId: `${externalId}-2`,
+			type: 'book',
+			title: 'Tome 2',
+			relation: 'saga',
+			position: 2
+		} as unknown as RelatedResult;
+		const client = { volumes: async () => [volume] };
+		const providers = { book: { name: 'openlibrary', client } } as unknown as Providers;
+		const wikidata = { basedOn: async () => [] };
+		await relatedProvider(db, providers, wikidata as never, id);
+		const { boss, send } = fakeBoss();
+		expect(await relatedWorks(db, boss, id, randomUUID())).toMatchObject([{ title: 'Tome 2' }]);
+		expect(send).not.toHaveBeenCalled();
+	} finally {
+		await db.delete(media).where(eq(media.id, id));
+		await db.delete(providerCache).where(eq(providerCache.key, key));
+	}
 });

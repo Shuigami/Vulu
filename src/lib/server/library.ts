@@ -17,7 +17,19 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
-import { entryTotal, type MediaType } from '../labels';
+import {
+	chapterAt,
+	chaptersOf,
+	markers,
+	markPage,
+	marksRead,
+	otherUnit,
+	pageAfter,
+	type Chapter,
+	type PlaceUndo,
+	type Toc
+} from '../book-progress';
+import { entryTotal, type BookUnit, type MediaType } from '../labels';
 import { dayKey } from './calendar';
 import type { Db } from './db';
 import {
@@ -55,6 +67,8 @@ export type EntryPatch = Partial<
 		| 'bookUnit'
 		| 'edition'
 		| 'coverUrl'
+		| 'toc'
+		| 'chapterMarks'
 	>
 > & {
 	/**
@@ -79,7 +93,13 @@ export type EntryPatch = Partial<
 };
 type CompletionDate = Pick<Entry, 'completedOn' | 'completedPrecision'>;
 
-type MediaInfo = { type: MediaType; totalUnits: number | null; runtimeMinutes: number | null };
+type MediaInfo = {
+	type: MediaType;
+	totalUnits: number | null;
+	runtimeMinutes: number | null;
+	/** Books: the work's chapters (`media.extra.toc`), any language's. */
+	chapters?: Chapter[] | null;
+};
 type Event = Pick<EventInsert, 'kind' | 'amount' | 'minutes'> &
 	Partial<Pick<EventInsert, 'progressAfter'>> &
 	Partial<Pick<EventInsert, 'occurredAt' | 'precision'>> & { past?: true };
@@ -178,6 +198,47 @@ function completionMoment(e: CompletionDate, today: string): Dated {
 
 const progressKind = { tv: 'episode', anime: 'episode', manga: 'chapter', book: 'pages' } as const;
 
+/** The pages of the book the reader holds, whatever unit they count in. */
+const bookPages = (e: Entry, m: MediaInfo) =>
+	(e.bookUnit !== 'chapters' && e.totalUnitsOverride) || e.edition?.pages || m.totalUnits;
+
+/**
+ * Keeps the page and the chapter together when the table of contents, else the reader's own marks,
+ * place the chapters: the one given moves the other. Without places, each stays what the reader
+ * last gave.
+ */
+function placeInBook(
+	current: Entry,
+	next: Entry,
+	patch: EntryPatch,
+	m: MediaInfo,
+	total: number | null,
+	chapters: Chapter[] | null
+) {
+	const byChapter = next.bookUnit === 'chapters';
+	const pages = bookPages(next, m);
+	/** The other unit's marker for `n` of one unit. */
+	const other = (n: number, chapter: boolean) =>
+		chapter
+			? (pageAfter(n, pages, chapters) ?? markPage(n, next.chapterMarks))
+			: (chapterAt(n, pages, chapters) ?? marksRead(n, next.chapterMarks));
+	const last = byChapter ? pages : (chapters?.length ?? null);
+	if (last) next.progressSecondary = Math.min(next.progressSecondary, last);
+	if (patch.progress !== undefined && patch.progress !== current.progress) {
+		const at = Math.min(next.progress, total ?? next.progress);
+		if (patch.progressSecondary === undefined)
+			next.progressSecondary =
+				other(at, byChapter) ??
+				(at === 0 ? 0 : total && at >= total && last ? last : next.progressSecondary);
+	} else if (
+		patch.progressSecondary !== undefined &&
+		patch.progressSecondary !== current.progressSecondary
+	)
+		next.progress = other(next.progressSecondary, !byChapter) ?? next.progress;
+	else if (next.status === 'completed' && current.status !== 'completed' && last)
+		next.progressSecondary = last;
+}
+
 /**
  * Applies a user change and the automatic rules, and lists the activity events it produces.
  * Pure, so the rules are easy to test.
@@ -209,7 +270,17 @@ export function applyChange(
 	const next = { ...current, ...patch };
 	// The user's edition may have another page count than the catalogue (#85); a book by chapter
 	// only has the reader's count (#167)
-	const total = entryTotal(next, m.totalUnits) ?? null;
+	const chapters = m.type === 'book' ? (next.toc ?? m.chapters ?? null) : null;
+	// A chapter past the table of contents: it is another edition's, the reader is right
+	if (
+		next.bookUnit === 'chapters' &&
+		next.totalUnitsOverride === null &&
+		chapters &&
+		next.progress > chapters.length
+	)
+		next.totalUnitsOverride = 0;
+	const total = entryTotal(next, m.totalUnits, chapters?.length);
+	if (m.type === 'book' && !rescaled) placeInBook(current, next, patch, m, total, chapters);
 	const totalChanged =
 		next.totalUnitsOverride !== current.totalUnitsOverride || next.bookUnit !== current.bookUnit;
 
@@ -220,6 +291,15 @@ export function applyChange(
 	// Status follows progress unless the user changed the status in the same edit.
 	// A new total completes an entry it reaches, but never reopens a completed one.
 	const moved = next.progress !== current.progress;
+	// Books: only the other marker was given (a chapter, tracking by page): it starts the work too,
+	// and its last unit ends it
+	const aside = m.type === 'book' && next.bookUnit === current.bookUnit && !rescaled;
+	const marked = aside ? next.progressSecondary - current.progressSecondary : 0;
+	if (patch.status === undefined && !moved && marked > 0) {
+		const last = next.bookUnit === 'chapters' ? bookPages(next, m) : (chapters?.length ?? null);
+		if (last && next.progressSecondary >= last) next.status = 'completed';
+		else if (['planned', 'completed'].includes(next.status)) next.status = 'in_progress';
+	}
 	if (patch.status === undefined && (moved || totalChanged) && !rescaled) {
 		if (total && next.progress === total) next.status = 'completed';
 		else if (moved && next.progress > 0 && ['planned', 'completed'].includes(next.status))
@@ -251,6 +331,13 @@ export function applyChange(
 			progressAfter: next.progress,
 			minutes: perUnit ? perUnit * delta : null,
 			...undated
+		});
+	} else if (!moved && marked > 0 && patch.progressSecondary !== undefined) {
+		events.push({
+			kind: next.bookUnit === 'chapters' ? 'pages' : 'chapter',
+			amount: marked,
+			progressAfter: next.progressSecondary,
+			minutes: null
 		});
 	}
 	if (next.status !== current.status) {
@@ -365,7 +452,8 @@ export async function updateEntry(
 				entry: libraryEntries,
 				type: media.type,
 				totalUnits: media.totalUnits,
-				runtimeMinutes: media.runtimeMinutes
+				runtimeMinutes: media.runtimeMinutes,
+				toc: sql<Toc | null>`case when ${media.type} = 'book' then ${media.extra} -> 'toc' end`
 			})
 			.from(libraryEntries)
 			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
@@ -388,7 +476,11 @@ export async function updateEntry(
 		}
 
 		const p = typeof patch === 'function' ? patch(row.entry) : patch;
-		const { next, events: logged, moved } = applyChange(row.entry, p, row, today);
+		const {
+			next,
+			events: logged,
+			moved
+		} = applyChange(row.entry, p, { ...row, chapters: chaptersOf(null, row.toc) }, today);
 		const events = opts.revert ? [] : logged;
 		if (opts.revert?.length)
 			await tx
@@ -404,14 +496,16 @@ export async function updateEntry(
 			next;
 		const { notes, review, reviewSpoiler, isFavorite, isPrivate, mediaId, totalUnitsOverride } =
 			next;
-		const { completedPrecision, completedAtRelease, notInterested, bookUnit, edition, coverUrl } =
-			next;
+		const { completedPrecision, completedAtRelease, notInterested, bookUnit, edition } = next;
+		const { coverUrl, toc, chapterMarks } = next;
 		await tx
 			.update(libraryEntries)
 			.set({
 				bookUnit,
 				edition,
 				coverUrl,
+				toc,
+				chapterMarks,
 				status,
 				progress,
 				progressSecondary,
@@ -468,23 +562,41 @@ export type EntryChange = {
 	mediaId: number;
 	/** The progress after the change. */
 	progress: number;
+	/** Books: what takes the change back for a few seconds (`undoPlace`). */
+	undo?: PlaceUndo;
 };
+
+/** What a change of page or chapter can move, to put it back. */
+const placeState = (e: Entry): PlaceUndo['state'] => ({
+	status: e.status,
+	progress: e.progress,
+	progressSecondary: e.progressSecondary,
+	bookUnit: e.bookUnit === 'chapters' || e.bookUnit === 'pages' ? e.bookUnit : null,
+	totalUnitsOverride: e.totalUnitsOverride,
+	chapterMarks: e.chapterMarks,
+	startedOn: e.startedOn,
+	completedOn: e.completedOn,
+	completedPrecision: e.completedPrecision,
+	completedAtRelease: e.completedAtRelease
+});
 
 /** Applies `patch` through `updateEntry`; null when the entry is not the user's. */
 export async function changeEntry(
 	db: Db,
 	userId: string,
 	entryId: number,
-	patch: EntryPatch | ((current: Entry) => EntryPatch)
+	patch: EntryPatch | ((current: Entry) => EntryPatch),
+	undoable = false
 ): Promise<EntryChange | null> {
 	let change: EntryChange | null = null;
 	const ok = await updateEntry(db, userId, entryId, patch, {
-		onApplied: ({ previous, next }) => {
+		onApplied: ({ previous, next, eventIds }) => {
 			change = {
 				completed: previous.status !== 'completed' && next.status === 'completed',
 				score: next.score,
 				mediaId: next.mediaId,
-				progress: next.progress
+				progress: next.progress,
+				...(undoable && { undo: { state: placeState(previous), events: eventIds } })
 			};
 		}
 	});
@@ -503,6 +615,25 @@ export const setProgress = (
 	progress: number,
 	seenBefore = false
 ) => changeEntry(db, userId, entryId, { progress, seenBefore });
+
+/**
+ * Where the reader closed their book: a page or a chapter, whichever they looked at. The first
+ * marker of a book not started picks the unit it is counted in.
+ */
+export const setBookPlace = (db: Db, userId: string, entryId: number, unit: BookUnit, n: number) =>
+	changeEntry(
+		db,
+		userId,
+		entryId,
+		(cur): EntryPatch => {
+			if ((cur.bookUnit ?? 'pages') === unit) return { progress: n };
+			const { page, chapter } = markers(cur);
+			if (n > 0 && !page && !chapter && cur.status !== 'completed')
+				return { bookUnit: unit, totalUnitsOverride: null, progress: n };
+			return { progressSecondary: n };
+		},
+		true
+	);
 
 /** Quick status change (home page menu); null if the entry is not the user's. */
 export const changeStatus = (
@@ -772,10 +903,18 @@ export const entryPosterSql = sql<string | null>`coalesce(${libraryEntries.cover
 // Genres come from the provider, kept in media.extra (the genres tables are not filled)
 export const mediaGenreNames = sql`lateral jsonb_array_elements_text(coalesce(${media.extra} -> 'genres', '[]')) as g(name)`;
 
-/** An entry's total in its unit (`entryTotal` in SQL): a book by chapter has only the reader's. */
-export const entryTotalSql = sql<number | null>`case when ${libraryEntries.bookUnit} = 'chapters'
-	then ${libraryEntries.totalUnitsOverride}
-	else coalesce(${libraryEntries.totalUnitsOverride}, ${media.totalUnits}) end`;
+/** The chapters of a book: those of the reader's EPUB, else of its table of contents. */
+export const chapterCountSql = sql<number | null>`coalesce(
+	case when jsonb_typeof(${libraryEntries.toc}) = 'array' then jsonb_array_length(${libraryEntries.toc}) end,
+	case when jsonb_typeof(${media.extra} -> 'toc') = 'object' then
+		(select jsonb_array_length(value) from jsonb_each(${media.extra} -> 'toc') limit 1) end)`;
+
+/** An entry's total in its unit (`entryTotal` in SQL). */
+export const entryTotalSql = sql<
+	number | null
+>`nullif(coalesce(${libraryEntries.totalUnitsOverride},
+	case when ${libraryEntries.bookUnit} = 'chapters' then ${chapterCountSql}
+	else ${media.totalUnits} end), 0)`;
 
 /**
  * The user's entries with their media, most recently updated first by default.
@@ -813,6 +952,10 @@ export function listEntries(
 			posterUrl: entryPosterSql,
 			bookUnit: libraryEntries.bookUnit,
 			totalUnits: entryTotalSql,
+			// Books: what the other marker counts in (a chapter beside the page, or the reverse)
+			chapters: sql<number | null>`case when ${media.type} = 'book' then ${chapterCountSql} end`,
+			pages: sql<number | null>`case when ${media.type} = 'book' then coalesce(
+				(${libraryEntries.edition} ->> 'pages')::int, ${media.totalUnits}) end`,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
 			total: sql<number>`(count(*) over ())::int`
 		})
@@ -934,8 +1077,13 @@ export type Rewind = {
  */
 export async function rewindable(db: Db, userId: string, mediaId: number): Promise<Rewind | null> {
 	const [entry] = await db
-		.select({ progress: libraryEntries.progress })
+		.select({
+			progress: libraryEntries.progress,
+			bookUnit: libraryEntries.bookUnit,
+			type: media.type
+		})
 		.from(libraryEntries)
+		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
 		.where(and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaId, mediaId)));
 	if (!entry) return null;
 	// In the order they were logged: one change's events share its transaction's moment
@@ -953,7 +1101,11 @@ export async function rewindable(db: Db, userId: string, mediaId: number): Promi
 		.where(and(eq(activityEvents.userId, userId), eq(activityEvents.mediaId, mediaId)))
 		.orderBy(desc(activityEvents.id))
 		.limit(60);
-	return rewindOf(events, entry.progress);
+	const rewind = rewindOf(events, entry.progress);
+	// A book's other marker (a chapter, counting pages) is not what the progress goes back to
+	const other = otherUnit(entry.bookUnit) === 'chapters' ? 'chapter' : 'pages';
+	const row = events.find((e) => e.id === rewind?.rowId);
+	return entry.type === 'book' && row?.kind === other ? null : rewind;
 }
 
 type LoggedEvent = Parameters<typeof groupJournal>[0][number];

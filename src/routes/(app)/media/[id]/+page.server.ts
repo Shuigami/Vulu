@@ -1,5 +1,5 @@
 import { localWork } from '#lib/server/titles.ts';
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { volumeSiblings } from '#lib/server/volumes.ts';
 import { and, desc, eq, sum } from 'drizzle-orm';
 import { db, getBoss } from '#lib/server/app.ts';
@@ -13,11 +13,18 @@ import {
 	startOfToday,
 	timeAgo
 } from '#lib/server/calendar.ts';
-import { activityEvents, libraryEntries, media, mediaExternalIds } from '#lib/server/db/schema.ts';
+import {
+	activityEvents,
+	libraryEntries,
+	media,
+	mediaExternalIds,
+	mediaRedirects
+} from '#lib/server/db/schema.ts';
 import { staleCredits } from '#lib/server/catalogue.ts';
 import { shownRatings } from '#lib/server/ratings.ts';
 import {
 	addToLibrary,
+	changeEntry,
 	clearJournal,
 	completionDate,
 	deleteEvents,
@@ -28,6 +35,7 @@ import {
 	removeEntry,
 	removeView,
 	rewatchEntry,
+	setBookPlace,
 	rewindJournal,
 	rewindable,
 	updateEntry,
@@ -54,11 +62,18 @@ import { fromScale, isBookUnit, isEntryStatus } from '#lib/labels.ts';
 import {
 	bookEditions,
 	chapterSuggestion,
+	MARK_OPS,
+	markBook,
+	parseChapters,
+	parsePlaceUndo,
 	removeCover,
 	saveCover,
 	setBookUnit,
-	setEdition
+	setChapters,
+	setEdition,
+	undoPlace
 } from '#lib/server/books.ts';
+import { isbn13 } from '#lib/book-titles.ts';
 import type { BookEdition } from '#lib/server/providers/types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -71,7 +86,15 @@ const parseId = (raw: string, locale: Locale) => {
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const id = parseId(params.id, locals.locale);
 	const [m] = await db.select().from(media).where(eq(media.id, id));
-	if (!m) error(404, messages(locals.locale).errors.workNotFound);
+	if (!m) {
+		// Merged into another record of the same book: its page
+		const [moved] = await db
+			.select({ to: mediaRedirects.mediaId })
+			.from(mediaRedirects)
+			.where(eq(mediaRedirects.fromId, id));
+		if (moved) redirect(308, `/media/${moved.to}${url.search}`);
+		error(404, messages(locals.locale).errors.workNotFound);
+	}
 	const [entry] = await db
 		.select()
 		.from(libraryEntries)
@@ -83,7 +106,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			isPrimary: mediaExternalIds.isPrimary
 		})
 		.from(mediaExternalIds)
-		.where(eq(mediaExternalIds.mediaId, id));
+		.where(eq(mediaExternalIds.mediaId, id))
+		.orderBy(desc(mediaExternalIds.isPrimary));
 	const [next, seasonNext] = await Promise.all([
 		nextEpisode(db, id, startOfToday()),
 		m.type === 'tv' || m.type === 'anime' ? nextSeasons(db, [id]) : new Map()
@@ -163,11 +187,18 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		media: { ...m, ...localWork(m, locals.locale) },
 		entry: entry ?? null,
 		// A book by chapter without its count (#167): what to suggest
+		// Its other records and languages are being gathered (books.ts): the page reloads for them
+		gathering: !!primary && m.type === 'book' && staleCredits(m.extra, m.type),
 		chapterHint:
-			m.type === 'book' && entry?.bookUnit === 'chapters' && !entry.totalUnitsOverride
+			m.type === 'book' &&
+			entry?.bookUnit === 'chapters' &&
+			!entry.totalUnitsOverride &&
+			!entry.toc &&
+			!m.extra.toc
 				? await chapterSuggestion(db, id, entry.edition)
 				: null,
-		externalIds,
+		// The primary first; a book's other records and ISBNs only serve to recognise it
+		externalIds: externalIds.slice(0, 1),
 		upcoming,
 		/** Between seasons, the announced one (#152) */
 		nextSeason: formatNextSeason(seasonNext.get(id), locals.locale),
@@ -225,8 +256,9 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 
 	const status = form.get('status');
 	if (!isEntryStatus(status)) return m.errors.invalidStatus;
-	const progress = int('progress');
-	const progressSecondary = int('progressSecondary');
+	// Books set their page and chapter on their own (`place`): absent from the form
+	const progress = form.has('progress') ? int('progress') : undefined;
+	const progressSecondary = form.has('progressSecondary') ? int('progressSecondary') : undefined;
 	// Not a field of the card any more (the history counts it): only when a form sends it
 	const repeatCount = form.has('repeatCount') ? int('repeatCount') : undefined;
 	if (progress === null || progressSecondary === null || repeatCount === null)
@@ -245,10 +277,13 @@ function parseEntryForm(form: FormData, ratingScale: number, locale: Locale): En
 
 	return {
 		status,
-		progress,
-		progressSecondary,
+		...(progress !== undefined && { progress }),
+		...(progressSecondary !== undefined && { progressSecondary }),
 		...(repeatCount !== undefined && { repeatCount }),
-		...(override !== undefined && { totalUnitsOverride: override || null }),
+		// 0 stands for "unknown" (a chapter past the table of contents): not the catalogue's again
+		...(override !== undefined && {
+			totalUnitsOverride: form.get('totalUnitsOverride') === '' ? null : override
+		}),
 		score: rawScore === '' ? null : fromScale(scoreValue, ratingScale),
 		startedOn,
 		// Each written in its own place (the actions menu, the rating sheet): only when a form sends it
@@ -464,17 +499,90 @@ export const actions: Actions = {
 	// copy); an empty key goes back to the work
 	edition: async ({ params, request, locals, url }) => {
 		const userId = requireUser(locals, url).id;
-		const key = String((await request.formData()).get('key') ?? '');
+		const form = await request.formData();
+		const key = String(form.get('key') ?? '');
+		// The copy scanned: its edition, when it is one of the work's
+		const isbn = isbn13(String(form.get('isbn') ?? ''));
 		const mediaId = parseId(params.id, locals.locale);
 		const entryId = await entryOf(userId, mediaId);
 		if (!entryId) error(404, messages(locals.locale).errors.entryNotFound);
 		let edition: BookEdition | null = null;
-		if (key) {
-			const editions = await bookEditions(db, await getBoss(), mediaId).catch(() => null);
-			edition = editions?.find((e) => e.key === key) ?? null;
+		if (key || isbn) {
+			const editions = await bookEditions(await getBoss(), mediaId).catch(() => null);
+			edition = editions?.find((e) => (key ? e.key === key : isbn13(e.isbn) === isbn)) ?? null;
 			if (!edition) return fail(400);
 		}
 		if (!(await setEdition(db, userId, entryId, edition)))
+			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// The page or the chapter reached, whichever the reader gives
+	place: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const unit = form.get('unit');
+		const n = Number(form.get('progress'));
+		if (!isBookUnit(unit) || !Number.isInteger(n) || n < 0 || n > 1_000_000) return fail(400);
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		const change = entryId && (await setBookPlace(db, userId, entryId, unit, n));
+		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
+		return { completed: change.completed, score: change.score, undo: change.undo };
+	},
+
+	// "I finished the book", from the chapters
+	finish: async ({ params, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		const change =
+			entryId && (await changeEntry(db, userId, entryId, { status: 'completed' }, true));
+		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
+		return { completed: change.completed, score: change.score, undo: change.undo };
+	},
+
+	// Where the reader says a chapter ends, when no table of contents does
+	mark: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const op = MARK_OPS.find((o) => o === form.get('op'));
+		const [n, page] = [Number(form.get('n')), Number(form.get('page'))];
+		const valid = (v: number, max: number) => Number.isInteger(v) && v >= 0 && v <= max;
+		if (!op || !valid(n, 10_000) || !valid(page, 1_000_000)) return fail(400);
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		const change = entryId && (await markBook(db, userId, entryId, op, n, page));
+		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
+		return { completed: change.completed, score: change.score, undo: change.undo };
+	},
+
+	// The last change of page or chapter taken back, a few seconds after it
+	unplace: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		let undo: ReturnType<typeof parsePlaceUndo> = null;
+		try {
+			undo = parsePlaceUndo(JSON.parse(String((await request.formData()).get('undo'))));
+		} catch {
+			// Refused below
+		}
+		if (!undo) return fail(400);
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		if (!entryId || !(await undoPlace(db, userId, entryId, undo)))
+			error(404, messages(locals.locale).errors.entryNotFound);
+	},
+
+	// The chapters read in the reader's EPUB (the file stays on their device); none: the work's again
+	chapters: async ({ params, request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const raw = String((await request.formData()).get('toc') ?? '');
+		let toc: ReturnType<typeof parseChapters> = null;
+		if (raw) {
+			try {
+				toc = parseChapters(JSON.parse(raw));
+			} catch {
+				// Refused below
+			}
+			if (!toc) return fail(400);
+		}
+		const entryId = await entryOf(userId, parseId(params.id, locals.locale));
+		if (!entryId || !(await setChapters(db, userId, entryId, toc)))
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},
 

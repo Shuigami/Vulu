@@ -62,6 +62,7 @@
 
 	function setMode(next: boolean) {
 		if (next === percent) return;
+		// Between a number and its percentage, what was typed is kept
 		const at = target ?? progress;
 		percent = next;
 		value = next && total ? Math.round((at / total) * 100) : at;

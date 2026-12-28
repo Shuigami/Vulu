@@ -26,7 +26,11 @@
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
-	import { BELL_OFF, ENTRY_STATUSES, entryTotal, rescale, toScale, unitType } from '#lib/labels.ts';
+	import { BELL_OFF, ENTRY_STATUSES, entryTotal, toScale, unitType } from '#lib/labels.ts';
+	import { chaptersOf, type Toc } from '#lib/book-progress.ts';
+	import { epubChapters } from '#lib/epub.ts';
+	import BookProgress from '#lib/components/BookProgress.svelte';
+	import CopySheet from '#lib/components/CopySheet.svelte';
 	import EditionSheet from '#lib/components/EditionSheet.svelte';
 	import { neighbours, peekOf, step } from '#lib/browse.svelte.ts';
 	import { haptic } from '#lib/haptics.ts';
@@ -90,6 +94,7 @@
 			ratings?: ProviderRating[];
 			trailer?: Trailer | null;
 			streaming?: WatchOption[];
+			toc?: Toc | null;
 		}
 	);
 	// Related and similar works (#173), fetched once the page shows (its own response never waits
@@ -363,39 +368,87 @@
 		rated: 'bg-anime'
 	};
 
+	// The chapters of a book: from the reader's EPUB, else an edition's table of contents
+	const chapters = $derived(
+		work.type === 'book' ? chaptersOf(entry?.toc, extra.toc, i18n.locale) : null
+	);
+	let progress = $derived(entry?.progress ?? 0);
+	// Books set their place on their own (BookProgress): the form does not send it
+	let bookProgress = $state<BookProgress>();
+	let copyOpen = $state(false);
+	/** The reader's EPUB: read here, only its chapters' titles and places are sent. */
+	async function pickEpub(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const toc = await epubChapters(file);
+		if (!toc) return toastError(m.books.epubUnreadable);
+		await bookAction('?/chapters', { toc: JSON.stringify(toc) });
+	}
+	// Its other records and languages are being gathered by the worker: shown once they are here
+	const gathering = $derived(data.gathering);
+	const workId = $derived(work.id);
+	$effect(() => {
+		void workId;
+		if (!gathering) return;
+		const timers = [8, 20, 40, 70].map((s) =>
+			setTimeout(() => {
+				// Not under someone's typing
+				if (!document.activeElement?.matches('input, textarea, select')) void invalidateAll();
+			}, s * 1000)
+		);
+		return () => timers.forEach(clearTimeout);
+	});
+	// Opened by scanning a copy: once in the library, its edition is that one
+	const scanned = $derived(page.url.searchParams.get('isbn'));
+	let scanDone = '';
+	$effect(() => {
+		const key = `${workId}:${scanned}`;
+		if (!scanned || !entry || entry.edition || gathering || scanDone === key) return;
+		scanDone = key;
+		// Quietly: an edition no catalogue lists leaves the work's
+		postAction('?/edition', { isbn: scanned })
+			.then(() => invalidateAll())
+			.catch(() => {});
+	});
+
 	// The reader's edition can have another page count (#85); by chapter, only the reader's count
-	const total = $derived(entry ? entryTotal(entry, work.totalUnits) : work.totalUnits);
+	const total = $derived(
+		entry ? entryTotal(entry, work.totalUnits, chapters?.length) : work.totalUnits
+	);
+	const bookPages = $derived(
+		(!byChapter && total) || entry?.edition?.pages || work.totalUnits || null
+	);
+	const readable = $derived(work.type === 'book' && entry ? entry : null);
+	/** The reader's copy in a few words: "Milady, 400 p.". */
+	const copyFacts = $derived(
+		[
+			entry?.edition && (entry.edition.publisher || entry.edition.title),
+			byChapter ? total && m.books.chapters(total) : bookPages ? m.books.pages(bookPages) : null
+		]
+			.filter(Boolean)
+			.join(', ') || m.books.anyCopy
+	);
 	// Books and manga (#85): their count depends on the edition; clicking it edits it in place
 	const editableTotal = $derived(work.type === 'book' || work.type === 'manga');
 	let editingTotal = $state(false);
-	function setTotal(input: HTMLInputElement, keep: boolean) {
-		editingTotal = false;
+	function setTotal(n: number) {
 		const field = entryForm?.elements.namedItem('totalUnitsOverride');
-		const n = Number(input.value);
-		if (!keep || !(field instanceof HTMLInputElement) || !Number.isInteger(n) || n <= 0) return;
+		if (!(field instanceof HTMLInputElement) || !Number.isInteger(n) || n <= 0) return;
 		if (n === total) return;
 		field.value = n === work.totalUnits && !byChapter ? '' : String(n);
 		save();
 	}
-	/** By chapter (#167): the count, typed or suggested. */
-	function setChapters(n: number) {
-		const field = entryForm?.elements.namedItem('totalUnitsOverride');
-		if (!(field instanceof HTMLInputElement)) return;
-		field.value = String(n);
-		save();
+	/** The count edited in the card itself (manga). */
+	function commitTotal(input: HTMLInputElement, keep: boolean) {
+		editingTotal = false;
+		if (keep) setTotal(Number(input.value));
 	}
 
-	// Books (#167, #168): the unit switch, asked inline, and the edition sheet
-	let unitAsk = $state(false);
-	let chaptersTyped = $state<number | null>(null);
+	// Books (#167, #168): the edition sheet
 	let bookBusy = $state(false);
 	let editionsOpen = $state(false);
-	/** The progress once switched: carried when both totals are known, else 0. */
-	const switched = $derived.by(() => {
-		if (!entry) return 0;
-		const to = byChapter ? (entry.edition?.pages ?? work.totalUnits) : chaptersTyped || null;
-		return rescale(entry.progress, total, to);
-	});
 	async function bookAction(action: string, fields: Record<string, string | number | Blob>) {
 		bookBusy = true;
 		const res = await postAction(action, fields).catch(() => null);
@@ -429,24 +482,13 @@
 		if (blob)
 			await bookAction('?/cover', { cover: new File([blob], 'cover.jpg', { type: blob.type }) });
 	}
-	async function switchUnit() {
-		await bookAction('?/bookUnit', {
-			unit: byChapter ? 'pages' : 'chapters',
-			chapters: byChapter ? 0 : (chaptersTyped ?? 0)
-		});
-		unitAsk = false;
-	}
 	$effect(() => {
-		void work.id;
-		unitAsk = false;
+		// The id alone: a change to the entry keeps them open
+		void workId;
 		editionsOpen = false;
-	});
-	$effect(() => {
-		// Opening the switch: the suggested count, when there is one
-		if (unitAsk) chaptersTyped = data.chapterHint?.chapters ?? null;
+		copyOpen = false;
 	});
 	let entryForm: HTMLFormElement | undefined = $state();
-	let progress = $derived(entry?.progress ?? 0);
 	// Series with several seasons: progress shown within the current season
 	const position = $derived(seasonPosition(rangesOf(data.seasons), progress));
 	let confirmRemove = $state(false);
@@ -719,7 +761,7 @@
 					: null
 	);
 	const editionLabel = $derived(
-		!byChapter && entry?.totalUnitsOverride != null && work.totalUnits && unit
+		!readable && entry?.totalUnitsOverride != null && work.totalUnits && unit
 			? m.views.edition(`${entry.totalUnitsOverride} ${unit}`, work.totalUnits)
 			: null
 	);
@@ -1101,7 +1143,7 @@
 	{#if !entry}
 		<!-- Not in the library: adding takes the tracking card's place, on every screen, with the next
 		     episode in the same compact row as in the tracking card -->
-		<div class="flex flex-col gap-3 card rounded-[22px] p-3.5 sm:p-4">
+		<div class="flex flex-col gap-3 card p-3.5 sm:p-4">
 			<form
 				method="post"
 				action="?/add"
@@ -1259,13 +1301,17 @@
 					if (action.search === '?/rewatch' && result.type === 'success') done();
 				};
 			}}
-			onchange={save}
-			class="overflow-hidden card rounded-[22px]"
+			onchange={() => {
+				// A page still on its way goes first
+				bookProgress?.flush();
+				save();
+			}}
+			class="overflow-hidden card"
 		>
 			<h2 class="sr-only">{m.media.tracking}</h2>
 			<input type="hidden" name="entryId" value={entry.id} />
-			{#if !unit}<input type="hidden" name="progress" value={entry.progress} />{/if}
-			{#if !typedSecondary}<input
+			{#if !unit && !readable}<input type="hidden" name="progress" value={entry.progress} />{/if}
+			{#if !typedSecondary && !readable}<input
 					type="hidden"
 					name="progressSecondary"
 					value={entry.progressSecondary}
@@ -1273,9 +1319,14 @@
 
 			<!-- Compact (Claude Design canvas): the status as one menu, the next step, the rating; what
 			     is used rarely sits in the "⋯" menu -->
-			<div class="flex flex-col gap-3 p-3.5 sm:p-4">
+			<div class="flex flex-col {readable ? 'gap-1.5 px-4 pt-1.5' : 'gap-3 p-3.5 sm:p-4'}">
 				<div class="flex items-center gap-1">
+					<!-- 32 px to the eye, 44 to the finger -->
 					<label class="relative">
+						<span
+							aria-hidden="true"
+							class="absolute inset-x-0 inset-y-1.5 rounded-xl border border-line"
+						></span>
 						<span class="sr-only">{m.quickAdd.status}</span>
 						<span
 							aria-hidden="true"
@@ -1286,7 +1337,7 @@
 						<select
 							name="status"
 							value={entry.status}
-							class="min-h-9 cursor-pointer appearance-none rounded-full border border-line bg-surface pr-8 pl-7 text-[13px] font-semibold text-ink hover:border-muted"
+							class="relative min-h-11 cursor-pointer appearance-none rounded-xl bg-transparent pr-8 pl-7 text-sm font-semibold text-ink"
 						>
 							{#each ENTRY_STATUSES as s (s)}
 								<option value={s} selected={entry.status === s}
@@ -1311,7 +1362,7 @@
 					<label
 						for="entry-favorite"
 						title={m.library.favorite}
-						class="ml-auto grid size-10 cursor-pointer place-items-center rounded-full hover:bg-surface-2 {fav
+						class="ml-auto grid size-11 cursor-pointer place-items-center rounded-full hover:bg-surface-2 {fav
 							? 'text-anime'
 							: 'text-muted'}"
 						><span class="sr-only">{m.library.favorite}</span><svg
@@ -1333,7 +1384,7 @@
 						type="button"
 						aria-label={m.media.moreActions}
 						aria-haspopup="dialog"
-						class="-mr-1.5 grid size-10 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"
+						class="-mr-2 grid size-11 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"
 						onclick={() => actions?.showModal()}
 						><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"
 							><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"
@@ -1384,7 +1435,33 @@
 						value={entry.totalUnitsOverride ?? ''}
 					/>{/if}
 
-				{#if unit}
+				{#if readable}
+					{#key work.id}
+						<BookProgress
+							bind:this={bookProgress}
+							mediaId={work.id}
+							entry={readable}
+							unit={byChapter ? 'chapters' : 'pages'}
+							{total}
+							pages={bookPages}
+							{chapters}
+							copy={copyFacts}
+							oncopy={() => (copyOpen = true)}
+							oncompleted={(score) =>
+								askRating(
+									{
+										mediaId: work.id,
+										title: work.title,
+										type: work.type,
+										posterUrl: work.posterUrl
+									},
+									score,
+									{ later: true }
+								)}
+							onundone={() => forgetRating(work.id)}
+						/>
+					{/key}
+				{:else if unit}
 					<div class="flex flex-col gap-2">
 						{#if nextUp}
 							<div class="flex items-center gap-3">
@@ -1487,7 +1564,7 @@
 											class="rounded-lg bg-transparent text-right outline-offset-4"
 										/>
 										<span class="truncate font-sans text-[15px] font-semibold text-muted"
-											>{#if total || byChapter}/ {#if editableTotal && editingTotal}<input
+											>{#if total || editingTotal}/ {#if editableTotal && editingTotal}<input
 														type="number"
 														min="1"
 														value={total ?? data.chapterHint?.chapters ?? ''}
@@ -1500,9 +1577,9 @@
 															if (e.key === 'Enter') {
 																e.preventDefault();
 																e.currentTarget.blur();
-															} else if (e.key === 'Escape') setTotal(e.currentTarget, false);
+															} else if (e.key === 'Escape') commitTotal(e.currentTarget, false);
 														}}
-														onblur={(e) => editingTotal && setTotal(e.currentTarget, true)}
+														onblur={(e) => editingTotal && commitTotal(e.currentTarget, true)}
 													/>{:else if editableTotal}<button
 														type="button"
 														class="cursor-text"
@@ -1571,116 +1648,6 @@
 										<strong class="text-ink">{singular(unit)} {progress + 1}</strong></span
 									>{/if}</span
 							>
-						{:else if byChapter && !editingTotal}
-							<!-- By chapter without a count (#167): no bar until the reader gives one -->
-							<p class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-								<button
-									type="button"
-									class="cursor-pointer font-semibold text-ink hover:underline"
-									onclick={() => (editingTotal = true)}>{m.books.noChapters}</button
-								>
-								{#if data.chapterHint}
-									<button
-										type="button"
-										class="chip min-h-8 text-xs"
-										onclick={() => setChapters(data.chapterHint!.chapters)}
-										>{m.books.suggested(data.chapterHint.chapters, data.chapterHint.from)}</button
-									>
-								{/if}
-							</p>
-						{/if}
-						{#if work.type === 'book'}
-							<!-- The book the reader holds (#168) and how they count it (#167) -->
-							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-								<button
-									type="button"
-									class="inline-flex min-h-9 max-w-full cursor-pointer items-center gap-2 hover:text-ink"
-									onclick={() => (editionsOpen = true)}
-								>
-									{#if entry.edition?.cover}<img
-											src={entry.edition.cover.replace('-L.jpg', '-S.jpg')}
-											alt=""
-											class="h-7 w-5 shrink-0 rounded-[3px] object-cover"
-										/>{/if}
-									<span class="truncate"
-										>{entry.edition
-											? m.books.edition(
-													[entry.edition.publisher, entry.edition.year].filter(Boolean).join(' ') ||
-														entry.edition.title
-												)
-											: m.books.chooseEdition}</span
-									>
-								</button>
-								<span aria-hidden="true">·</span>
-								<button
-									type="button"
-									class="min-h-9 cursor-pointer hover:text-ink"
-									aria-expanded={unitAsk}
-									onclick={() => (unitAsk = !unitAsk)}
-									>{byChapter ? m.books.byPage : m.books.byChapter}</button
-								>
-								<!-- The reader's own photo of their copy, shown instead of any cover: a line of its own -->
-								<span class="flex basis-full items-center gap-x-2">
-									<label class="min-h-9 cursor-pointer content-center hover:text-ink"
-										>{entry.coverUrl ? m.books.changePhoto : m.books.addPhoto}<input
-											type="file"
-											accept="image/*"
-											class="sr-only"
-											disabled={bookBusy}
-											onchange={pickCover}
-										/></label
-									>
-									{#if entry.coverUrl}
-										<span aria-hidden="true">·</span>
-										<button
-											type="button"
-											class="min-h-9 cursor-pointer hover:text-ink"
-											disabled={bookBusy}
-											onclick={() => bookAction('?/removeCover', {})}>{m.books.removePhoto}</button
-										>
-									{/if}
-								</span>
-							</div>
-							{#if unitAsk}
-								<div class="flex flex-col gap-2 rounded-xl bg-bg/60 p-3 text-[13px]">
-									{#if !byChapter}
-										<label class="flex flex-wrap items-center gap-2">
-											{m.books.chaptersField}
-											<input
-												type="number"
-												min="1"
-												max="10000"
-												inputmode="numeric"
-												bind:value={chaptersTyped}
-												onchange={(e) => e.stopPropagation()}
-												oninput={(e) => e.stopPropagation()}
-												class="field min-h-9 w-20 px-2"
-											/>
-										</label>
-										<span class="text-muted">{m.books.chaptersHelp}</span>
-									{/if}
-									{#if entry.progress > 0}
-										<span
-											>{switched
-												? m.books.becomes(byChapter ? 'pages' : 'chapters', switched)
-												: m.books.restarts}</span
-										>
-									{/if}
-									<div class="flex gap-2">
-										<button
-											type="button"
-											class="btn-accent min-h-9 text-[13px]"
-											disabled={bookBusy}
-											onclick={switchUnit}>{byChapter ? m.books.byPage : m.books.byChapter}</button
-										>
-										<button
-											type="button"
-											class="btn-ghost min-h-9 text-[13px]"
-											onclick={() => (unitAsk = false)}>{m.common.cancel}</button
-										>
-									</div>
-								</div>
-							{/if}
 						{/if}
 						{#if typedSecondary}
 							<label class="flex items-center gap-2 text-[13px] text-muted">
@@ -1699,22 +1666,28 @@
 				{/if}
 
 				<!-- The one place to rate (stars save at once); the review is written in the rating sheet -->
-				<div class="flex items-center gap-2">
-					<span class="sr-only">{m.quickAdd.myRating}</span>
-					<StarRating {rated} onrate={rate} size={22} />
+				<!-- A book being read is rated at the end (asked then), or from the "⋯" menu -->
+				{#if readable && !['completed', 'dropped'].includes(readable.status)}
 					<input type="hidden" name="score" value={score ?? ''} />
-					{#if score != null}<span class="text-[13px] font-bold tabular-nums"
-							>{score}<span class="font-normal text-muted">/{scale}</span></span
-						>{/if}
-					<button
-						type="button"
-						class="ml-auto min-h-9 cursor-pointer text-[13px] {entry.review
-							? 'font-semibold text-ink'
-							: 'text-muted hover:text-ink'}"
-						onclick={openReview}
-						>{#if entry.review}{m.media.myReview}&nbsp;›{:else}✎ {m.media.writeReview}{/if}</button
-					>
-				</div>
+				{:else}
+					<div class="flex items-center gap-2">
+						<span class="sr-only">{m.quickAdd.myRating}</span>
+						<StarRating {rated} onrate={rate} size={22} />
+						<input type="hidden" name="score" value={score ?? ''} />
+						{#if score != null}<span class="text-[13px] font-bold tabular-nums"
+								>{score}<span class="font-normal text-muted">/{scale}</span></span
+							>{/if}
+						<button
+							type="button"
+							class="ml-auto min-h-9 cursor-pointer text-[13px] {entry.review
+								? 'font-semibold text-ink'
+								: 'text-muted hover:text-ink'}"
+							onclick={openReview}
+							>{#if entry.review}{m.media.myReview}&nbsp;›{:else}✎ {m.media
+									.writeReview}{/if}</button
+						>
+					</div>
+				{/if}
 
 				<!-- The details on one quiet line, each part a click away from its editor -->
 				{#if completionLabel || runsLabel || editionLabel}
@@ -1881,7 +1854,23 @@
 							>
 						</li>
 					{/if}
-					{#if unit && progress > 0}
+					{#if readable}
+						<li>
+							<button
+								type="button"
+								class="flex min-h-12 w-full cursor-pointer items-center gap-3 border-t border-line text-left text-[15px] text-ink no-underline"
+								onclick={() => {
+									actions?.close();
+									openReview();
+								}}
+								>{entry.review ? m.media.myReview : m.media.writeReview}<span
+									class="ml-auto text-sm text-muted tabular-nums"
+									>{score != null ? `★ ${score}/${scale}` : '☆'}</span
+								></button
+							>
+						</li>
+					{/if}
+					{#if unit && progress > 0 && !readable}
 						<li>
 							<button
 								type="button"
@@ -1986,6 +1975,23 @@
 
 			{#if extra.credits && (extra.credits.crew.length || extra.credits.cast.length)}
 				<CreditsRow credits={extra.credits} type={work.type} />
+			{/if}
+
+			{#if chapters && (!readable || readable.status === 'completed')}
+				<!-- While it is read, they are in the tracking card -->
+				<section aria-labelledby="chapters-title" class="flex flex-col gap-3.5">
+					<h2 id="chapters-title" class="h2">{m.books.chaptersTitle}</h2>
+					<ol class="grid gap-x-6 sm:grid-cols-2">
+						{#each chapters as c, i (i)}
+							<li class="flex min-h-11 min-w-0 items-center gap-3 border-b border-line text-sm">
+								<span class="w-7 shrink-0 text-right text-[13px] text-muted tabular-nums"
+									>{i + 1}</span
+								>
+								<span class="min-w-0 flex-1 truncate">{c.title || m.books.chapter(i + 1)}</span>
+							</li>
+						{/each}
+					</ol>
+				</section>
 			{/if}
 
 			{#if showGrid && total && unit}
@@ -2618,7 +2624,7 @@
 	{/if}
 </div>
 
-{#if entry && unit && !trackingVisible && (!total || progress < total)}
+{#if entry && unit && !trackingVisible && (!total || progress < total) && !(readable && readable.status === 'completed')}
 	<div
 		use:bottombar
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"
@@ -2650,11 +2656,45 @@
 						: `${progress}${total ? ` / ${total}` : ''} ${unit}`}</span
 				>
 			</div>
-			<button type="button" class="btn-accent shrink-0" onclick={() => setProgress(progress + 1)}
-				>+1 {singular(unit)}</button
-			>
+			{#if readable}
+				<!-- Back to the card, its page ready to be typed -->
+				<button type="button" class="btn-accent shrink-0" onclick={() => bookProgress?.edit()}
+					>{byChapter ? m.books.editChapter : m.books.edit}</button
+				>
+			{:else}
+				<button type="button" class="btn-accent shrink-0" onclick={() => setProgress(progress + 1)}
+					>+1 {singular(unit)}</button
+				>
+			{/if}
 		{/if}
 	</div>
+{/if}
+
+{#if copyOpen && readable}
+	<CopySheet
+		edition={readable.edition
+			? [readable.edition.publisher, readable.edition.year].filter(Boolean).join(', ') ||
+				readable.edition.title
+			: null}
+		cover={readable.coverUrl ? 'mine' : readable.edition?.cover ? 'edition' : 'work'}
+		chapters={chapters?.length ?? null}
+		epub={!!readable.toc}
+		unit={byChapter ? 'chapters' : 'pages'}
+		progress={readable.progress}
+		other={readable.progressSecondary}
+		{total}
+		pages={readable.edition?.pages ?? work.totalUnits}
+		hint={data.chapterHint}
+		busy={bookBusy}
+		onedition={() => (editionsOpen = true)}
+		oncover={pickCover}
+		onremovecover={() => bookAction('?/removeCover', {})}
+		onepub={pickEpub}
+		onremoveepub={() => bookAction('?/chapters', { toc: '' })}
+		ontotal={setTotal}
+		onunit={(unit, chapters) => bookAction('?/bookUnit', { unit, chapters })}
+		onclose={() => (copyOpen = false)}
+	/>
 {/if}
 
 {#if editionsOpen && entry}

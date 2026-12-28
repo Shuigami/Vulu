@@ -18,8 +18,14 @@ export const PROVIDER_OF: Record<MediaType, PersonProvider> = {
 export const tmdbLanguage = (locale?: string) => (locale === 'en' ? 'en-US' : undefined);
 
 /** A provider's name in cache keys: TMDB answers differ by language (#180). */
-export const cacheName = (provider: string, language?: string) =>
+const listName = (provider: string, language?: string) =>
 	provider === 'tmdb' && language ? `tmdb:${language}` : provider;
+
+/** The same for searches and related works, where the books' titles and covers do too. */
+export const cacheName = (provider: string, language?: string) =>
+	language && (provider === 'tmdb' || provider === 'openlibrary')
+		? `${provider}:${language}`
+		: provider;
 
 /** Keys of the lists the worker stores and the app reads itself (`requestCached`). */
 export const listKeys = {
@@ -27,15 +33,16 @@ export const listKeys = {
 		{ type, externalId, kind }: { type: MediaType; externalId?: string; kind?: string },
 		language?: string
 	) => {
-		const name = cacheName(PROVIDER_OF[type], language);
+		const name = listName(PROVIDER_OF[type], language);
 		if (kind === 'upcoming') return `${name}:upcoming:${type}`;
 		if (kind === 'sequels') return `${name}:sequels:${type}:${externalId ?? ''}`;
 		return externalId ? `${name}:recs:${type}:${externalId}` : `${name}:trending:${type}`;
 	},
-	related: (type: MediaType, externalId: string, language?: string) =>
-		`${cacheName(PROVIDER_OF[type], language)}:related:${type}:${externalId}`,
+	/** `series`: a book whose series is known, hence its other volumes (another list than before). */
+	related: (type: MediaType, externalId: string, language?: string, series = false) =>
+		`${cacheName(PROVIDER_OF[type], language)}:related:${type}${series ? '-series' : ''}:${externalId}`,
 	person: (provider: PersonProvider, id: string, language?: string) =>
-		`${cacheName(provider, language)}:person:${id}`
+		`${listName(provider, language)}:person:${id}`
 };
 
 /** How long those lists stay readable once expired, while a refresh is on its way. */
@@ -43,14 +50,15 @@ const STALE_DAYS = 6;
 
 /**
  * Returns the cached value for `key`, or computes, stores and returns it. Null results are not cached.
- * Values go through JSON: Dates come back as strings. `refresh` skips the read (scheduled refreshes).
+ * Values go through JSON: Dates come back as strings. `refresh` skips the read (scheduled refreshes);
+ * `keep` says whether an answer is worth storing (not when a source failed).
  */
 export async function cached<T>(
 	db: Db,
 	key: string,
 	ttlSeconds: number,
 	compute: () => Promise<T | null>,
-	opts: { refresh?: boolean } = {}
+	opts: { refresh?: boolean; keep?: (value: T) => boolean } = {}
 ): Promise<T | null> {
 	if (!opts.refresh) {
 		const [hit] = await db
@@ -62,6 +70,7 @@ export async function cached<T>(
 
 	const value = await compute();
 	if (value === null) return null;
+	if (opts.keep && !opts.keep(value)) return value;
 	const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
 	await db
 		.insert(providerCache)

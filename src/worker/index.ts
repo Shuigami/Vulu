@@ -7,6 +7,8 @@ import {
 	discoverProvider,
 	hasEpisodes,
 	importMedia,
+	gatheredJustNow,
+	isBookToGather,
 	mediaWithoutCredits,
 	personProvider,
 	refreshList,
@@ -126,9 +128,11 @@ for (const name of [
 // rate limiters still keep each API within its quota.
 await boss.work<SearchJob, SearchOutput>(
 	QUEUES.search,
-	{ localConcurrency: 10 },
+	{ localConcurrency: 15 },
 	async ([job]) => ({
-		results: await searchProvider(db, shownIn(job), job.data.type, job.data.query)
+		results: await searchProvider(db, shownIn(job), job.data.type, job.data.query, {
+			quick: job.data.quick
+		})
 	})
 );
 
@@ -173,7 +177,7 @@ await boss.work<RefreshListJob>(QUEUES.refreshList, { localConcurrency: 2 }, asy
 
 // A book's editions (#168): the reader waits for the picker
 await boss.work<EditionsJob, EditionsOutput>(QUEUES.editions, async ([job]) => ({
-	editions: await editionsProvider(db, providers, job.data.workId)
+	editions: await editionsProvider(db, providers, job.data.mediaId)
 }));
 
 // An episode's full credits (#160), queued by its page's first visit
@@ -184,13 +188,29 @@ await boss.work<EpisodeCreditsJob>(QUEUES.episodeCredits, async ([job]) => {
 
 await boss.work<ImportJob, ImportOutput>(
 	QUEUES.importMedia,
-	{ localConcurrency: 3 },
+	// Gathering a book takes half a minute: room left for the imports someone waits for
+	{ localConcurrency: 5 },
 	async ([job]) => {
 		const { type, provider, externalId, refresh } = job.data;
 		// The id must be the type's source's (a TMDB id typed anime would be asked to AniList)
-		if (providers[type].name !== provider) return { mediaId: null };
-		const mediaId = await importMedia(db, providers, type, externalId, { refresh });
+		// — a book may also be named by its ISBN
+		if (providers[type].name !== provider && !(type === 'book' && provider === 'isbn13'))
+			return { mediaId: null };
+		const recent =
+			type === 'book' && refresh ? await gatheredJustNow(db, provider, externalId) : null;
+		if (recent) return { mediaId: recent };
+		const mediaId = await importMedia(db, providers, type, externalId, {
+			refresh,
+			quick: type === 'book' && !refresh
+		});
 		console.log(`[worker] import ${type} ${externalId} -> media ${mediaId}`);
+		// A book opened from what one record says: its other records, languages and chapters now
+		if (type === 'book' && !refresh && mediaId && (await isBookToGather(db, mediaId)))
+			await boss.send(
+				QUEUES.importMedia,
+				{ type, provider, externalId, refresh: true },
+				{ singletonKey: `credits:${mediaId}` }
+			);
 		// Episodes come in a separate job so adding a show stays fast for the user
 		if (mediaId && hasEpisodes(type)) await boss.send(QUEUES.syncEpisodes, { mediaId });
 		// The poster's colour too (#132), after the answer the user waits for
@@ -258,7 +278,8 @@ await boss.schedule(QUEUES.mediaColor, '30 4 * * *'); // daily, 04:30 UTC
 await boss.work<CreditsJob>(QUEUES.mediaCredits, async ([job]) => {
 	const rows = await mediaWithoutCredits(db, job.data.after, 20);
 	for (const r of rows) {
-		if (providers[r.type].name !== r.provider) continue; // e.g. a TMDB work typed anime
+		// e.g. a TMDB work typed anime
+		if (providers[r.type].name !== r.provider && r.provider !== 'isbn13') continue;
 		try {
 			await importMedia(db, providers, r.type, r.externalId, { refresh: true });
 		} catch (err) {

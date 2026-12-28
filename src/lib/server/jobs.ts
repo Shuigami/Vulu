@@ -42,7 +42,8 @@ export const QUEUES = {
 	refreshList: 'list-refresh'
 } as const;
 
-export type SearchJob = { type: MediaType; query: string };
+/** `quick`: books from Open Library alone, the BnF's come with the full answer. */
+export type SearchJob = { type: MediaType; query: string; quick?: boolean };
 export type SearchOutput = { results: SearchResult[] };
 /**
  * Trending works of `type`, or recommendations for the work `externalId`; `upcoming`: works not
@@ -65,7 +66,7 @@ export type EpisodesJob = { mediaId: number };
 export type PersonJob = { provider: PersonProvider; id: string };
 export type PersonOutput = { person: Person | null };
 /** The editions of a book (#168), when its edition picker opens. */
-export type EditionsJob = { workId: string };
+export type EditionsJob = { mediaId: number };
 export type EditionsOutput = { editions: BookEdition[] | null };
 /** An episode's full credits, on its page's first visit (#160). */
 export type EpisodeCreditsJob = { episodeId: number };
