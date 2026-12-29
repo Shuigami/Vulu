@@ -45,15 +45,17 @@
 	// A work still importing is not opened once the member has gone elsewhere (#148)
 	beforeNavigate(navigationStarted);
 	// Cross-fades, and posters flying into the media page (#122); not while swiping (#97)
-	onNavigate((nav) =>
+	onNavigate((nav) => {
+		// The page is here: too late for its placeholder
+		clearTimeout(skeletonTimer);
 		// The iPhone's back swipe has its own animation: the page just takes its place under it
-		swipedBack()
+		return swipedBack()
 			? slidOff()
 			: pageTransition(nav, {
 					skip: sliding.active,
 					hrefOf: (id) => resolve('/(app)/media/[id]', { id })
-				})
-	);
+				});
+	});
 	$effect(() => installBackSwipe());
 	beforeNavigate(({ type }) => type !== 'popstate' && keepPicture());
 	afterNavigate(swipeSettled);
@@ -93,14 +95,19 @@
 		!sliding.active && (opening.active || navigating.to?.route.id === '/(app)/media/[id]')
 	);
 	let showSkeleton = $state(false);
+	let skeletonTimer: ReturnType<typeof setTimeout> | undefined;
 	let headerHeight = $state(0);
 	$effect(() => {
 		if (!loadingMedia) return void (showSkeleton = false);
 		const id = navigating.to?.params?.id;
-		const timer = setTimeout(() => {
+		// The page may arrive between the delay and the browser calling `show` back: shown then, the
+		// placeholder would stay for good
+		let over = false;
+		skeletonTimer = setTimeout(() => {
 			// The card's poster flies into the placeholder (#122)
 			revealSkeleton(
 				() => {
+					if (over) return;
 					showSkeleton = true;
 					scrollTo(0, 0);
 				},
@@ -108,7 +115,10 @@
 				(work) => resolve('/(app)/media/[id]', { id: work })
 			);
 		}, 150);
-		return () => clearTimeout(timer);
+		return () => {
+			over = true;
+			clearTimeout(skeletonTimer);
+		};
 	});
 
 	// Main sections: in the header on wide screens, in the bottom tab bar on phones.

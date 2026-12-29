@@ -1530,3 +1530,35 @@ test('back on the home page, the posters already shown are there at once', async
 	const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
 	expect([...new Set(seen)]).toEqual(['1 1 1 1 1']);
 });
+
+test('a placeholder the page has overtaken does not stay on screen', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `Movie ${unique()}`;
+	const mediaId = await seedMedia('movie', title, 1);
+	await seedInProgress(user.id, mediaId);
+	await page.goto('/library');
+	// The browser is late to run the placeholder's transition: the page arrives before
+	await page.evaluate(() => {
+		const start = document.startViewTransition.bind(document);
+		let first = true;
+		document.startViewTransition = ((update: () => Promise<void>) => {
+			if (!first) return start(update);
+			first = false;
+			const run = new Promise((r) => setTimeout(r, 900)).then(update);
+			(window as unknown as { late: Promise<void> }).late = run;
+			return { ready: run, finished: run, updateCallbackDone: run };
+		}) as typeof document.startViewTransition;
+	});
+	await page.route('**/__data.json*', async (route) => {
+		await new Promise((r) => setTimeout(r, 400));
+		await route.continue();
+	});
+	await page.locator(`main a[href="/media/${mediaId}"]`).first().click();
+	const heading = page.getByRole('heading', { name: title });
+	await expect(heading).toBeVisible();
+	await page.evaluate(() => (window as unknown as { late: Promise<void> }).late);
+	await page.waitForTimeout(200);
+	await expect(heading).toBeVisible();
+	await page.goBack();
+	await expect(page.locator(`main a[href="/media/${mediaId}"]`).first()).toBeVisible();
+});
