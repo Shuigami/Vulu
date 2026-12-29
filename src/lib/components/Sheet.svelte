@@ -24,7 +24,7 @@
 
 <dialog
 	bind:this={dialog}
-	use:sheetdrag
+	use:sheetdrag={{ lateLock: !veil }}
 	aria-labelledby={id}
 	{onclose}
 	onclick={(e) => e.target === dialog && close()}

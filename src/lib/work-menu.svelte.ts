@@ -85,6 +85,28 @@ function fetchEntry(work: MenuWork): Promise<Fetched> {
 	return entry;
 }
 
+/** Whose lists have the work, asked as its menu opens so that the sheet comes up filled. */
+let asked: { query: string; at: number; answer: Promise<Response> } | null = null;
+export function fetchLists(work: MenuWork) {
+	const query = workQuery(work);
+	if (asked?.query !== query || performance.now() - asked.at > FRESH_MS)
+		asked = {
+			query,
+			at: performance.now(),
+			answer: fetch(`${resolve('entry/lists')}?${query}`)
+		};
+	const { answer } = asked;
+	return answer.then((res) => res.clone());
+}
+/** The menu's "Add to a list": asked early, then the sheet itself. */
+export function showLists(work: MenuWork, when: 'soon' | 'now') {
+	if (when === 'now') return void (workMenu.lists = work);
+	forgetLists();
+	fetchLists(work).catch(() => {});
+}
+/** Changed there: asked again next time. */
+export const forgetLists = () => (asked = null);
+
 /**
  * Works set aside with "Not for me" on this page (#176), by `provider:externalId`: the home
  * shelves keep their first lists over reloads, so they leave these out themselves.

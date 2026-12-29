@@ -30,8 +30,9 @@
 		muted?: boolean;
 		/** The mute item's words, off then on ("Not for me" on a work not in the library, #176). */
 		muteLabels?: [string, string];
-		/** "Add to a list", offered when given: opens `workMenu.lists`, over the menu's veil. */
-		onlists?: () => void;
+		/** "Add to a list", offered when given: opens `workMenu.lists`
+		 *  over the menu's veil; called with "soon" as the menu opens, to ask for them early. */
+		onlists?: (when: 'soon' | 'now') => void;
 		/** Signed out (#151): only this sign-in link and "Open". */
 		signIn?: string;
 		onclose: () => void;
@@ -121,6 +122,7 @@
 
 	onMount(() => {
 		if (!dialog) return;
+		onlists?.('soon');
 		dialog.showModal();
 		place();
 		// Hidden until placed, so nothing could take the focus yet
@@ -298,7 +300,7 @@
 					class="{item} text-ink"
 					style:--i={choices.length}
 					onclick={() => {
-						onlists();
+						onlists('now');
 						held = true;
 					}}
 				>

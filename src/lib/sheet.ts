@@ -43,7 +43,16 @@ function unlockPage() {
 	scrollTo({ top: lockedAt, behavior: 'instant' });
 }
 
-export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boolean } = {}) {
+type SheetOptions = {
+	expandable?: boolean;
+	/**
+	 * The page is only fixed in place once a field is used; until then the finger just cannot move
+	 * it. Fixing a scrolled page can show for a frame on iOS, where nothing darker covers it.
+	 */
+	lateLock?: boolean;
+};
+
+export function sheetdrag(dialog: HTMLDialogElement, options: SheetOptions = {}) {
 	let start: { y: number; at: number; id: number } | null = null;
 	let dy = 0;
 	let up = 0;
@@ -160,22 +169,27 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 	aboveKeyboard();
 	let locked = false;
 	/** A field of the sheet has the focus: its keyboard is up, or about to be. */
-	function tint() {
+	function typing() {
 		const field = document.activeElement;
-		if (
-			locked &&
-			field?.matches('input:not([type="checkbox"], [type="radio"]), textarea') &&
+		return (
+			!!field?.matches('input:not([type="checkbox"], [type="radio"]), textarea') &&
 			dialog.contains(field)
-		)
-			tintPage(getComputedStyle(dialog).backgroundColor);
+		);
 	}
 	function followOpen() {
-		const lock = dialog.open && matchMedia(PHONE).matches;
-		if (lock === locked) return;
-		locked = lock;
-		if (lock) lockPage();
-		else unlockPage();
-		tint();
+		const lock =
+			dialog.open && matchMedia(PHONE).matches && (locked || !options.lateLock || typing());
+		if (lock !== locked) {
+			locked = lock;
+			if (lock) lockPage();
+			else unlockPage();
+		}
+		if (locked && typing()) tintPage(getComputedStyle(dialog).backgroundColor);
+	}
+	/** Only a list that has more to show takes the finger's move. */
+	function holdPage(e: TouchEvent) {
+		const list = (e.target as Element).closest('[data-sheet-scroll]');
+		if (!(list && list.scrollHeight > list.clientHeight) && e.cancelable) e.preventDefault();
 	}
 	const openObserver = new MutationObserver(followOpen);
 	openObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
@@ -183,7 +197,8 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 	vv?.addEventListener('resize', remeasure);
 	vv?.addEventListener('scroll', remeasure);
 	dialog.addEventListener('focusin', remeasure);
-	dialog.addEventListener('focusin', tint);
+	dialog.addEventListener('focusin', followOpen);
+	if (options.lateLock) dialog.addEventListener('touchmove', holdPage, { passive: false });
 	dialog.addEventListener('focusout', remeasure);
 
 	dialog.addEventListener('pointerdown', onDown);
@@ -200,7 +215,8 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 			vv?.removeEventListener('resize', remeasure);
 			vv?.removeEventListener('scroll', remeasure);
 			dialog.removeEventListener('focusin', remeasure);
-			dialog.removeEventListener('focusin', tint);
+			dialog.removeEventListener('focusin', followOpen);
+			dialog.removeEventListener('touchmove', holdPage);
 			dialog.removeEventListener('focusout', remeasure);
 			dialog.removeEventListener('pointerdown', onDown);
 			dialog.removeEventListener('pointermove', onMove);
