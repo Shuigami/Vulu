@@ -110,6 +110,13 @@
 		<div>
 			<h1 class="sr-only">{m.nav.calendar}</h1>
 			<p class="text-muted">{data.signedOut ? m.calendar.publicIntro : m.calendar.intro}</p>
+			{#if !data.signedOut}
+				<a
+					href="{resolve('settings/notifications')}#calendar"
+					class="w-fit text-sm text-muted underline underline-offset-4 hover:text-ink"
+					>{m.ical.link}</a
+				>
+			{/if}
 		</div>
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- built on resolve('calendar') -->
 		{#if !data.signedOut}<nav

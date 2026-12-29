@@ -57,6 +57,7 @@ export function upcomingEpisodes(db: Db, userId: string, from: Date, to: Date) {
 			posterUrl: media.posterUrl,
 			totalUnits: media.totalUnits,
 			progress: libraryEntries.progress,
+			runtimeMinutes: media.runtimeMinutes,
 			entryId: libraryEntries.id,
 			status: libraryEntries.status
 		})

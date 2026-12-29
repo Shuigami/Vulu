@@ -225,6 +225,13 @@
       "when": 1798551745967,
       "tag": "0031_social_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798552157457,
+      "tag": "0032_calendar_token",
+      "breakpoints": true
     }
   ]
 }

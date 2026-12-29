@@ -112,6 +112,8 @@ export const users = pgTable(
 			.notNull()
 			.default(sql`'{}'`),
 		// Library filters saved under a name, shown first on the library page (library-views.ts)
+		// Secret of the iCalendar feed's address (ical.ts); null: no feed
+		calendarToken: text().unique('users_calendar_token_key'),
 		// The bell (social-notifications.ts): what others did after this is new
 		socialSeenAt: timestamptz().notNull().defaultNow(),
 		libraryViews: jsonb().$type<{ name: string; query: string }[]>().notNull().default([]),

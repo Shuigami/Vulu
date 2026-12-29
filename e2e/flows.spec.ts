@@ -1343,3 +1343,27 @@ test('the bell tells about a new follower until it is opened', async ({ page, br
 	await page.goto('/notifications');
 	await expect(page.getByText('Nothing yet.')).toBeVisible();
 });
+
+test('the calendar has a private address other apps follow, until it is turned off', async ({
+	page,
+	browser
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Agenda ${unique()}`;
+	const id = await seedMedia('tv', title, 3);
+	await seedEpisodes(id, 1, 2);
+	await seedInProgress(user.id, id);
+	await page.goto('/settings/notifications');
+	await page.getByRole('button', { name: 'Create my address' }).click();
+	const address = await page
+		.getByRole('textbox', { name: 'Address of your calendar' })
+		.inputValue();
+	const anonymous = await browser.newContext();
+	const feed = await anonymous.request.get(address);
+	expect(feed.headers()['content-type']).toContain('text/calendar');
+	expect(await feed.text()).toContain(`SUMMARY:${title}`);
+	await page.getByRole('button', { name: 'Turn it off' }).click();
+	await expect(page.getByRole('button', { name: 'Create my address' })).toBeVisible();
+	expect((await anonymous.request.get(address)).status()).toBe(404);
+	await anonymous.close();
+});

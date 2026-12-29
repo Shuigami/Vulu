@@ -45,6 +45,7 @@ CREATE TABLE users (
   profile_visibility visibility NOT NULL DEFAULT 'public',
   favorite_order bigint[] NOT NULL DEFAULT '{}',       -- ordre des favoris sur le profil (ids de media)
   library_views jsonb NOT NULL DEFAULT '[]',           -- vues enregistrées de la bibliothèque [{name, query}]
+  calendar_token text UNIQUE,                          -- secret de l'adresse du flux iCalendar, NULL : pas de flux
   social_seen_at timestamptz NOT NULL DEFAULT now(),   -- cloche : ce que les autres ont fait depuis est nouveau
   plan          text NOT NULL DEFAULT 'free',          -- prêt pour le freemium
   created_at    timestamptz NOT NULL DEFAULT now(),

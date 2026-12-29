@@ -15,6 +15,19 @@
 	let releaseEmail = $derived(data.notifications.releaseEmail);
 	let off = $derived(data.socialOff);
 
+	let copied = $state(false);
+	async function copyCalendar() {
+		try {
+			await navigator.clipboard.writeText(data.calendarUrl!);
+			copied = true;
+			done();
+			setTimeout(() => (copied = false), 2500);
+		} catch {
+			// Refused: the field above selects itself, to copy by hand
+			document.querySelector<HTMLInputElement>('#calendar input[readonly]')?.focus();
+		}
+	}
+
 	// Web push on this device. iOS only offers it to the app added to the home screen.
 	type PushState = 'loading' | 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on' | 'busy';
 	let push = $state<PushState>('loading');
@@ -197,6 +210,59 @@
 		{/each}
 		<noscript><button class="mt-3 btn-ink">{m.common.save}</button></noscript>
 	</form>
+</section>
+
+<section
+	id="calendar"
+	class="flex scroll-mt-4 flex-col gap-3 card p-5 max-sm:p-4"
+	aria-labelledby="calendar-title"
+>
+	<div class="flex flex-col gap-1">
+		<h2 id="calendar-title" class="h2">{m.ical.title}</h2>
+		<p class="text-sm text-muted">{m.ical.help}</p>
+	</div>
+	{#if data.calendarUrl}
+		<input
+			readonly
+			value={data.calendarUrl}
+			aria-label={m.ical.address}
+			onfocus={(e) => e.currentTarget.select()}
+			class="field text-sm"
+		/>
+		<div class="flex flex-wrap gap-2">
+			<button type="button" class="btn-ink" onclick={copyCalendar}
+				>{copied ? m.ical.copied : m.ical.copy}</button
+			>
+			<!-- webcal: opens the device's own calendar app, which asks to subscribe -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- external addresses -->
+			<a class="btn-ghost" href={data.calendarUrl.replace(/^https?:/, 'webcal:')}>{m.ical.open}</a>
+			<a
+				class="btn-ghost"
+				rel="external noreferrer"
+				target="_blank"
+				href="https://calendar.google.com/calendar/r?cid={encodeURIComponent(
+					data.calendarUrl.replace(/^https?:/, 'webcal:')
+				)}">{m.ical.google}</a
+			>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</div>
+		<p class="text-[13px] text-muted">{m.ical.secret}</p>
+		<div class="flex flex-wrap gap-2 border-t border-line pt-3">
+			<form method="post" action="?/calendar" use:enhance>
+				<input type="hidden" name="on" value="true" />
+				<button class="btn-ghost text-sm">{m.ical.renew}</button>
+			</form>
+			<form method="post" action="?/calendar" use:enhance>
+				<input type="hidden" name="on" value="false" />
+				<button class="btn-ghost text-sm text-danger">{m.ical.remove}</button>
+			</form>
+		</div>
+	{:else}
+		<form method="post" action="?/calendar" use:enhance>
+			<input type="hidden" name="on" value="true" />
+			<button class="btn-ink">{m.ical.create}</button>
+		</form>
+	{/if}
 </section>
 
 {#if data.devices.length}

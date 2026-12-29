@@ -23,7 +23,7 @@ const PUBLIC_DAYS = 7;
 const LATE_DAYS = 7;
 
 type Followed = Awaited<ReturnType<typeof upcomingEpisodes>>[number];
-type Row = Omit<Followed, 'progress' | 'entryId' | 'status'> &
+type Row = Omit<Followed, 'progress' | 'entryId' | 'status' | 'runtimeMinutes'> &
 	Partial<Pick<Followed, 'progress' | 'entryId' | 'status'>>;
 
 function toItem(r: Row, locale: Locale) {

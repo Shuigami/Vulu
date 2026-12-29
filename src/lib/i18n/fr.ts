@@ -933,6 +933,22 @@ const fr: Messages = {
 			review_like: 'J’aime sur mes avis'
 		}
 	},
+	ical: {
+		name: 'Sorties Vulu',
+		title: 'Dans ton agenda',
+		help: 'Une adresse privée que Google Agenda, le Calendrier d’Apple ou une autre appli peut suivre : tes sorties y apparaissent et restent à jour.',
+		link: 'Ajouter à mon agenda',
+		address: 'Adresse de ton calendrier',
+		copy: 'Copier l’adresse',
+		copied: 'Copiée',
+		open: 'Ouvrir dans mon appli d’agenda',
+		google: 'Ajouter à Google Agenda',
+		secret:
+			'Toute personne qui a cette adresse voit tes prochaines sorties. Google peut mettre plusieurs heures à afficher un changement.',
+		renew: 'Changer l’adresse',
+		remove: 'Désactiver',
+		create: 'Créer mon adresse'
+	},
 	notify: {
 		seen: 'Vu',
 		justOut: (episode) => `${episode} vient de sortir`,

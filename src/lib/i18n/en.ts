@@ -966,6 +966,22 @@ export default {
 			review_like: 'Likes on my reviews'
 		}
 	},
+	ical: {
+		name: 'Vulu releases',
+		title: 'In your own calendar',
+		help: 'A private address that Google Calendar, Apple Calendar or another app follows: your releases show up there and stay up to date.',
+		link: 'Add to my calendar app',
+		address: 'Address of your calendar',
+		copy: 'Copy the address',
+		copied: 'Copied',
+		open: 'Open in my calendar app',
+		google: 'Add to Google Calendar',
+		secret:
+			'Whoever has this address sees your upcoming releases. Google can take several hours to show a change.',
+		renew: 'Change the address',
+		remove: 'Turn it off',
+		create: 'Create my address'
+	},
 	notify: {
 		seen: 'Seen',
 		justOut: (episode: string) => `${episode} is out`,
