@@ -888,7 +888,8 @@
 			>
 				<input type="hidden" name="query" value={filterQuery} />
 				<p class="text-sm text-muted">{m.library.saveViewHint}</p>
-				<!-- svelte-ignore a11y_autofocus -- the sheet is only this field -->
+				<!-- The sheet is only this field -->
+				<!-- svelte-ignore a11y_autofocus -->
 				<input
 					name="name"
 					required

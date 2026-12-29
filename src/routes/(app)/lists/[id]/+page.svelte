@@ -1,6 +1,10 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
-	import { enhance } from '$app/forms';
+	import { flip } from 'svelte/animate';
+	import { deserialize, enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { sortable } from '#lib/sortable.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
@@ -28,6 +32,24 @@
 	const shown = $derived(data.type ? list.items.filter((i) => i.type === data.type) : list.items);
 	// Ranks (#78) only make sense in list order with every work shown
 	const ranks = $derived(list.isRanked && data.sort === 'position' && !data.type);
+	// Shown in the new order at once; the server's answer (or a failure) sets it again
+	let items = $derived(shown);
+	let dragged: number | null = null;
+	const moved = <T,>(all: T[], from: number, to: number) => {
+		const next = all.toSpliced(from, 1);
+		next.splice(to, 0, all[from]);
+		return next;
+	};
+	async function place(mediaId: number, rank: number) {
+		try {
+			const res = await postAction('?/move', { mediaId, rank });
+			if (deserialize(await res.text()).type !== 'success') throw new Error('move');
+			done();
+		} catch {
+			toastError(m.lists.moveFailed);
+		}
+		await invalidateAll();
+	}
 	const presentTypes = $derived(MEDIA_TYPES.filter((t) => list.items.some((i) => i.type === t)));
 	const typeHref = (type: string | null) => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and read once, not state
@@ -289,13 +311,31 @@
 	{/if}
 
 	{#if shown.length}
-		<ol class="grid [grid-template-columns:repeat(auto-fill,minmax(140px,1fr))] gap-x-5 gap-y-7">
-			{#each shown as item, index (item.mediaId)}
-				<li class="flex flex-col gap-2">
+		<ol
+			use:sortable={{
+				disabled: !list.isOwner || !ranks,
+				handle: '[data-grip]',
+				onmove: (from, to) => {
+					dragged ??= items[from].mediaId;
+					items = moved(items, from, to);
+				},
+				ondrop: () => {
+					if (dragged !== null)
+						void place(dragged, items.findIndex((i) => i.mediaId === dragged) + 1);
+					dragged = null;
+				}
+			}}
+			class="grid [grid-template-columns:repeat(auto-fill,minmax(140px,1fr))] gap-x-5 gap-y-7"
+		>
+			{#each items as item, index (item.mediaId)}
+				<li
+					class="relative flex flex-col gap-2 data-dragging:z-10 data-dragging:opacity-90"
+					animate:flip={{ duration: 200 }}
+				>
 					<a
 						href={resolve('/(app)/media/[id]', { id: String(item.mediaId) })}
 						class="group flex flex-col gap-2.5 text-ink no-underline"
-						onclick={() => startBrowse(shown, index)}
+						onclick={() => startBrowse(items, index)}
 						use:workmenu={{ work: workOf(item) }}
 					>
 						<div class="relative overflow-hidden rounded-xl tile-frame">
@@ -336,12 +376,48 @@
 									<button
 										name="up"
 										value="false"
-										disabled={index === shown.length - 1}
+										disabled={index === items.length - 1}
 										aria-label={m.lists.moveDown(item.title)}
 										class="grid size-8 cursor-pointer place-items-center rounded-full border border-line text-sm hover:border-muted disabled:cursor-default disabled:opacity-40"
 										>↓</button
 									>
 								</form>
+								<!-- The rank typed, or the grip dragged -->
+								<form method="post" action="?/move" class="flex items-center gap-1" use:enhance>
+									<input type="hidden" name="mediaId" value={item.mediaId} />
+									<input
+										name="rank"
+										type="number"
+										inputmode="numeric"
+										min="1"
+										max={items.length}
+										value={index + 1}
+										aria-label={m.lists.rankOf(item.title)}
+										class="h-8 w-11 [appearance:textfield] rounded-lg border border-line bg-surface px-1 text-center text-base font-semibold tabular-nums focus:border-accent sm:text-sm [&::-webkit-inner-spin-button]:appearance-none"
+										onfocus={(e) => e.currentTarget.select()}
+										onchange={(e) => {
+											const rank = Math.min(
+												items.length,
+												Math.round(Number(e.currentTarget.value))
+											);
+											if (rank >= 1) {
+												items = moved(items, index, rank - 1);
+												void place(item.mediaId, rank);
+											} else e.currentTarget.value = String(index + 1);
+										}}
+									/>
+								</form>
+								<span
+									data-grip
+									aria-hidden="true"
+									title={m.lists.drag}
+									class="grid size-8 cursor-grab touch-none place-items-center rounded-lg text-muted select-none hover:text-ink"
+									><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"
+										><path
+											d="M8 4h3v3H8zM13 4h3v3h-3zM8 10.5h3v3H8zM13 10.5h3v3h-3zM8 17h3v3H8zM13 17h3v3h-3z"
+										/></svg
+									></span
+								>
 							{/if}
 							<form method="post" action="?/remove" use:enhance>
 								<input type="hidden" name="mediaId" value={item.mediaId} />

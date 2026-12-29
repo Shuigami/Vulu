@@ -9,6 +9,8 @@ export type SortableOptions = {
 	/** The drag ended: save the order. */
 	ondrop: () => void;
 	disabled?: boolean;
+	/** Dragged by this part of the item only, at once: the rest of it keeps its own gestures. */
+	handle?: string;
 	/** Milliseconds the finger stays down. */
 	delay?: number;
 };
@@ -58,18 +60,20 @@ export function sortable(node: HTMLElement, options: SortableOptions) {
 		if (opts.disabled || start || (e.pointerType === 'mouse' && e.button !== 0)) return;
 		const target = e.target as Element;
 		const li = children().find((c) => c.contains(target));
-		if (!li || target.closest(IGNORED)) return;
+		if (!li || (opts.handle ? !target.closest(opts.handle) : target.closest(IGNORED))) return;
 		start = { x: e.clientX, y: e.clientY, id: e.pointerId };
 		last = { x: e.clientX, y: e.clientY };
 		listen(true);
-		timer = setTimeout(() => {
+		const lift = () => {
 			if (!start) return;
 			const r = li.getBoundingClientRect();
 			grab = { x: start.x - r.left, y: start.y - r.top };
 			item = li;
 			li.dataset.dragging = '';
 			haptic('tap');
-		}, opts.delay ?? 350);
+		};
+		if (opts.handle) lift();
+		else timer = setTimeout(lift, opts.delay ?? 350);
 	}
 
 	function onMove(e: PointerEvent) {

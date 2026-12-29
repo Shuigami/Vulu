@@ -830,6 +830,9 @@ export default {
 			'Follow shows and anime: their next episodes land here, with a reminder on release day.'
 	},
 	lists: {
+		rankOf: (title: string) => `Rank of ${title}`,
+		drag: 'Drag to reorder',
+		moveFailed: 'The order could not be saved, try again',
 		ranked: 'Ranked',
 		rankedHelp: 'numbered in list order, like a top 10',
 		moveUp: (title: string) => `Move ${title} up`,
@@ -1417,6 +1420,8 @@ export default {
 		regenerate: 'Generate a new URL'
 	},
 	media: {
+		sections: 'Sections of the page',
+		firstList: 'Put it in a list of yours',
 		scoreRange: (scale: number) => `The rating must be between 0 and ${scale}.`,
 		badProgress: 'Invalid progress.',
 		badDate: 'Invalid date.',

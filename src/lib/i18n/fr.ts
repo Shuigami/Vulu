@@ -797,6 +797,9 @@ const fr: Messages = {
 			'Suis des séries et des anime : leurs prochains épisodes arrivent ici, avec un rappel le jour de la sortie.'
 	},
 	lists: {
+		rankOf: (title) => `Rang de ${title}`,
+		drag: 'Glisse pour réordonner',
+		moveFailed: 'L’ordre n’a pas pu être enregistré, réessaie',
 		ranked: 'Classée',
 		rankedHelp: 'numérotée dans l’ordre de la liste, comme un top 10',
 		moveUp: (title: string) => `Monter ${title}`,
@@ -1388,6 +1391,8 @@ const fr: Messages = {
 		regenerate: 'Générer une nouvelle URL'
 	},
 	media: {
+		sections: 'Sections de la fiche',
+		firstList: 'La mettre dans une liste à toi',
 		scoreRange: (scale) => `La note doit être comprise entre 0 et ${scale}.`,
 		badProgress: 'Progression invalide.',
 		badDate: 'Date invalide.',

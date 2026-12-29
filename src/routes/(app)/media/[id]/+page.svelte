@@ -23,6 +23,7 @@
 	import Progress from '#lib/components/Progress.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import StoryButton from '#lib/components/StoryButton.svelte';
+	import SectionNav from '#lib/components/SectionNav.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
@@ -764,6 +765,29 @@
 		!readable && entry?.totalUnitsOverride != null && work.totalUnits && unit
 			? m.views.edition(`${entry.totalUnitsOverride} ${unit}`, work.totalUnits)
 			: null
+	);
+
+	// The sections of the bar that stays on screen; "Similar" once its shelf has something
+	let hasSimilar = $state(false);
+	$effect(() => {
+		hasSimilar = false;
+		const similar = shelves?.similar;
+		similar?.then((list) => {
+			if (shelves?.similar === similar) hasSimilar = !!list?.length;
+		});
+	});
+	const sections = $derived(
+		[
+			!!entry && { id: 'entry', label: m.media.tracking },
+			!!season && { id: 'episodes-title', label: m.media.episodes },
+			!!(showGrid && total && unit) && { id: 'units-title', label: capitalize(unit!) },
+			!!(entry && data.journal.length) && { id: 'journal-title', label: m.media.journal },
+			hasSimilar && { id: 'similar-title', label: m.media.similar },
+			!!(data.ratings.count || data.followed.length || data.reviews.length) && {
+				id: 'members-title',
+				label: m.media.members
+			}
+		].filter((x) => typeof x === 'object')
 	);
 </script>
 
@@ -1929,6 +1953,8 @@
 		</dialog>
 	{/if}
 
+	{#if sections.length > 2}<SectionNav items={sections} label={m.media.sections} />{/if}
+
 	<div class="flex flex-wrap items-start gap-x-12 gap-y-10">
 		<div class="flex min-w-0 flex-[999_1_560px] flex-col gap-10">
 			{#if work.overview}
@@ -1998,7 +2024,7 @@
 			{#if showGrid && total && unit}
 				<section aria-labelledby="units-title" class="flex flex-col gap-3.5">
 					<div class="flex flex-wrap items-baseline justify-between gap-3">
-						<h2 id="units-title" class="h2">{capitalize(unit)}</h2>
+						<h2 id="units-title" class="scroll-mt-20 h2">{capitalize(unit)}</h2>
 						<span class="text-[13px] text-muted">{m.media.gridHelp(singular(unit))}</span>
 					</div>
 					<ol
@@ -2039,7 +2065,7 @@
 				{@const left = season.episodes.filter((e) => e.aired && !e.seen)}
 				<section aria-labelledby="episodes-title" class="flex flex-col gap-3.5">
 					<div class="flex flex-wrap items-baseline justify-between gap-3">
-						<h2 id="episodes-title" class="h2">{m.media.episodes}</h2>
+						<h2 id="episodes-title" class="scroll-mt-20 h2">{m.media.episodes}</h2>
 						{#if data.user}
 							<span class="text-[13px] text-muted">{m.media.tickHelp}</span>
 						{/if}
@@ -2279,7 +2305,7 @@
 			{#if entry && data.journal.length}
 				<section aria-labelledby="journal-title" class="flex flex-col gap-3.5">
 					<div class="flex flex-col gap-1">
-						<h2 id="journal-title" class="h2">{m.media.journal}</h2>
+						<h2 id="journal-title" class="scroll-mt-20 h2">{m.media.journal}</h2>
 						<p class="text-[13px] text-muted">{m.media.journalNote}</p>
 					</div>
 					<ol>
@@ -2411,57 +2437,68 @@
 				</section>
 			{/if}
 
-			{#if data.user}
-				<section aria-labelledby="lists-title" class="flex flex-col gap-3.5">
-					<h2 id="lists-title" class="h2">{m.lists.mine}</h2>
-					<div class="flex flex-col gap-1 card p-2">
-						{#each data.lists as l (l.id)}
-							<form
-								method="post"
-								action="?/toggleList"
-								use:enhance={() =>
-									async ({ result, update }) => {
-										await update();
-										if (result.type === 'success') done();
-									}}
-							>
-								<input type="hidden" name="listId" value={l.id} />
-								<input type="hidden" name="has" value={String(l.has)} />
-								<button
-									role="checkbox"
-									aria-checked={l.has}
-									class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm hover:bg-surface-2"
-								>
-									<span
-										class="grid size-4.5 shrink-0 place-items-center rounded border text-[11px] font-bold {l.has
-											? 'border-accent bg-accent text-on-accent'
-											: 'border-line'}"
-										aria-hidden="true">{l.has ? '✓' : ''}</span
-									>{l.name}
-								</button>
-							</form>
-						{/each}
+			{#snippet listCard()}
+				<div class="flex flex-col gap-1 card p-2">
+					{#each data.lists as l (l.id)}
 						<form
 							method="post"
-							action="?/newList"
-							use:enhance
-							class="flex gap-2 p-1 {data.lists.length ? 'border-t border-line pt-2' : ''}"
+							action="?/toggleList"
+							use:enhance={() =>
+								async ({ result, update }) => {
+									await update();
+									if (result.type === 'success') done();
+								}}
 						>
-							<input
-								name="name"
-								required
-								maxlength="80"
-								placeholder={m.lists.new}
-								aria-label={m.media.newListName}
-								class="field min-h-10 min-w-0 flex-1 text-sm"
-							/>
-							<button class="btn-ghost text-sm">{m.lists.create}</button>
+							<input type="hidden" name="listId" value={l.id} />
+							<input type="hidden" name="has" value={String(l.has)} />
+							<button
+								role="checkbox"
+								aria-checked={l.has}
+								class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm hover:bg-surface-2"
+							>
+								<span
+									class="grid size-4.5 shrink-0 place-items-center rounded border text-[11px] font-bold {l.has
+										? 'border-accent bg-accent text-on-accent'
+										: 'border-line'}"
+									aria-hidden="true">{l.has ? '✓' : ''}</span
+								>{l.name}
+							</button>
 						</form>
-						{#if form?.listError}<p role="alert" class="px-2 pb-1 text-sm text-danger">
-								{form.listError}
-							</p>{/if}
-					</div>
+					{/each}
+					<form
+						method="post"
+						action="?/newList"
+						use:enhance
+						class="flex gap-2 p-1 {data.lists.length ? 'border-t border-line pt-2' : ''}"
+					>
+						<input
+							name="name"
+							required
+							maxlength="80"
+							placeholder={m.lists.new}
+							aria-label={m.media.newListName}
+							class="field min-h-10 min-w-0 flex-1 text-sm"
+						/>
+						<button class="btn-ghost text-sm">{m.lists.create}</button>
+					</form>
+					{#if form?.listError}<p role="alert" class="px-2 pb-1 text-sm text-danger">
+							{form.listError}
+						</p>{/if}
+				</div>
+			{/snippet}
+			{#if data.user && data.lists.length}
+				<section aria-labelledby="lists-title" class="flex flex-col gap-3.5">
+					<h2 id="lists-title" class="h2">{m.lists.mine}</h2>
+					{@render listCard()}
 				</section>
+			{:else if data.user}
+				<!-- No list yet: one quiet line until it is wanted -->
+				<details class="flex flex-col" open={!!form?.listError}>
+					<summary class="min-h-11 cursor-pointer content-center text-sm font-semibold text-muted"
+						>{m.media.firstList}</summary
+					>
+					{@render listCard()}
+				</details>
 			{/if}
 
 			<section aria-labelledby="info-title" class="flex flex-col gap-3.5">
@@ -2498,13 +2535,13 @@
 
 	{#if shelves}{#await shelves.similar}
 			<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
-				<h2 id="similar-title" class="h2">{m.media.similar}</h2>
+				<h2 id="similar-title" class="scroll-mt-20 h2">{m.media.similar}</h2>
 				<ShelfSkeleton label={m.media.similarLoading} />
 			</section>
 		{:then list}
 			{#if list?.length}
 				<section aria-labelledby="similar-title" class="flex flex-col gap-3.5">
-					<h2 id="similar-title" class="h2">{m.media.similar}</h2>
+					<h2 id="similar-title" class="scroll-mt-20 h2">{m.media.similar}</h2>
 					<MediaShelf
 						items={list.map((r) => ({
 							...r,
@@ -2525,7 +2562,7 @@
 
 	{#if data.ratings.count || data.followed.length || data.reviews.length}
 		<section aria-labelledby="members-title" class="flex flex-col gap-8 border-t border-line pt-10">
-			<h2 id="members-title" class="h2 text-[28px]">{m.media.members}</h2>
+			<h2 id="members-title" class="scroll-mt-20 h2 text-[28px]">{m.media.members}</h2>
 			<div class="flex flex-wrap gap-8">
 				<div class="flex flex-[1_1_280px] flex-col gap-3">
 					<h3 class="eyebrow">{m.media.ratings}</h3>

@@ -10,6 +10,7 @@ import {
 	seedColor,
 	seedPlanned,
 	seedProgress,
+	seedRankedList,
 	signUp,
 	startQueues,
 	unique
@@ -1243,4 +1244,53 @@ test('library filters are saved as a view, and unrated works are rated one by on
 	await expect(page.getByText('1 work rated')).toBeVisible();
 	await page.goto('/library?unrated');
 	await expect(page.getByRole('link', { name: 'Not rated 1' })).toBeVisible();
+});
+
+test('a ranked list is reordered by its grip, or by typing a rank', async ({ page }) => {
+	const user = await signUp(page);
+	const run = unique();
+	const names = ['A', 'B', 'C'].map((n) => `E2E Rank ${n} ${run}`);
+	const list = await seedRankedList(
+		user.id,
+		await Promise.all(names.map((t) => seedMedia('movie', t, 1)))
+	);
+	await page.goto(`/lists/${list}`);
+	const ranks = async () =>
+		(await page.locator('main ol li a p:first-child').allTextContents()).map(
+			(t) => t.split(' ')[2]
+		);
+	expect(await ranks()).toEqual(['A', 'B', 'C']);
+	const grip = (n: number) => page.locator('[data-grip]').nth(n);
+	const saved = () => page.waitForResponse((r) => r.url().includes('?/move') && r.ok());
+	await expect(async () => {
+		// The page is hydrated once a drag takes
+		const [from, to] = [await grip(0).boundingBox(), await grip(2).boundingBox()];
+		const done = saved();
+		await page.mouse.move(from!.x + 8, from!.y + 8);
+		await page.mouse.down();
+		await page.mouse.move(to!.x + 8, to!.y + 8, { steps: 8 });
+		await page.mouse.up();
+		await done;
+	}).toPass();
+	await expect.poll(ranks).toEqual(['B', 'C', 'A']);
+	const typed = saved();
+	await page.getByRole('spinbutton', { name: `Rank of ${names[0]}` }).fill('1');
+	await page.keyboard.press('Tab');
+	await typed;
+	await page.reload();
+	expect(await ranks()).toEqual(['A', 'B', 'C']);
+});
+
+test('the media page keeps its sections at hand while scrolling', async ({ page }) => {
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `E2E Sections ${unique()}`, 30);
+	await seedEpisodes(id, 30);
+	await seedProgress(user.id, await seedInProgress(user.id, id), 3);
+	await page.goto(`/media/${id}`);
+	const nav = page.getByRole('navigation', { name: 'Sections of the page' });
+	const journal = nav.getByRole('link', { name: 'Journal' });
+	await journal.click();
+	await expect(journal).toHaveAttribute('aria-current', 'true');
+	await expect(nav).toBeInViewport();
+	await expect(page).toHaveURL(`/media/${id}`);
 });

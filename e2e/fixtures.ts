@@ -13,6 +13,7 @@ import {
 } from '../src/lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
+import { addToList, createList } from '../src/lib/server/lists.ts';
 
 const db = createDb(process.env.DATABASE_URL!);
 
@@ -166,4 +167,12 @@ export async function startQueues() {
 		},
 		stop: () => boss.stop({ graceful: false })
 	};
+}
+
+/** A ranked list with these works, in order; its id. */
+export async function seedRankedList(userId: string, mediaIds: number[]) {
+	const input = { name: 'E2E Top', description: '', isPublic: false, isRanked: true };
+	const id = await createList(db, userId, input);
+	for (const mediaId of mediaIds) await addToList(db, userId, id, mediaId);
+	return id;
 }

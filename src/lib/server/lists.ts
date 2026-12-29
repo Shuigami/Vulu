@@ -172,6 +172,33 @@ export async function moveInList(
 	return true;
 }
 
+/** Puts the work at `rank` (from 1; past the end is last), the others closing up behind it. */
+export async function placeInList(
+	db: Db,
+	userId: string,
+	listId: number,
+	mediaId: number,
+	rank: number
+) {
+	if (!(await owns(db, userId, listId))) return false;
+	return db.transaction(async (tx) => {
+		const rows = await tx
+			.select({ mediaId: listItems.mediaId })
+			.from(listItems)
+			.where(eq(listItems.listId, listId))
+			.orderBy(asc(listItems.position), asc(listItems.mediaId))
+			.for('update');
+		const ids = rows.map((r) => r.mediaId).filter((id) => id !== mediaId);
+		if (ids.length === rows.length) return false;
+		ids.splice(Math.max(0, rank - 1), 0, mediaId);
+		await tx.execute(sql`update ${listItems} set position = o.n
+			from unnest(${sql.param(ids)}::bigint[]) with ordinality as o(id, n)
+			where ${listItems.listId} = ${listId} and ${listItems.mediaId} = o.id`);
+		await tx.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, listId));
+		return true;
+	});
+}
+
 const likeCount = sql<number>`(select count(*)::int from ${listLikes} where ${listLikes.listId} = ${lists.id})`;
 const cardFields = {
 	id: lists.id,
