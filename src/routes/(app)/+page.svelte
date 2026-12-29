@@ -19,6 +19,7 @@
 	import Poster from '#lib/components/Poster.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import ShelfSkeleton from '#lib/components/ShelfSkeleton.svelte';
+	import Recalled from '#lib/components/Recalled.svelte';
 	import StreamedShelf from '#lib/components/StreamedShelf.svelte';
 	import StartHere from '#lib/components/StartHere.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
@@ -263,6 +264,7 @@
 	}
 	// +1 reloads the page data: keep the first provider lists, or every shelf would load again
 	const { trending, discoveries, comingSoon, because, saga } = untrack(() => data);
+	const memory = untrack(() => `home:${data.user?.username ?? ''}:${i18n.locale}`);
 	let trendType = $state<(typeof MEDIA_TYPES)[number]>('movie');
 	// "Not for me" (#176) leaves the shelves at once: they keep their first lists
 	const kept = <T extends { provider: string; externalId: string }>(items: T[]) =>
@@ -671,6 +673,7 @@
 	{#if data.user}
 		<StreamedShelf
 			id="discover"
+			{memory}
 			title={m.home.discover}
 			loading={m.home.discoverLoading}
 			parts={discoveries}
@@ -678,27 +681,30 @@
 		/>
 	{/if}
 
-	{#await because then b}
-		{#if b && kept(b.items).length}
-			<section aria-labelledby="because" class="flex flex-col gap-2.5 sm:gap-4">
-				<h2 id="because" class="h2">
-					{m.home.becauseYou(b.title, b.type === 'manga' || b.type === 'book')}
-				</h2>
-				<MediaShelf
-					items={kept(b.items).map((r) => ({
-						...r,
-						key: `${r.provider}:${r.externalId}`,
-						note: r.year?.toString() ?? ''
-					}))}
-					label={m.home.becauseYou(b.title, b.type === 'manga' || b.type === 'book')}
-				/>
-			</section>
-		{/if}
-	{/await}
+	<Recalled id="{memory}:because" promise={because}>
+		{#snippet children(b)}
+			{#if b && kept(b.items).length}
+				<section aria-labelledby="because" class="flex flex-col gap-2.5 sm:gap-4">
+					<h2 id="because" class="h2">
+						{m.home.becauseYou(b.title, b.type === 'manga' || b.type === 'book')}
+					</h2>
+					<MediaShelf
+						items={kept(b.items).map((r) => ({
+							...r,
+							key: `${r.provider}:${r.externalId}`,
+							note: r.year?.toString() ?? ''
+						}))}
+						label={m.home.becauseYou(b.title, b.type === 'manga' || b.type === 'book')}
+					/>
+				</section>
+			{/if}
+		{/snippet}
+	</Recalled>
 
 	{#if data.user}
 		<StreamedShelf
 			id="saga"
+			{memory}
 			title={m.home.continueSaga}
 			loading={m.home.sagaLoading}
 			parts={saga}
@@ -727,6 +733,7 @@
 
 	<StreamedShelf
 		id="coming-soon"
+		{memory}
 		title={m.home.comingSoon}
 		loading={m.home.comingSoonLoading}
 		parts={comingSoon}
@@ -806,19 +813,22 @@
 				{/each}
 			</div>
 		</div>
-		{#await trending[trendType]}
-			<ShelfSkeleton label={m.home.trendingLoading} />
-		{:then list}
-			{#if list?.length}
-				<MediaShelf
-					items={shelf(list)}
-					label={m.home.trendingLabel(m.typePlural[trendType])}
-					ranked
-				/>
-			{:else}
-				<p class="text-muted">{m.home.trendingDown}</p>
-			{/if}
-		{/await}
+		{#key trendType}
+			<Recalled id="{memory}:trending:{trendType}" promise={trending[trendType]}>
+				{#snippet pending()}<ShelfSkeleton label={m.home.trendingLoading} />{/snippet}
+				{#snippet children(list)}
+					{#if list?.length}
+						<MediaShelf
+							items={shelf(list)}
+							label={m.home.trendingLabel(m.typePlural[trendType])}
+							ranked
+						/>
+					{:else}
+						<p class="text-muted">{m.home.trendingDown}</p>
+					{/if}
+				{/snippet}
+			</Recalled>
+		{/key}
 	</section>
 {/snippet}
 

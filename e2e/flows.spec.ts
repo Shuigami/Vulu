@@ -1,4 +1,5 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import {
 	seedIsbn,
@@ -9,6 +10,7 @@ import {
 	seedMaker,
 	seedColor,
 	seedPlanned,
+	seedPoster,
 	seedProgress,
 	seedRankedList,
 	signUp,
@@ -1440,4 +1442,38 @@ test('lifting the finger after a long press never picks what opened under it', a
 	await menu.getByRole('button', { name: 'Paused' }).tap();
 	await expect(menu).toBeHidden();
 	await context.close();
+});
+
+test('back on a page, the posters already shown are there at once', async ({ page }) => {
+	const poster = `https://image.tmdb.org/t/p/w342/e2e-${unique()}.jpg`;
+	const body = await readFile('static/icons/icon-192.png');
+	await page.route('https://image.tmdb.org/**', (route) =>
+		route.fulfill({ body, contentType: 'image/png' })
+	);
+	const user = await signUp(page);
+	const id = await seedMedia('movie', `E2E Back ${unique()}`, 1);
+	await seedPoster(id, poster);
+	await seedInProgress(user.id, id);
+	await page.goto('/library');
+	const image = page.locator(`main img[src="${poster}"]`);
+	await expect(image).toHaveCSS('opacity', '1');
+	await page.locator(`main a[href="/media/${id}"]`).first().click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	// Every frame from the return on: the poster is never seen fading in
+	await page.evaluate((src) => {
+		const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+		const look = () => {
+			const img = document.querySelector<HTMLElement>(
+				`main img[src="${src}"]:not([data-poster-main])`
+			);
+			if (img) seen.push(getComputedStyle(img).opacity);
+			requestAnimationFrame(look);
+		};
+		look();
+	}, poster);
+	await page.goBack();
+	await expect(image).toBeVisible();
+	await page.waitForTimeout(300);
+	const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+	expect(new Set(seen)).toEqual(new Set(['1']));
 });
