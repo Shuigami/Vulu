@@ -31,10 +31,13 @@
 			row.scrollLeft = to;
 			return;
 		}
-		let start: number | null = null;
+		let last: number | null = null;
+		let spent = 0;
 		const step = (now: number) => {
-			start ??= now;
-			const t = Math.min(1, (now - start) / SLIDE_MS);
+			// A slow frame (the page starts scrolling at the same time) delays the slide, it never jumps
+			spent += Math.min(20, now - (last ?? now));
+			last = now;
+			const t = Math.min(1, spent / SLIDE_MS);
 			row.scrollLeft = from + (to - from) * cubicOut(t);
 			if (t < 1) sliding = requestAnimationFrame(step);
 		};
