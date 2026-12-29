@@ -202,7 +202,7 @@ describe('books client', () => {
 		expect(book?.media).toMatchObject({
 			title: 'Miecz przeznaczenia',
 			extra: {
-				books: 1,
+				books: 2,
 				i18n: { fr: { title: "L'épée de la providence" }, en: { title: 'Sword of Destiny' } },
 				series: { name: 'Sorceleur', number: 2 }
 			}
@@ -256,6 +256,20 @@ describe('bestToc', () => {
 		expect(toc?.fr.map((c) => c.at)).toEqual([0, 0.2, 0.4, 0.6, 0.8]);
 		// The same chapters in another edition: they start at the same places
 		expect(toc?.en[4]).toEqual({ title: 'Five', at: 0.8 });
+	});
+
+	it('keeps the count of an edition in another language, not its titles', () => {
+		const foreign = {
+			language: 'pol',
+			pages: 100,
+			rows: rows(['Jeden', 'Dwa', 'Trzy', 'Cztery', 'Pięć'], 20)
+		};
+		const toc = bestToc([foreign]);
+		expect(toc?.any.map((c) => c.title)).toEqual(['', '', '', '', '']);
+		expect(toc?.any[1].at).toBe(0.2);
+		// Titles in a language nobody gave are kept, placed by the other edition
+		const both = bestToc([foreign, { language: null, pages: null, rows: rows(english) }]);
+		expect(both?.any[1]).toEqual({ title: 'Two', at: 0.2 });
 	});
 
 	it('is null for the parts of a book', () => {

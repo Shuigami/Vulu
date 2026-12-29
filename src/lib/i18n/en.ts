@@ -166,6 +166,8 @@ export default {
 		copyChapters: 'Chapters',
 		copyTotal: (unit: 'pages' | 'chapters'): string =>
 			unit === 'pages' ? 'Number of pages' : 'Number of chapters',
+		totalTooLow: (unit: 'pages' | 'chapters', n: number) =>
+			`You are already at ${unit === 'pages' ? 'page' : 'chapter'} ${n}: change it first`,
 		copyUnit: 'Track by',
 		unitName: (unit: 'pages' | 'chapters'): string => (unit === 'pages' ? 'Page' : 'Chapter'),
 		coverMine: 'My photo',

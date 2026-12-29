@@ -9,6 +9,7 @@
 	import { chapterNow, pageAfter, type Chapter, type ChapterMark } from '#lib/book-progress.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import type { BookUnit } from '#lib/labels.ts';
+	import { toastError } from '#lib/toast.svelte.ts';
 	import ChapterSheet from './ChapterSheet.svelte';
 	import PageRuler from './PageRuler.svelte';
 	import PlaceField from './PlaceField.svelte';
@@ -33,11 +34,24 @@
 		/** The reader's copy in a few words. */
 		copy: string;
 		oncopy: () => void;
+		/** Another count for the reader's copy. */
+		ontotal: (n: number) => void;
 		oncompleted: (score: number | null) => void;
 		onundone: () => void;
 	};
-	let { mediaId, entry, unit, total, pages, chapters, copy, oncopy, oncompleted, onundone }: Props =
-		$props();
+	let {
+		mediaId,
+		entry,
+		unit,
+		total,
+		pages,
+		chapters,
+		copy,
+		oncopy,
+		ontotal,
+		oncompleted,
+		onundone
+	}: Props = $props();
 
 	// One instance per work (keyed by the page)
 	// svelte-ignore state_referenced_locally
@@ -121,9 +135,16 @@
 		else place.act('finish', {}, m.books.bookDone);
 	}
 
-	let editing = $state(false);
+	let editing = $state<'place' | 'total' | null>(null);
 	/** Types the page in place; within a tap, so phones open their keyboard. */
-	export const edit = () => flushSync(() => (editing = true));
+	export const edit = () => flushSync(() => (editing = 'place'));
+	/** A count below the page reached would move it back and finish the book: a typo, or the page first. */
+	function saveTotal(n: number) {
+		if (n === 0 || n === total) return;
+		if (n < at) return toastError(m.books.totalTooLow(unit, at));
+		flush();
+		ontotal(n);
+	}
 	let sheet = $state(false);
 	const gain = $derived(
 		place.notice && (place.notice.label ?? m.books.changed(unit, place.notice.gain))
@@ -150,55 +171,77 @@
 {/snippet}
 
 {#if !over}
-	<div class="flex min-h-11 items-center justify-between" data-book-progress>
-		{#if editing}
-			<div class="flex w-full items-center justify-center gap-2.5">
-				<span aria-hidden="true" class="font-display text-lg font-bold"
-					>{m.books.unitName(unit)}</span
+	<div class="flex flex-col" data-book-progress>
+		<div class="flex min-h-11 items-center justify-between">
+			{#if editing === 'place'}
+				<div class="flex w-full items-center justify-center gap-2.5">
+					<span aria-hidden="true" class="font-display text-lg font-bold"
+						>{m.books.unitName(unit)}</span
+					>
+					<PlaceField
+						value={at}
+						max={total}
+						label={byChapter ? m.books.editChapter : m.books.edit}
+						class="w-21 font-display text-lg!"
+						onsave={(n) => place.set(n)}
+						onclose={() => (editing = null)}
+					/>
+				</div>
+			{:else}
+				{@render step(-1)}
+				<button
+					type="button"
+					class="flex min-h-11 min-w-0 cursor-pointer items-center px-0.5"
+					aria-label="{byChapter ? m.books.editChapter : m.books.edit}, {byChapter
+						? m.books.chapter(at)
+						: m.books.page(at)}"
+					onclick={edit}
 				>
+					<span
+						class="flex items-center gap-1.5 font-display text-lg leading-snug font-bold whitespace-nowrap tabular-nums"
+						data-place
+						>{byChapter ? m.books.chapter(at) : m.books.page(at)}<svg
+							aria-hidden="true"
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class="text-accent-ink"><path d="M5 19h4L19 9l-4-4L5 15z"></path></svg
+						></span
+					>
+				</button>
+				{@render step(1)}
+			{/if}
+		</div>
+
+		<!-- The count, a button of its own under the page's: the two never overlap -->
+		<div class="flex min-h-11 items-center justify-center gap-2.5">
+			{#if editing === 'total'}
 				<PlaceField
-					value={at}
-					max={total}
-					label={byChapter ? m.books.editChapter : m.books.edit}
-					class="w-21 font-display text-lg!"
-					onsave={(n) => place.set(n)}
-					onclose={() => (editing = false)}
+					value={total}
+					max={null}
+					label={m.books.copyTotal(unit)}
+					class="w-21"
+					onsave={saveTotal}
+					onclose={() => (editing = null)}
 				/>
-			</div>
-		{:else}
-			{@render step(-1)}
-			<button
-				type="button"
-				class="flex min-h-11 min-w-0 cursor-pointer flex-col items-center px-0.5"
-				aria-label="{byChapter ? m.books.editChapter : m.books.edit}, {byChapter
-					? m.books.chapter(at)
-					: m.books.page(at)}"
-				onclick={edit}
-			>
-				<span
-					class="flex items-center gap-1.5 font-display text-lg leading-snug font-bold whitespace-nowrap tabular-nums"
-					data-place
-					>{byChapter ? m.books.chapter(at) : m.books.page(at)}<svg
-						aria-hidden="true"
-						width="16"
-						height="16"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						class="text-accent-ink"><path d="M5 19h4L19 9l-4-4L5 15z"></path></svg
-					></span
-				>
-				<span class="text-sm text-muted tabular-nums"
+			{:else}
+				<button
+					type="button"
+					class="min-h-11 cursor-pointer px-3 text-sm text-muted tabular-nums underline decoration-dotted underline-offset-4 hover:text-ink"
+					aria-label="{m.books.copyTotal(unit)}{total ? `, ${total}` : ''}"
+					data-total
+					onclick={() => flushSync(() => (editing = 'total'))}
 					>{total
 						? m.books.outOf(total, Math.round((at / total) * 100))
-						: m.books.reached(unit)}</span
+						: m.books.copyTotal(unit)}</button
 				>
-			</button>
-			{@render step(1)}
-		{/if}
+			{/if}
+		</div>
 	</div>
 
 	{#if !byChapter}

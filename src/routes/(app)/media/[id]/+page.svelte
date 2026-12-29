@@ -1447,6 +1447,7 @@
 							{chapters}
 							copy={copyFacts}
 							oncopy={() => (copyOpen = true)}
+							ontotal={setTotal}
 							oncompleted={(score) =>
 								askRating(
 									{

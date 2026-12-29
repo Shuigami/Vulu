@@ -1,20 +1,22 @@
 <script lang="ts">
 	// The page typed in place: Enter, the tick or leaving the field saves it, Escape gives it up.
 	// Mounted within the tap that opens it (flushSync), so iOS brings the keyboard up.
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
 	const m = $derived(i18n.m);
 
 	type Props = {
-		value: number;
+		value: number | null;
 		max: number | null;
 		label: string;
 		class?: string;
+		/** Shown between the field and its tick. */
+		after?: Snippet;
 		onsave: (n: number) => void;
 		onclose: () => void;
 	};
-	let { value, max, label, class: cls = '', onsave, onclose }: Props = $props();
+	let { value, max, label, class: cls = '', after, onsave, onclose }: Props = $props();
 
 	let input = $state<HTMLInputElement>();
 	let closed = false;
@@ -38,7 +40,7 @@
 	inputmode="numeric"
 	enterkeyhint="done"
 	maxlength="6"
-	{value}
+	value={value ?? ''}
 	aria-label={label}
 	class="field px-1 text-center font-bold tabular-nums {cls}"
 	oninput={(e) => (e.currentTarget.value = e.currentTarget.value.replace(/\D/g, ''))}
@@ -50,6 +52,7 @@
 	}}
 	onblur={() => close(true)}
 />
+{@render after?.()}
 <button
 	type="button"
 	aria-label={m.books.confirmEdit}
