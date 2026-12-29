@@ -2,13 +2,22 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { openSearch } from '#lib/search-ui.svelte.ts';
+	import { openSearch, scanUi } from '#lib/search-ui.svelte.ts';
 	import { rememberSearch } from '#lib/recent-searches.svelte.ts';
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
-	import { workmenu } from '#lib/work-menu.svelte.ts';
+	import {
+		forgetEntries,
+		openWorkMenu,
+		workmenu,
+		type MenuWork,
+		type WorkChange
+	} from '#lib/work-menu.svelte.ts';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { statusName } from '#lib/i18n/index.ts';
+	import { done, toastError } from '#lib/toast.svelte.ts';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES } from '#lib/labels.ts';
 	import { opening, startOpening } from '#lib/opening.svelte.ts';
@@ -20,7 +29,30 @@
 	const m = $derived(i18n.m);
 
 	let { data, form }: PageProps = $props();
-	let adding = $state<string | null>(null);
+	const adding = new SvelteSet<string>();
+	// "+" adds without leaving the results: what was added or changed here, by result
+	let mine = $state<Record<string, WorkChange>>({});
+	const stateOf = (r: { key: string; id: number | null }) =>
+		mine[r.key] ??
+		(r.id && data.statuses[r.id] ? { mediaId: r.id, status: data.statuses[r.id] } : null);
+	async function add(key: string, work: MenuWork) {
+		adding.add(key);
+		try {
+			const res = await fetch(resolve('entry'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ ...work, status: 'planned' })
+			});
+			if (!res.ok) throw new Error(`entry: ${res.status}`);
+			const { mediaId } = (await res.json()) as { mediaId: number };
+			forgetEntries();
+			mine[key] = { mediaId, status: 'planned' };
+			done();
+		} catch {
+			toastError(m.search.importFailed);
+		}
+		adding.delete(key);
+	}
 	// Opening a result remembers them all, in their order: the media page swipes along them
 	// A series grouped into one row (#137): its volumes, in order, from the one opened
 	const browseFrom = (index: number) => {
@@ -174,30 +206,33 @@
 			{#if results.length}
 				<ul class="flex flex-col gap-2">
 					{#each results as r, index (r.key)}
+						{@const state = stateOf(r)}
+						{@const work = {
+							mediaId: state?.mediaId ?? r.id,
+							type: r.type,
+							title: r.title,
+							posterUrl: r.posterUrl,
+							provider: r.provider ?? undefined,
+							externalId: r.externalId ?? undefined
+						}}
 						<!-- The title's ::after covers the card, so the whole card opens the work -->
 						<li
-							aria-busy={adding === r.key}
-							class="{adding === r.key
+							aria-busy={adding.has(r.key)}
+							class="{adding.has(r.key)
 								? 'animate-pulse border-accent'
 								: ''} relative flex items-center gap-4 card rounded-[14px] py-2.5 pr-3.5 pl-2.5 hover:border-muted"
 							use:workmenu={{
-								work: {
-									mediaId: r.id,
-									type: r.type,
-									title: r.title,
-									posterUrl: r.posterUrl,
-									provider: r.provider ?? undefined,
-									externalId: r.externalId ?? undefined
-								},
+								work,
+								onchange: (c) => (mine[r.key] = c),
 								// The stretched title is a button for provider results: only "+" keeps its press
 								ignore: '[data-no-longpress]'
 							}}
 						>
 							<Poster src={r.posterUrl} title={r.title} type={r.type} class="w-13 rounded-lg" />
 							<div class="min-w-0 flex-1">
-								{#if r.id}
+								{#if work.mediaId}
 									<a
-										href={resolve('/(app)/media/[id]', { id: String(r.id) })}
+										href={resolve('/(app)/media/[id]', { id: String(work.mediaId) })}
 										onclick={() => browseFrom(index)}
 										class="text-base font-semibold text-ink no-underline after:absolute after:inset-0 after:z-10 after:rounded-[14px] hover:underline"
 										>{r.title}</a
@@ -235,22 +270,39 @@
 											>{m.books.inSeries(r.series.name, r.series.number)}</span
 										>{/if}{#if r.authors?.length}<span class="truncate">{r.authors[0]}</span>{/if}
 								</p>
-								{#if r.id && data.inLibrary.includes(r.id)}
-									<p class="mt-1 text-[13px] font-semibold text-success">{m.quickAdd.inLibrary}</p>
-								{/if}
 							</div>
-							{#if !(r.id && data.inLibrary.includes(r.id))}
+							{#if state?.status}
+								<!-- In the library: its status, which a tap changes -->
+								<button
+									type="button"
+									data-no-longpress
+									class="relative z-20 flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3.5 text-sm font-semibold text-ink hover:border-muted"
+									aria-haspopup="dialog"
+									aria-label={m.home.changeStatus(r.title)}
+									onclick={(ev) =>
+										openWorkMenu(
+											work,
+											ev.currentTarget.closest('li')!,
+											ev.detail === 0 ? 'keyboard' : 'mouse',
+											(c) => (mine[r.key] = c)
+										)}
+									><span class="text-success" aria-hidden="true">✓</span>{statusName(
+										m,
+										state.status,
+										r.type
+									)}</button
+								>
+							{:else}
 								<form
 									method="post"
 									class="relative z-20"
 									data-no-longpress
 									action={actionUrl(r.id ? 'add' : 'import')}
-									use:enhance={() => {
-										adding = r.key;
-										return async ({ update }) => {
-											await update();
-											adding = null;
-										};
+									use:enhance={({ cancel }) => {
+										// Signed out: the action sends to the sign-in page
+										if (!data.user) return;
+										cancel();
+										void add(r.key, work);
 									}}
 								>
 									{#if r.id}
@@ -261,11 +313,11 @@
 										<input type="hidden" name="externalId" value={r.externalId} />
 									{/if}
 									<button
-										disabled={adding !== null}
+										disabled={adding.has(r.key)}
 										aria-label={m.search.add(r.title)}
 										title={m.quickAdd.addToLibrary}
 										class="btn-ghost size-11 rounded-full px-0"
-										>{#if adding === r.key}<svg
+										>{#if adding.has(r.key)}<svg
 												aria-hidden="true"
 												class="animate-spin"
 												width="20"
@@ -304,7 +356,23 @@
 				</p>
 			{/if}
 			{#if !searching && !results.length}
-				<p class="text-muted">{m.search.none(data.q)}</p>
+				<!-- Nothing: what to try next -->
+				<div class="flex flex-col items-start gap-3 card p-4 sm:p-5">
+					<p class="font-semibold text-ink">{m.search.none(data.q)}</p>
+					<p class="text-sm text-muted">{m.search.tryOriginal}</p>
+					<div class="flex flex-wrap gap-2">
+						{#if data.type}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- filterHref() builds on resolve() -->
+							<a href={filterHref()} class="btn-accent">{m.search.everywhere}</a>
+						{/if}
+						<button type="button" class="btn-ghost" onclick={openSearch}>{m.search.reword}</button>
+						{#if !data.type || data.type === 'book'}
+							<button type="button" class="btn-ghost" onclick={() => (scanUi.open = true)}
+								>{m.search.scan}</button
+							>
+						{/if}
+					</div>
+				</div>
 			{/if}
 		</section>
 	{/if}

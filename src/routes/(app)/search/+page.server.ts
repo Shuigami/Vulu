@@ -7,7 +7,7 @@ import { addToLibrary } from '#lib/server/library.ts';
 import { importResult } from '#lib/server/provider-import.ts';
 import { remoteTypes, searchMedia, searchProviderType } from '#lib/server/search.ts';
 import { searchUsers } from '#lib/server/social.ts';
-import { isMediaType } from '#lib/labels.ts';
+import { isMediaType, type EntryStatus } from '#lib/labels.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,28 +15,31 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const q = url.searchParams.get('q')?.trim().slice(0, 200) ?? '';
 	const typeParam = url.searchParams.get('type');
 	const type = isMediaType(typeParam) ? typeParam : undefined;
-	if (!q) return { q, type, members: [], local: [], inLibrary: [], remote: null };
+	if (!q) return { q, type, members: [], local: [], statuses: {}, remote: null };
 
 	const [local, members] = await Promise.all([
 		searchMedia(db, q, { type }),
 		type ? [] : searchUsers(db, q)
 	]);
-	const inLibrary = local.length
-		? (
-				await db
-					.select({ mediaId: libraryEntries.mediaId })
-					.from(libraryEntries)
-					.where(
-						and(
-							eq(libraryEntries.userId, viewerId(locals)),
-							inArray(
-								libraryEntries.mediaId,
-								local.map((m) => m.id)
+	/** The viewer's status for the local results, by media id. */
+	const statuses: Record<number, EntryStatus> = Object.fromEntries(
+		local.length
+			? (
+					await db
+						.select({ mediaId: libraryEntries.mediaId, status: libraryEntries.status })
+						.from(libraryEntries)
+						.where(
+							and(
+								eq(libraryEntries.userId, viewerId(locals)),
+								inArray(
+									libraryEntries.mediaId,
+									local.map((m) => m.id)
+								)
 							)
 						)
-					)
-			).map((e) => e.mediaId)
-		: [];
+				).map((e) => [e.mediaId, e.status])
+			: []
+	);
 
 	// Streamed: local results show at once, each provider's when the worker answers it. Books come
 	// twice: from Open Library first (`quick`), then with what the slower BnF adds.
@@ -55,12 +58,12 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 					.then((part) => ({ ...part, quick }))
 			);
 
-	return { q, type, members, local, inLibrary, remote };
+	return { q, type, members, local, statuses, remote };
 };
 
 /** Imports the provider result posted in `form`; returns its catalogue id or a failure. */
 export const actions: Actions = {
-	/** Adds a media already in the catalogue. */
+	/** Adds a media already in the catalogue (without JavaScript: the page adds through /entry). */
 	add: async ({ request, locals, url }) => {
 		const mediaId = Number((await request.formData()).get('mediaId'));
 		if (!Number.isInteger(mediaId) || mediaId <= 0)

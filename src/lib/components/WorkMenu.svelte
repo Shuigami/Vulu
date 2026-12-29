@@ -84,7 +84,8 @@
 					change.score
 				);
 			done();
-			await invalidateAll();
+			if (o.onchange) o.onchange({ mediaId: change.mediaId, status });
+			else await invalidateAll();
 		} catch {
 			toastError(m.home.statusFailed);
 		}

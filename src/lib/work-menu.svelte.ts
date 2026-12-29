@@ -7,7 +7,7 @@
 import { resolve } from '$app/paths';
 import { SvelteSet } from 'svelte/reactivity';
 import { haptic } from './haptics';
-import type { MediaType } from './labels';
+import type { EntryStatus, MediaType } from './labels';
 import { longpress, type PressPoint } from './longpress';
 import type { MenuEntry } from './server/work-menu';
 
@@ -43,7 +43,11 @@ export type OpenMenu = {
 	entry: MenuEntry | null;
 	/** Set aside with "Not for me" (#176). */
 	dismissed: boolean;
+	onchange?: (change: WorkChange) => void;
 };
+
+/** What a choice in the menu did: the work, imported meanwhile perhaps, and its new status. */
+export type WorkChange = { mediaId: number; status: EntryStatus };
 
 export const workMenu = $state<{ open: OpenMenu | null; signedIn: boolean }>({
 	open: null,
@@ -90,7 +94,13 @@ export function unscaled(card: HTMLElement) {
 	return new DOMRect(cx - (w * k) / 2, cy - (h * k) / 2, w * k, h * k);
 }
 
-export async function openWorkMenu(work: MenuWork, card: HTMLElement, via: PressPoint['via']) {
+export async function openWorkMenu(
+	work: MenuWork,
+	card: HTMLElement,
+	via: PressPoint['via'],
+	/** Shows a status change itself: the page data is then not reloaded (search results). */
+	onchange?: (change: WorkChange) => void
+) {
 	const focused = document.activeElement;
 	const returnTo =
 		focused instanceof HTMLElement && card.contains(focused)
@@ -105,7 +115,7 @@ export async function openWorkMenu(work: MenuWork, card: HTMLElement, via: Press
 	const dismissed =
 		fetched.dismissed ||
 		(!!work.provider && dismissedHere.has(`${work.provider}:${work.externalId}`));
-	workMenu.open = { work, via, anchor, returnTo, entry: fetched.entry, dismissed };
+	workMenu.open = { work, via, anchor, returnTo, entry: fetched.entry, dismissed, onchange };
 }
 
 export type WorkMenuOptions = {
@@ -113,6 +123,7 @@ export type WorkMenuOptions = {
 	disabled?: boolean;
 	/** Presses starting on these keep their own behaviour (`longpress`'s default otherwise). */
 	ignore?: string;
+	onchange?: (change: WorkChange) => void;
 };
 
 /** Long press, right click or the context menu key on `node` opens the menu of `work`. */
@@ -136,7 +147,7 @@ export function workmenu(node: HTMLElement, options: WorkMenuOptions) {
 			press ??= longpress(node, {
 				ignore: opts.ignore,
 				onpress: (at) => {
-					if (!opts.disabled) openWorkMenu(opts.work, node, at.via);
+					if (!opts.disabled) openWorkMenu(opts.work, node, at.via, opts.onchange);
 				}
 			});
 	};

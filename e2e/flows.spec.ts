@@ -44,6 +44,16 @@ test('a work found by the search is added to the library', async ({ page }) => {
 	const id = await seedMedia('book', title, 300);
 	await page.goto(`/search?q=${encodeURIComponent(title)}`);
 	await page.getByRole('button', { name: `Add ${title} to my library` }).click();
+	// The results stay: "+" becomes the status, which a tap changes
+	const status = page.getByRole('button', { name: `Change the status of ${title}` });
+	await expect(status).toHaveText(/Plan to read/);
+	await status.click();
+	await page
+		.getByRole('dialog', { name: title })
+		.getByRole('button', { name: 'In progress' })
+		.click();
+	await expect(status).toHaveText(/In progress/);
+	await page.getByRole('link', { name: title }).click();
 	await expect(page).toHaveURL(`/media/${id}`);
 	await page.goto('/library');
 	await expect(page.getByText(title).first()).toBeVisible();
@@ -883,7 +893,10 @@ test('a book switched to chapters mid-read keeps its place, and +1 reads a chapt
 	await expect(page.locator('[data-place]')).toHaveText('Chapter 6');
 
 	await page.goto('/');
-	await page.getByRole('button', { name: `+1 chapter for ${title}` }).click();
+	await page
+		.getByRole('region', { name: 'Continue' })
+		.getByRole('button', { name: `+1 chapter for ${title}` })
+		.click();
 	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
 		'7 / 12'
 	);

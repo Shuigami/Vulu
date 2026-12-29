@@ -1070,6 +1070,10 @@ export default {
 			`${year} challenge: ${done} of ${goal} works completed`
 	},
 	search: {
+		tryOriginal: 'Check the spelling, or try the original title: some works are only known by it.',
+		everywhere: 'Search every type',
+		reword: 'Change the search',
+		scan: 'Scan a book’s bar code',
 		volumes: (n: number) => `${n} volumes`,
 		importFailed: 'Adding failed, try again in a moment.',
 		notAtProvider: 'This work cannot be found at the provider.',

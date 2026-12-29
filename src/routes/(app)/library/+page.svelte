@@ -47,7 +47,8 @@
 	let bumped = $state<Record<number, number>>({});
 	let pending = $state<number | null>(null);
 
-	// +1 from the grid or the list: shown at once, put back if the save fails
+	// +1 from the grid or the list: shown at once, put back if the save fails. Called on submit
+	// (`enhance` keeps its first argument), so a second +1 counts from the first
 	const bump =
 		(e: (typeof data.entries)[number], progress: number): SubmitFunction =>
 		() => {
@@ -472,7 +473,11 @@
 							{#if undoable(e.id) && !selecting}{@render undoButton(e)}{/if}
 							<div class="w-14 shrink-0">
 								{#if canBump && !selecting}
-									<form method="post" action="?/increment" use:enhance={bump(e, progress)}>
+									<form
+										method="post"
+										action="?/increment"
+										use:enhance={(input) => bump(e, progress)(input)}
+									>
 										<input type="hidden" name="entryId" value={e.id} />
 										<button
 											disabled={pending === e.id}
@@ -628,7 +633,7 @@
 											method="post"
 											action="?/increment"
 											class="pointer-events-auto absolute right-2 bottom-3"
-											use:enhance={bump(e, progress)}
+											use:enhance={(input) => bump(e, progress)(input)}
 										>
 											<input type="hidden" name="entryId" value={e.id} />
 											<button

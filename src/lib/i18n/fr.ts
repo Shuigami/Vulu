@@ -1029,6 +1029,11 @@ const fr: Messages = {
 			`Défi ${year} : ${done} ${s(done, 'œuvre terminée', 'œuvres terminées')} sur ${goal}`
 	},
 	search: {
+		tryOriginal:
+			'Vérifie l’orthographe, ou essaie le titre original : certaines œuvres ne sont connues que par lui.',
+		everywhere: 'Chercher dans tous les types',
+		reword: 'Modifier la recherche',
+		scan: 'Scanner le code-barres d’un livre',
 		volumes: (n: number) => `${n} tomes`,
 		importFailed: 'L’ajout a échoué, réessaie dans un instant.',
 		notAtProvider: 'Cette œuvre est introuvable chez le fournisseur.',
