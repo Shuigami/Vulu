@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { db } from '#lib/server/app.ts';
 import { importResult } from '#lib/server/provider-import.ts';
-import { menuEntry, muteWork, setWorkStatus } from '#lib/server/work-menu.ts';
+import { catalogueId, menuEntry, muteWork, setWorkStatus } from '#lib/server/work-menu.ts';
 import { dismissWork, isDismissed } from '#lib/server/suggestions.ts';
 import { provider } from '#lib/server/db/schema.ts';
 import { isEntryStatus } from '#lib/labels.ts';
@@ -13,16 +13,17 @@ const parseId = (v: unknown) => {
 	return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-/** The long press menu on any work (#151): the viewer's entry for `?media=`, null if none. */
+/** The long press menu on any work (#151): the viewer's entry for `?media=`, or for a
+ * provider result (`?provider=&externalId=`) imported since its card was drawn; null if none. */
 export const GET: RequestHandler = async ({ url, locals }) => {
-	const mediaId = parseId(url.searchParams.get('media'));
-	if (!mediaId) error(400);
-	if (!locals.user) return json({ signedIn: false, entry: null, dismissed: false });
+	if (!locals.user) return json({ signedIn: false, mediaId: null, entry: null, dismissed: false });
+	const mediaId = await catalogueId(db, url.searchParams);
+	if (!mediaId) return json({ signedIn: true, mediaId, entry: null, dismissed: false });
 	const [entry, dismissed] = await Promise.all([
 		menuEntry(db, locals.user.id, mediaId),
 		isDismissed(db, locals.user.id, mediaId)
 	]);
-	return json({ signedIn: true, entry, dismissed });
+	return json({ signedIn: true, mediaId, entry, dismissed });
 };
 
 /**

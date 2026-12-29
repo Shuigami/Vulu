@@ -60,21 +60,28 @@ export const workMenu = $state<{
 	signedIn: false
 });
 
-type Fetched = { entry: MenuEntry | null; dismissed: boolean };
+/** The work in a query string, as `/entry` and `/entry/lists` read it. */
+export const workQuery = (w: MenuWork) =>
+	w.mediaId !== null
+		? `media=${w.mediaId}`
+		: `provider=${encodeURIComponent(w.provider ?? '')}&externalId=${encodeURIComponent(w.externalId ?? '')}`;
+
+type Fetched = { mediaId: number | null; entry: MenuEntry | null; dismissed: boolean };
 /** Entries fetched lately, by work: a few seconds, so a change made elsewhere shows. */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, never rendered
-const cache = new Map<number, { at: number; entry: Promise<Fetched> }>();
+const cache = new Map<string, { at: number; entry: Promise<Fetched> }>();
 const FRESH_MS = 5000;
 
-function fetchEntry(mediaId: number): Promise<Fetched> {
-	const hit = cache.get(mediaId);
+function fetchEntry(work: MenuWork): Promise<Fetched> {
+	const query = workQuery(work);
+	const hit = cache.get(query);
 	if (hit && performance.now() - hit.at < FRESH_MS) return hit.entry;
-	const entry = fetch(`${resolve('entry')}?media=${mediaId}`)
+	const entry = fetch(`${resolve('entry')}?${query}`)
 		.then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-		.then((d: Fetched) => ({ entry: d.entry, dismissed: !!d.dismissed }));
+		.then((d: Fetched) => ({ mediaId: d.mediaId, entry: d.entry, dismissed: !!d.dismissed }));
 	// A failure is not kept: the next press asks again
-	entry.catch(() => cache.delete(mediaId));
-	cache.set(mediaId, { at: performance.now(), entry });
+	entry.catch(() => cache.delete(query));
+	cache.set(query, { at: performance.now(), entry });
 	return entry;
 }
 
@@ -114,13 +121,15 @@ export async function openWorkMenu(
 			: (card.querySelector<HTMLElement>('a, button') ?? card);
 	const anchor = unscaled(card);
 	if (via === 'touch') haptic('tap');
-	let fetched: Fetched = { entry: null, dismissed: false };
-	if (workMenu.signedIn && work.mediaId !== null)
+	let fetched: Fetched = { mediaId: null, entry: null, dismissed: false };
+	if (workMenu.signedIn)
 		// Unreadable (offline): the menu offers adding, which changes the status if it is there
-		fetched = await fetchEntry(work.mediaId).catch(() => fetched);
+		fetched = await fetchEntry(work).catch(() => fetched);
 	const dismissed =
 		fetched.dismissed ||
 		(!!work.provider && dismissedHere.has(`${work.provider}:${work.externalId}`));
+	// A provider result imported since the card was drawn is that work from here on
+	if (fetched.mediaId !== null) work = { ...work, mediaId: fetched.mediaId };
 	workMenu.open = { work, via, anchor, returnTo, entry: fetched.entry, dismissed, onchange };
 }
 
@@ -142,8 +151,7 @@ export function workmenu(node: HTMLElement, options: WorkMenuOptions) {
 	node.style.setProperty('user-select', 'none');
 
 	const warm = () => {
-		if (!opts.disabled && workMenu.signedIn && opts.work.mediaId !== null)
-			fetchEntry(opts.work.mediaId).catch(() => {});
+		if (!opts.disabled && workMenu.signedIn) fetchEntry(opts.work).catch(() => {});
 	};
 	const sync = () => {
 		if (opts.disabled) {

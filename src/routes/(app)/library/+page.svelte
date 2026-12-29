@@ -287,90 +287,97 @@
 		<h1 class="sr-only">{m.nav.library}</h1>
 
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
+		<!-- A filter that is on is taken off by a second tap -->
 		<div class="flex flex-col gap-3">
-			<div class="scroll-row items-center justify-between" use:edgefade>
-				{#if data.views.length}
-					<nav class="flex gap-2" aria-label={m.library.views}>
-						{#each data.views as v (v.name)}
-							{@const on = v.query === filterQuery}
+			<!-- Phones: search and sort stay in sight at the end of the line, the filters scroll -->
+			<div class="flex items-center gap-2">
+				<div
+					class="scroll-row min-w-0 flex-1 items-center justify-between max-md:mr-0! max-md:pr-0!"
+					use:edgefade
+				>
+					{#if data.views.length}
+						<nav class="flex gap-2" aria-label={m.library.views}>
+							{#each data.views as v (v.name)}
+								{@const on = v.query === filterQuery}
+								<a
+									href={on ? resolve('library') : `${resolve('library')}?${v.query}`}
+									class={on ? 'chip-on' : 'chip'}
+									aria-current={on ? 'page' : undefined}
+									><svg
+										aria-hidden="true"
+										width="14"
+										height="14"
+										viewBox="0 0 24 24"
+										fill="currentColor"
+										class={on ? '' : 'text-accent-ink'}
+										><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4.5L6 21V4a1 1 0 0 1 1-1z" /></svg
+									>{v.name}</a
+								>
+							{/each}
+						</nav>
+					{/if}
+					<nav class="flex gap-2 md:flex-wrap" aria-label={m.library.byType}>
+						<a
+							href={href({ type: null })}
+							class={!data.type ? 'chip-on' : 'chip'}
+							aria-current={!data.type ? 'page' : undefined}>{m.library.all}</a
+						>
+						{#each MEDIA_TYPES as t (t)}
 							<a
-								href="{resolve('library')}?{v.query}"
-								class={on ? 'chip-on' : 'chip'}
-								aria-current={on ? 'page' : undefined}
-								><svg
-									aria-hidden="true"
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="currentColor"
-									class={on ? '' : 'text-accent-ink'}
-									><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4.5L6 21V4a1 1 0 0 1 1-1z" /></svg
-								>{v.name}</a
+								href={href({ type: data.type === t ? null : t })}
+								class={data.type === t ? 'chip-on' : 'chip'}
+								aria-current={data.type === t ? 'page' : undefined}>{m.typePlural[t]}</a
 							>
 						{/each}
 					</nav>
-				{/if}
-				<nav class="flex gap-2 md:flex-wrap" aria-label={m.library.byType}>
-					<a
-						href={href({ type: null })}
-						class={!data.type ? 'chip-on' : 'chip'}
-						aria-current={!data.type ? 'page' : undefined}>{m.library.all}</a
-					>
-					{#each MEDIA_TYPES as t (t)}
+					<div class="flex shrink-0 gap-2">
 						<a
-							href={href({ type: t })}
-							class={data.type === t ? 'chip-on' : 'chip'}
-							aria-current={data.type === t ? 'page' : undefined}>{m.typePlural[t]}</a
-						>
-					{/each}
-				</nav>
-				<div class="flex shrink-0 gap-2">
-					<a
-						href={href({ favorite: !data.favorite })}
-						class={data.favorite ? 'chip-on' : 'chip'}
-						aria-current={data.favorite ? 'page' : undefined}
-						><svg
-							aria-hidden="true"
-							width="15"
-							height="15"
-							viewBox="0 0 24 24"
-							stroke="currentColor"
-							stroke-width="2"
-							class={data.favorite ? 'fill-current text-anime' : 'fill-none'}
-							><path
-								d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
-							></path></svg
-						>{m.library.favorites}</a
-					>
-					{#if data.unratedCount || data.unrated}
-						<a
-							href={href({ unrated: !data.unrated, status: null })}
-							class={data.unrated ? 'chip-on' : 'chip'}
-							aria-current={data.unrated ? 'page' : undefined}
-							>{m.library.unrated}
-							<span class="font-medium tabular-nums opacity-60">{data.unratedCount}</span></a
-						>
-					{/if}
-					{#if data.mutedCount || data.muted}
-						<a
-							href={href({ muted: !data.muted })}
-							class={data.muted ? 'chip-on' : 'chip'}
-							aria-current={data.muted ? 'page' : undefined}
-							title={m.library.notInterestedHint}
+							href={href({ favorite: !data.favorite })}
+							class={data.favorite ? 'chip-on' : 'chip'}
+							aria-current={data.favorite ? 'page' : undefined}
 							><svg
 								aria-hidden="true"
 								width="15"
 								height="15"
 								viewBox="0 0 24 24"
-								fill="none"
 								stroke="currentColor"
 								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"><path d={BELL_OFF} /></svg
-							>{m.library.notInterested}</a
+								class={data.favorite ? 'fill-current text-anime' : 'fill-none'}
+								><path
+									d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"
+								></path></svg
+							>{m.library.favorites}</a
 						>
-					{/if}
-					<a href={resolve('history')} class="chip">{m.nav.history}</a>
+						{#if data.unratedCount || data.unrated}
+							<a
+								href={href({ unrated: !data.unrated, status: null })}
+								class={data.unrated ? 'chip-on' : 'chip'}
+								aria-current={data.unrated ? 'page' : undefined}
+								>{m.library.unrated}
+								<span class="font-medium tabular-nums opacity-60">{data.unratedCount}</span></a
+							>
+						{/if}
+						{#if data.mutedCount || data.muted}
+							<a
+								href={href({ muted: !data.muted })}
+								class={data.muted ? 'chip-on' : 'chip'}
+								aria-current={data.muted ? 'page' : undefined}
+								title={m.library.notInterestedHint}
+								><svg
+									aria-hidden="true"
+									width="15"
+									height="15"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"><path d={BELL_OFF} /></svg
+								>{m.library.notInterested}</a
+							>
+						{/if}
+						<a href={resolve('history')} class="chip">{m.nav.history}</a>
+					</div>
 				</div>
 				<button
 					type="button"
@@ -406,7 +413,7 @@
 				>
 				{#each ENTRY_STATUSES as s (s)}
 					<a
-						href={href({ status: s })}
+						href={href({ status: data.status === s ? null : s })}
 						class={tab(data.status === s)}
 						aria-current={data.status === s ? 'page' : undefined}
 						>{statusName(m, s, data.type)}

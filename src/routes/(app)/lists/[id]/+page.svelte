@@ -281,7 +281,7 @@
 					>
 					{#each presentTypes as t (t)}
 						<a
-							href={typeHref(t)}
+							href={typeHref(data.type === t ? null : t)}
 							class={data.type === t ? 'chip-on' : 'chip'}
 							aria-current={data.type === t ? 'page' : undefined}
 							data-sveltekit-reset="false">{m.typePlural[t]}</a

@@ -7,7 +7,7 @@
 	import Sheet from './Sheet.svelte';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { done, toastError } from '#lib/toast.svelte.ts';
-	import type { MenuWork } from '#lib/work-menu.svelte.ts';
+	import { workQuery, type MenuWork } from '#lib/work-menu.svelte.ts';
 
 	let { work, onclose }: { work: MenuWork; onclose: () => void } = $props();
 	const m = $derived(i18n.m);
@@ -23,9 +23,9 @@
 	onMount(async () => {
 		mediaId = work.mediaId;
 		try {
-			const res = await fetch(`${resolve('entry/lists')}?media=${mediaId ?? ''}`);
+			const res = await fetch(`${resolve('entry/lists')}?${workQuery(work)}`);
 			if (!res.ok) throw new Error('lists');
-			lists = (await res.json()).lists;
+			({ mediaId, lists } = await res.json());
 		} catch {
 			toastError(m.home.statusFailed);
 			lists = [];
@@ -78,7 +78,7 @@
 >
 	<p class="truncate text-sm text-muted">{work.title}</p>
 	{#if lists === null}
-		<p class="py-4 text-sm text-muted" aria-live="polite">{m.entryMenu.listsLoading}</p>
+		<p class="min-h-36 py-4 text-sm text-muted" aria-live="polite">{m.entryMenu.listsLoading}</p>
 	{:else}
 		{#if lists.length}
 			<ul class="mt-3 max-h-[45vh] overflow-y-auto" data-sheet-scroll data-no-haptic>

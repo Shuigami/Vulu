@@ -26,7 +26,7 @@
 	aria-labelledby={id}
 	{onclose}
 	onclick={(e) => e.target === dialog && close()}
-	class="border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
+	class="sheet border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
 >
 	<div
 		class="flex flex-col px-4 pt-2.5 pb-[var(--sheet-pb,calc(1.375rem+env(safe-area-inset-bottom)))]"
@@ -55,3 +55,41 @@
 		{@render children(close)}
 	</div>
 </dialog>
+
+<style>
+	/* The veil fades in rather than falling at once: opened from the long press menu, whose own
+	   veil is still fading out, it would flash black */
+	.sheet[open] {
+		animation: sheet-in 220ms ease-out;
+	}
+	.sheet[open]::backdrop {
+		animation: sheet-veil 220ms ease-out;
+	}
+	@media (max-width: 767.98px) {
+		.sheet[open] {
+			animation: sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+		}
+	}
+	@keyframes sheet-in {
+		from {
+			opacity: 0;
+			translate: 0 8px;
+		}
+	}
+	@keyframes sheet-up {
+		from {
+			translate: 0 100%;
+		}
+	}
+	@keyframes sheet-veil {
+		from {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sheet[open],
+		.sheet[open]::backdrop {
+			animation: none;
+		}
+	}
+</style>

@@ -60,7 +60,7 @@
 					duration: 320,
 					css: (t: number) => `transform: scale(${1 + 0.45 * Math.sin(Math.PI * t)})`
 				};
-	// After +1 the work moves to the front of "Reprendre" (most recent first): the cards glide there
+	// A work that joins or leaves "Reprendre": the other cards glide to their new place
 	const glide = (node: Element, move: { from: DOMRect; to: DOMRect }) =>
 		flip(node, move, {
 			duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450
@@ -89,8 +89,17 @@
 	} | null>(null);
 	// Hidden at once, until the reload confirms they left "En cours" (or brings them back)
 	let removed = $state<Record<number, true>>({});
+	// The cards keep the places they had when the page opened: a +1 makes a work the most recent,
+	// and moving it under the finger would send the next +1 to its neighbour. Works started
+	// meanwhile come first; the next visit sorts them again.
+	let places = untrack(() => data.entries.map((e) => e.id));
+	const inPlace = $derived.by(() => {
+		const started = data.entries.filter((e) => !places.includes(e.id)).map((e) => e.id);
+		places = [...started, ...places];
+		return data.entries.toSorted((a, b) => places.indexOf(a.id) - places.indexOf(b.id));
+	});
 	const resume = $derived(
-		data.entries.filter((e) => {
+		inPlace.filter((e) => {
 			if (removed[e.id]) return false;
 			// A status changed offline (#133): gone until the sync says otherwise
 			const queued = queuedStatus(e.id);
@@ -646,6 +655,7 @@
 				status={e.status}
 				type={e.type}
 				anchor={menu.anchor}
+				keyboard={menu.via === 'keyboard'}
 				href={resolve('/(app)/media/[id]', { id: String(e.mediaId) })}
 				confirmComplete={completeJump(e)}
 				onselect={(s) => setStatus(e, s)}

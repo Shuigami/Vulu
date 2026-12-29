@@ -165,7 +165,7 @@
 				{#each [undefined, ...MEDIA_TYPES] as type (type ?? 'all')}
 					<!-- Empty types hide once every provider answered (before, chips would jump) -->
 					{#if searching || count(type) !== 0 || data.type === type}<a
-							href={filterHref(type)}
+							href={filterHref(data.type === type ? undefined : type)}
 							class={data.type === type ? 'chip-on' : 'chip'}
 							aria-current={data.type === type ? 'page' : undefined}
 						>

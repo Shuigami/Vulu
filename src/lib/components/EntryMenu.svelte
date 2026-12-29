@@ -16,6 +16,8 @@
 		type?: string;
 		/** The pressed card: left clear of the veil, the menu floats right under it (or above). */
 		anchor: Rect;
+		/** Opened from the keyboard: the first action takes the focus, and shows it. */
+		keyboard?: boolean;
 		/** The work's page ("Ouvrir la fiche"). */
 		href?: string;
 		/** Asked before "Terminé" (e.g. "Les épisodes 16 à 28 seront comptés comme vus."). */
@@ -38,6 +40,7 @@
 		status,
 		type,
 		anchor,
+		keyboard = false,
 		href,
 		confirmComplete = null,
 		onselect,
@@ -94,7 +97,10 @@
 			above: !fitsBelow && above >= MARGIN
 		};
 	}
-	const focusFirst = () => panel?.querySelector<HTMLElement>('[data-item]')?.focus();
+	// A finger or a mouse opened it: the focus goes to the menu, no action looks chosen already
+	let keys = $derived(keyboard);
+	const focusFirst = () =>
+		(keys ? panel?.querySelector<HTMLElement>('[data-item]') : panel)?.focus();
 
 	onMount(() => {
 		if (!dialog) return;
@@ -131,13 +137,14 @@
 
 	// Up and down arrows move between the actions
 	function onkeydown(e: KeyboardEvent) {
+		keys = true;
 		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
 		const items = [...(panel?.querySelectorAll<HTMLElement>('[data-item]') ?? [])];
 		if (!items.length) return;
 		e.preventDefault();
 		const i = items.indexOf(document.activeElement as HTMLElement);
-		const step = e.key === 'ArrowDown' ? 1 : -1;
-		items[(i + step + items.length) % items.length].focus();
+		if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
+		else items[i > 0 ? i - 1 : items.length - 1].focus();
 	}
 	const outside = (e: Event) =>
 		e.target === dialog || (e.target as Element).hasAttribute('data-hole');
@@ -180,7 +187,8 @@
 	></div>
 	<div
 		bind:this={panel}
-		class="entry-menu absolute w-62 rounded-[18px] border border-line bg-surface p-1.5 text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06),0_18px_48px_-12px_rgb(0_0_0/0.35)]"
+		tabindex="-1"
+		class="entry-menu absolute w-62 rounded-[18px] border border-line bg-surface p-1.5 text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06),0_18px_48px_-12px_rgb(0_0_0/0.35)] outline-none"
 		class:above={pos?.above}
 		style:left={pos ? `${pos.left}px` : null}
 		style:top={pos ? `${pos.top}px` : null}

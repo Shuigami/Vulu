@@ -136,6 +136,7 @@
 			status={o.entry?.status ?? null}
 			type={o.work.type}
 			anchor={o.anchor}
+			keyboard={o.via === 'keyboard'}
 			href={href(o)}
 			signIn={signedIn ? undefined : signIn}
 			confirmComplete={completeJump(o)}

@@ -809,6 +809,12 @@ test('a long press on any work opens its status menu, or adds it (#151)', async 
 	await sheet.getByRole('button', { name: 'Create' }).click();
 	await expect(sheet.getByRole('checkbox', { name: 'E2E holidays' })).toBeChecked();
 	await sheet.getByRole('button', { name: 'Close' }).click();
+	// Opened again, the list is still ticked, and nothing in the menu looked chosen
+	await page.locator(`a[href="/media/${bookId}"]`).click({ button: 'right' });
+	await expect(add.locator('[data-item]:focus')).toHaveCount(0);
+	await add.getByRole('button', { name: 'Add to a list' }).click();
+	await expect(sheet.getByRole('checkbox', { name: 'E2E holidays' })).toBeChecked();
+	await sheet.getByRole('button', { name: 'Close' }).click();
 	await page.goto('/lists');
 	await page.getByRole('link', { name: /E2E holidays/ }).click();
 	await expect(page.getByText(book).first()).toBeVisible();
@@ -1226,6 +1232,16 @@ test('library filters are saved as a view, and unrated works are rated one by on
 	await page.goto('/library');
 	await views.getByRole('link', { name: 'Film night' }).click();
 	await expect(page).toHaveURL('/library?type=movie&status=planned');
+	// What is on is taken off by a second tap
+	await views.getByRole('link', { name: 'Film night' }).click();
+	await expect(page).toHaveURL('/library');
+	const types = page.getByRole('navigation', { name: 'Filter by type' });
+	await types.getByRole('link', { name: 'Movies' }).click();
+	await expect(page).toHaveURL('/library?type=movie');
+	await types.getByRole('link', { name: 'Movies' }).click();
+	await expect(page).toHaveURL('/library');
+	await views.getByRole('link', { name: 'Film night' }).click();
+	await expect(page).toHaveURL('/library?type=movie&status=planned');
 
 	await page.getByRole('button', { name: 'Select', exact: true }).click();
 	await page.getByRole('checkbox', { name: 'Select all (2)' }).check();
@@ -1366,4 +1382,26 @@ test('the calendar has a private address other apps follow, until it is turned o
 	await expect(page.getByRole('button', { name: 'Create my address' })).toBeVisible();
 	expect((await anonymous.request.get(address)).status()).toBe(404);
 	await anonymous.close();
+});
+
+test('several +1 in a row stay on the same card of the home row', async ({ page }) => {
+	const user = await signUp(page);
+	const run = unique();
+	const [first, second] = [`E2E Row A ${run}`, `E2E Row B ${run}`];
+	const id = await seedMedia('tv', first, 50);
+	await seedInProgress(user.id, id);
+	await seedInProgress(user.id, await seedMedia('tv', second, 50));
+	await page.goto('/');
+	const cards = page.locator('[data-entry]');
+	await expect(cards.nth(1)).toContainText(first);
+	for (let i = 1; i <= 3; i++) {
+		const saved = page.waitForResponse((r) => r.url().includes('__data.json'));
+		await cards.nth(1).getByRole('button', { name: /^\+1/ }).click();
+		await saved;
+		await expect(cards.nth(1)).toContainText(first);
+	}
+	await expect(cards.nth(1)).toContainText('3');
+	// The next visit puts it first
+	await page.reload();
+	await expect(cards.first()).toContainText(first);
 });

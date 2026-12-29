@@ -8,6 +8,7 @@ import {
 	removeFromList
 } from '#lib/server/lists.ts';
 import { importResult } from '#lib/server/provider-import.ts';
+import { catalogueId } from '#lib/server/work-menu.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 
@@ -16,11 +17,12 @@ const parseId = (v: unknown) => {
 	return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-/** "Add to a list" of the long press menu: the member's lists, `?media=` tells which have it. */
+/** "Add to a list" of the long press menu: the member's lists, those that have the work are
+ * marked (`?media=`, or `?provider=&externalId=`: it may have been imported since the card was drawn). */
 export const GET: RequestHandler = async ({ url, locals }) => {
 	if (!locals.user) error(401);
-	const mediaId = parseId(url.searchParams.get('media'));
-	return json({ lists: await recentListsFor(db, locals.user.id, mediaId) });
+	const mediaId = await catalogueId(db, url.searchParams);
+	return json({ mediaId, lists: await recentListsFor(db, locals.user.id, mediaId) });
 };
 
 /**
