@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "library_views" jsonb DEFAULT '[]'::jsonb NOT NULL;

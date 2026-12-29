@@ -110,6 +110,8 @@ export const users = pgTable(
 			.array()
 			.notNull()
 			.default(sql`'{}'`),
+		// Library filters saved under a name, shown first on the library page (library-views.ts)
+		libraryViews: jsonb().$type<{ name: string; query: string }[]>().notNull().default([]),
 		plan: text().notNull().default('free'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()

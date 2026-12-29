@@ -204,6 +204,13 @@
       "when": 1798416667629,
       "tag": "0028_book_places",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798551097779,
+      "tag": "0029_library_views",
+      "breakpoints": true
     }
   ]
 }

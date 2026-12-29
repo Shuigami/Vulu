@@ -1178,3 +1178,69 @@ test('the calendar lists what came out this week, marked seen and undone in plac
 	await page.reload();
 	await expect(page.getByText(title)).toHaveCount(0);
 });
+
+test('the library loads on while scrolling, and "select all" covers what is not loaded', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	for (let i = 0; i < 65; i++)
+		await seedPlanned(user.id, await seedMedia('movie', `E2E Many ${i} ${run}`, 1));
+	await page.goto('/library?type=movie');
+	const cards = page.locator('main a[href^="/media/"]');
+	await expect(cards).toHaveCount(60);
+	await cards.last().scrollIntoViewIfNeeded();
+	await expect(cards).toHaveCount(65);
+	// Back from a work: the whole list is still there
+	await cards.last().click();
+	await expect(page).toHaveURL(/\/media\/\d+/);
+	await page.goBack();
+	await expect(cards).toHaveCount(65);
+
+	await page.goto('/library');
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Select all (65)' }).check();
+	const bar = page.getByRole('toolbar');
+	await bar.getByRole('combobox', { name: 'Status' }).selectOption('paused');
+	await bar.getByRole('button', { name: 'Apply' }).first().click();
+	await expect(bar).toBeHidden();
+	await page.goto('/library?status=paused');
+	await expect(page.getByRole('link', { name: 'Paused 65' })).toBeVisible();
+});
+
+test('library filters are saved as a view, and unrated works are rated one by one', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	const titles = [`E2E First ${run}`, `E2E Second ${run}`];
+	for (const t of titles) await seedPlanned(user.id, await seedMedia('movie', t, 1));
+	await page.goto('/library?type=movie&status=planned');
+	await page.getByRole('button', { name: 'Save this filter' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Save this filter' });
+	await sheet.getByRole('textbox').fill('Film night');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	const views = page.getByRole('navigation', { name: 'Saved views' });
+	await expect(views.getByRole('link', { name: 'Film night' })).toBeVisible();
+	await page.goto('/library');
+	await views.getByRole('link', { name: 'Film night' }).click();
+	await expect(page).toHaveURL('/library?type=movie&status=planned');
+
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Select all (2)' }).check();
+	await page.getByRole('combobox', { name: 'Status' }).selectOption('completed');
+	await page.getByRole('button', { name: 'Apply' }).first().click();
+	await page.getByRole('button', { name: 'Delete the view “Film night”' }).click();
+	await expect(views).toBeHidden();
+
+	await page.goto('/library');
+	await page.getByRole('link', { name: 'Not rated 2' }).click();
+	await page.getByRole('link', { name: 'Rate one by one' }).click();
+	await expect(page.getByText('1 of 2')).toBeVisible();
+	await page.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
+	await expect(page.getByText('2 of 2')).toBeVisible();
+	await page.getByRole('button', { name: 'Skip' }).click();
+	await expect(page.getByText('1 work rated')).toBeVisible();
+	await page.goto('/library?unrated');
+	await expect(page.getByRole('link', { name: 'Not rated 1' })).toBeVisible();
+});

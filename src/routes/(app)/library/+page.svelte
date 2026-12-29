@@ -1,4 +1,14 @@
+<script module lang="ts">
+	import type { PageData } from './$types';
+	type Entry = PageData['entries'][number];
+	/** The pages loaded by scrolling, for Back (browser only: set by the page once shown). */
+	let kept: { key: string; extra: Entry[]; loaded: number } | null = null;
+</script>
+
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import Sheet from '#lib/components/Sheet.svelte';
+	import { libraryQuery, type LibraryQuery } from '#lib/library-query.ts';
 	import { deserialize, enhance, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -86,27 +96,48 @@
 	// Multi-select (#129): a tap selects instead of opening, a bar acts on the selection
 	let selecting = $state(false);
 	const selected = new SvelteSet<number>();
+	// "Select all" covers the whole filter: the entries not loaded yet are known by id only
+	let everyone = $state.raw<Pick<Entry, 'id' | 'type' | 'status'>[]>([]);
+	async function selectAll(on: boolean) {
+		selected.clear();
+		if (!on) return;
+		saving = true;
+		try {
+			const res = await fetch(`${resolve('library/ids')}?${filterQuery}`);
+			if (!res.ok) throw new Error('ids');
+			everyone = await res.json();
+			for (const e of everyone) selected.add(e.id);
+		} catch {
+			toastError(m.library.moreFailed);
+		}
+		saving = false;
+	}
 	const toggle = (id: number) => (selected.has(id) ? selected.delete(id) : selected.add(id));
 	function open(ev: MouseEvent, id: number, index: number) {
-		if (!selecting) return startBrowse(data.entries, index);
+		if (!selecting) return startBrowse(entries, index);
 		ev.preventDefault();
 		toggle(id);
 	}
+	const BULK = 500;
 	let bulkStatus = $state<EntryStatus>('completed');
 	let bulkList = $state<number | null>(null);
 	let saving = $state(false);
 	async function apply(action: '?/bulkStatus' | '?/bulkList', field: Record<string, string>) {
 		saving = true;
-		const form = new FormData();
-		for (const id of selected) form.append('entryId', String(id));
-		for (const [k, v] of Object.entries(field)) form.set(k, v);
+		const ids = [...selected];
 		try {
-			const res = await fetch(action, {
-				method: 'POST',
-				body: form,
-				headers: { 'x-sveltekit-action': 'true' }
-			});
-			if (deserialize(await res.text()).type !== 'success') throw new Error(action);
+			// The server takes this many at a time
+			for (let i = 0; i < ids.length; i += BULK) {
+				const form = new FormData();
+				for (const id of ids.slice(i, i + BULK)) form.append('entryId', String(id));
+				for (const [k, v] of Object.entries(field)) form.set(k, v);
+				const res = await fetch(action, {
+					method: 'POST',
+					body: form,
+					headers: { 'x-sveltekit-action': 'true' }
+				});
+				if (deserialize(await res.text()).type !== 'success') throw new Error(action);
+			}
 			done();
 			selecting = false;
 			selected.clear();
@@ -118,7 +149,7 @@
 	}
 	async function applyStatus() {
 		// Series finished in bulk are mostly a past being entered: ask once for all of them
-		const series = data.entries.find(
+		const series = [...entries, ...everyone].find(
 			(e) => selected.has(e.id) && e.status !== 'completed' && ['tv', 'anime'].includes(e.type)
 		);
 		const when = bulkStatus === 'completed' && series ? await askSeenWhen(series.type, null) : {};
@@ -127,39 +158,102 @@
 	const GRID_ICON = 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z';
 	const LIST_ICON = 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01';
 
-	type Query = {
-		type?: string | null;
-		status?: string | null;
-		favorite?: boolean;
-		muted?: boolean;
-		view?: 'grid' | 'list';
-		page?: number;
-	};
+	type Query = LibraryQuery & { view?: 'grid' | 'list'; page?: number };
+	const filters = $derived<LibraryQuery>({
+		type: data.type,
+		status: data.status,
+		favorite: data.favorite,
+		muted: data.muted,
+		unrated: data.unrated,
+		q: data.q,
+		genre: data.genre,
+		length: data.length,
+		decade: data.decade,
+		sort: data.sort
+	});
+	const filterQuery = $derived(libraryQuery(filters));
 	// Filters keep the search and the sort; changing a filter goes back to page 1
-	const href = (change: Query) => {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and read once, not state
-		const params = new URLSearchParams();
-		const type = 'type' in change ? change.type : data.type;
-		const status = 'status' in change ? change.status : data.status;
-		const favorite = 'favorite' in change ? change.favorite : data.favorite;
-		const muted = 'muted' in change ? change.muted : data.muted;
-		if (type) params.set('type', type);
-		if (status) params.set('status', status);
-		if (favorite) params.set('fav', '');
-		if (muted) params.set('muted', '');
-		if (data.q) params.set('q', data.q);
-		if (data.genre) params.set('genre', data.genre);
-		if (data.length) params.set('length', data.length);
-		if (data.decade) params.set('decade', String(data.decade));
-		if (data.sort !== 'updated') params.set('sort', data.sort);
-		if (change.page && change.page > 1) params.set('page', String(change.page));
-		else if (change.view) {
-			params.set('view', change.view);
-			if (data.page > 1) params.set('page', String(data.page));
-		}
-		const query = params.toString();
+	const href = ({ view, page, ...change }: Query) => {
+		const parts = [libraryQuery({ ...filters, ...change })];
+		if (view) parts.push(`view=${view}`);
+		const at = page ?? (view ? data.page : 1);
+		if (at > 1) parts.push(`page=${at}`);
+		const query = parts.filter(Boolean).join('&');
 		return `${resolve('library')}${query ? `?${query}` : ''}`;
 	};
+
+	// The next pages, added while scrolling. Kept over a visit to a work, so Back finds its place
+	const listKey = $derived(`${filterQuery}#${data.page}`);
+	let extra = $state.raw<Entry[]>([]);
+	// svelte-ignore state_referenced_locally
+	let loaded = $state(data.page);
+	let loadingMore = $state(false);
+	let shownKey: string | null = null;
+	const entries = $derived.by(() => {
+		const first = new Set(data.entries.map((e) => e.id));
+		return [...data.entries, ...extra.filter((e) => !first.has(e.id))];
+	});
+	const pages = (from: number, to: number) =>
+		Promise.all(
+			Array.from({ length: to - from + 1 }, async (_, i) => {
+				const res = await fetch(`${resolve('library/more')}?${filterQuery}&page=${from + i}`);
+				if (!res.ok) throw new Error('library');
+				return ((await res.json()) as { entries: Entry[] }).entries;
+			})
+		).then((all) => [...new Map(all.flat().map((e) => [e.id, e])).values()]);
+	function keep() {
+		kept = { key: listKey, extra, loaded };
+	}
+	$effect.pre(() => {
+		const key = listKey;
+		void data.entries;
+		untrack(() => {
+			if (shownKey === null && kept?.key === key) ({ extra, loaded } = kept);
+			else if (shownKey !== key) {
+				extra = [];
+				loaded = data.page;
+			}
+			shownKey = key;
+			if (loaded <= data.page) return;
+			// The first page was read again (a change, Back): the others too, in place
+			pages(data.page + 1, loaded)
+				.then((all) => {
+					if (listKey !== key) return;
+					extra = all;
+					keep();
+				})
+				.catch(() => {});
+		});
+	});
+	async function loadMore() {
+		if (loadingMore) return;
+		loadingMore = true;
+		const key = listKey;
+		try {
+			const next = await pages(loaded + 1, loaded + 1);
+			if (listKey === key) {
+				const known = new Set(entries.map((e) => e.id));
+				extra = [...extra, ...next.filter((e) => !known.has(e.id))];
+				loaded++;
+				keep();
+			}
+		} catch {
+			toastError(m.library.moreFailed);
+		}
+		loadingMore = false;
+	}
+	/** Loads as the end of the list comes near. */
+	const nearEnd = (node: HTMLElement) => {
+		const seen = new IntersectionObserver(([e]) => e.isIntersecting && void loadMore(), {
+			rootMargin: '800px'
+		});
+		seen.observe(node);
+		return () => seen.disconnect();
+	};
+
+	// A saved view: these very filters under a name
+	const savedView = $derived(data.views.find((v) => v.query === filterQuery));
+	let naming = $state(false);
 	const sorts = ['updated', 'seen', 'added', 'title', 'score'] as const;
 	const tab = (active: boolean) =>
 		`border-b-2 px-3.5 py-2.5 text-sm no-underline ${active ? 'border-accent font-semibold text-ink' : 'border-transparent text-muted hover:text-ink'}`;
@@ -195,6 +289,27 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
 		<div class="flex flex-col gap-3">
 			<div class="scroll-row items-center justify-between" use:edgefade>
+				{#if data.views.length}
+					<nav class="flex gap-2" aria-label={m.library.views}>
+						{#each data.views as v (v.name)}
+							{@const on = v.query === filterQuery}
+							<a
+								href="{resolve('library')}?{v.query}"
+								class={on ? 'chip-on' : 'chip'}
+								aria-current={on ? 'page' : undefined}
+								><svg
+									aria-hidden="true"
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="currentColor"
+									class={on ? '' : 'text-accent-ink'}
+									><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4.5L6 21V4a1 1 0 0 1 1-1z" /></svg
+								>{v.name}</a
+							>
+						{/each}
+					</nav>
+				{/if}
 				<nav class="flex gap-2 md:flex-wrap" aria-label={m.library.byType}>
 					<a
 						href={href({ type: null })}
@@ -227,6 +342,15 @@
 							></path></svg
 						>{m.library.favorites}</a
 					>
+					{#if data.unratedCount || data.unrated}
+						<a
+							href={href({ unrated: !data.unrated, status: null })}
+							class={data.unrated ? 'chip-on' : 'chip'}
+							aria-current={data.unrated ? 'page' : undefined}
+							>{m.library.unrated}
+							<span class="font-medium tabular-nums opacity-60">{data.unratedCount}</span></a
+						>
+					{/if}
 					{#if data.mutedCount || data.muted}
 						<a
 							href={href({ muted: !data.muted })}
@@ -302,6 +426,7 @@
 				{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
 				{#if data.favorite}<input type="hidden" name="fav" />{/if}
 				{#if data.muted}<input type="hidden" name="muted" />{/if}
+				{#if data.unrated}<input type="hidden" name="unrated" />{/if}
 				<input
 					type="search"
 					name="q"
@@ -355,15 +480,37 @@
 						<input
 							type="checkbox"
 							class="size-4 accent-accent"
-							checked={selected.size === data.entries.length}
-							onchange={(ev) => {
-								selected.clear();
-								if (ev.currentTarget.checked) for (const e of data.entries) selected.add(e.id);
-							}}
-						/>{m.library.selectAll}
+							checked={selected.size === data.total}
+							disabled={saving}
+							onchange={(ev) => selectAll(ev.currentTarget.checked)}
+						/>{m.library.selectAll(data.total)}
 					</label>
 				{:else}
-					<span class="text-sm text-muted tabular-nums">{data.total}</span>
+					<div class="flex min-w-0 items-center gap-3">
+						<span class="text-sm text-muted tabular-nums">{data.total}</span>
+						{#if data.unrated}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved -->
+							<a
+								href="{resolve('library/rate')}{data.type ? `?type=${data.type}` : ''}"
+								class="btn-accent min-h-9 text-sm">{m.rateAll.start}</a
+							>
+						{:else if savedView}
+							<form method="post" action="?/deleteView" use:enhance>
+								<input type="hidden" name="name" value={savedView.name} />
+								<button
+									class="cursor-pointer text-sm font-semibold text-muted hover:text-ink"
+									aria-label={m.library.deleteViewNamed(savedView.name)}
+									>{m.library.deleteView}</button
+								>
+							</form>
+						{:else if filterQuery}
+							<button
+								type="button"
+								class="cursor-pointer truncate text-sm font-semibold text-accent-ink hover:underline"
+								onclick={() => (naming = true)}>{m.library.saveView}</button
+							>
+						{/if}
+					</div>
 				{/if}
 				<div class="flex items-center gap-2">
 					<button
@@ -405,7 +552,7 @@
 			</div>
 			{#if data.view === 'list'}
 				<ul class="-mt-3 flex flex-col divide-y divide-line">
-					{#each data.entries as e, index (e.id)}
+					{#each entries as e, index (e.id)}
 						{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
 						{@const progress = bumped[e.id] ?? e.progress}
 						{@const position = seasonPosition(e.seasons, progress)}
@@ -495,7 +642,7 @@
 				<ul
 					class="grid [grid-template-columns:repeat(auto-fill,minmax(100px,1fr))] gap-x-3 gap-y-5 sm:[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))] sm:gap-x-5 sm:gap-y-7"
 				>
-					{#each data.entries as e, index (e.id)}
+					{#each entries as e, index (e.id)}
 						{@const unit = m.unit[unitType(e.type, e.bookUnit)]}
 						{@const progress = bumped[e.id] ?? e.progress}
 						{@const position = seasonPosition(e.seasons, progress)}
@@ -649,22 +796,35 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if data.pages > 1}
+			{#if data.page > 1 || loaded < data.pages}
+				<!-- Loaded while scrolling; plain links before the page is hydrated -->
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- href() builds on resolve() -->
 				<nav class="flex items-center justify-center gap-4 text-sm" aria-label={m.library.pages}>
 					{#if data.page > 1}
 						<a href={href({ page: data.page - 1 })} class="btn-ghost" rel="prev">{m.library.prev}</a
 						>
 					{/if}
-					<span class="text-muted">{m.library.page(data.page, data.pages)}</span>
-					{#if data.page < data.pages}
-						<a href={href({ page: data.page + 1 })} class="btn-ghost" rel="next">{m.library.next}</a
-						>
+					{#if loaded < data.pages}
+						{#key `${listKey}/${loaded}`}
+							<a
+								href={href({ page: loaded + 1 })}
+								class="btn-ghost"
+								rel="next"
+								aria-busy={loadingMore}
+								{@attach nearEnd}
+								onclick={(e) => {
+									e.preventDefault();
+									void loadMore();
+								}}>{loadingMore ? m.library.loadingMore : m.library.more}</a
+							>
+						{/key}
 					{/if}
 				</nav>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{/if}
-		{:else if narrowed || data.type || data.status || data.favorite || data.muted || data.page > 1}
+		{:else if data.unrated && !narrowed && !data.status}
+			<p class="text-muted">{m.rateAll.nothing}</p>
+		{:else if narrowed || data.type || data.status || data.favorite || data.muted || data.unrated || data.page > 1}
 			<p class="text-muted">{m.library.noMatch}</p>
 		{:else}
 			<StartHere title={m.library.empty} />
@@ -722,6 +882,39 @@
 			</div>
 		{/if}
 	</div>
+{/if}
+
+{#if naming}
+	<Sheet title={m.library.saveView} onclose={() => (naming = false)}>
+		{#snippet children(close)}
+			<form
+				method="post"
+				action="?/saveView"
+				class="mt-3 flex flex-col gap-3"
+				use:enhance={() =>
+					async ({ result, update }) => {
+						if (result.type !== 'success') return toastError(m.library.viewFailed);
+						done();
+						close();
+						await update();
+					}}
+			>
+				<input type="hidden" name="query" value={filterQuery} />
+				<p class="text-sm text-muted">{m.library.saveViewHint}</p>
+				<!-- svelte-ignore a11y_autofocus -- the sheet is only this field -->
+				<input
+					name="name"
+					required
+					autofocus
+					maxlength="30"
+					placeholder={m.library.viewName}
+					aria-label={m.library.viewName}
+					class="h-11 rounded-xl border border-line bg-surface px-3.5 text-base text-ink outline-none placeholder:text-muted focus:border-accent"
+				/>
+				<button class="btn-accent">{m.library.saveViewAction}</button>
+			</form>
+		{/snippet}
+	</Sheet>
 {/if}
 
 {#snippet undoButton(e: (typeof data.entries)[number])}
