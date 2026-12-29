@@ -147,13 +147,13 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	await pill.click();
 	await field.fill('187');
 	await field.press('Enter');
-	await expect(pill).toContainText('p. 187');
+	await expect(pill).toHaveText(/^\s*187 \/ 300/);
 
 	// Undone for a few seconds
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(pill).toContainText('p. 0');
+	await expect(pill).toHaveText(/^\s*0 \/ 300/);
 	await page.reload();
-	await expect(pill).toContainText('p. 0');
+	await expect(pill).toHaveText(/^\s*0 \/ 300/);
 
 	// The last page finishes it, then the rating is asked (#123)
 	await pill.click();
@@ -519,17 +519,17 @@ test('a page typed offline is kept, then saved when back online', async ({ page,
 	await page.goto('/');
 	const card = page.locator('[data-entry]', { hasText: title });
 	const pill = card.getByRole('button', { name: /^Type the page/ });
-	await expect(pill).toContainText('p. 5');
+	await expect(pill).toHaveText(/^\s*5 \/ 300/);
 	await context.setOffline(true);
 	await pill.click();
 	await card.getByRole('textbox').fill('42');
 	await card.getByRole('textbox').press('Enter');
-	await expect(pill).toContainText('p. 42');
+	await expect(pill).toHaveText(/^\s*42 \/ 300/);
 	await expect(card.locator('[data-pending-sync]')).toBeVisible();
 	await context.setOffline(false);
 	await expect(card.locator('[data-pending-sync]')).toBeHidden({ timeout: 20_000 });
 	await page.reload();
-	await expect(pill).toContainText('p. 42');
+	await expect(pill).toHaveText(/^\s*42 \/ 300/);
 });
 
 test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ page }) => {

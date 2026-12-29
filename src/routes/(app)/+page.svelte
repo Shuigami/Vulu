@@ -407,9 +407,7 @@
 							transition:leave
 							data-entry={e.id}
 							use:longpress={{ onpress: (at) => openMenu(e, at.via) }}
-							class="group relative flex w-[min(340px,85vw)] shrink-0 snap-start card tile-frame select-none [-webkit-touch-callout:none] {byPage
-								? 'items-center gap-3 px-3 py-2.5'
-								: 'gap-4 p-3.5'}"
+							class="group relative flex w-[min(340px,85vw)] shrink-0 snap-start gap-4 card p-3.5 tile-frame select-none [-webkit-touch-callout:none]"
 						>
 							<a {href} draggable="false" class="absolute inset-0 rounded-2xl"
 								><span class="sr-only">{e.title}</span></a
@@ -437,6 +435,7 @@
 							{#if byPage}
 								<BookResume
 									entry={e}
+									{scale}
 									oncompleted={(score) => rateIfDone(e, { completed: true, score })}
 									onundone={() => forgetRating(e.mediaId)}
 								/>
