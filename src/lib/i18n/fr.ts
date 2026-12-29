@@ -299,6 +299,10 @@ const fr: Messages = {
 		quickStart: 'Démarrage rapide'
 	},
 	quickStart: {
+		pick: 'Qu’est-ce que tu suis ?',
+		pickText:
+			'Choisis un ou plusieurs types : on ne te montrera que ceux-là. Sans choix, tout y passe.',
+		go: 'Commencer',
 		title: 'Démarrage rapide',
 		intro:
 			'Dis-nous ce que tu as vu ou lu : glisse à droite si oui, à gauche si non, vers le haut pour le garder pour plus tard, vers le bas si c’est en cours.',

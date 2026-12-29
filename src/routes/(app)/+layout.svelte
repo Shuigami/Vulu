@@ -158,8 +158,10 @@
 		void page.url.pathname;
 		navHidden = false;
 	});
+	// The quick start has its own bar of choices in the tab bar's place
+	const noTabs = $derived(page.route.id === '/(app)/start');
 	$effect(() => {
-		document.documentElement.classList.toggle('nav-hidden', navHidden);
+		document.documentElement.classList.toggle('nav-hidden', navHidden || noTabs);
 	});
 
 	async function signOut() {
@@ -370,38 +372,38 @@
 	</a>
 {/snippet}
 
-<nav
-	aria-label={m.nav.main}
-	class="fixed inset-x-0 bottom-0 z-40 grid {data.user
-		? 'grid-cols-5'
-		: 'grid-cols-4'} border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur transition-transform md:hidden {navHidden
-		? 'translate-y-[calc(100%+1.5rem)]'
-		: ''}"
->
-	{#each links.slice(0, 2) as link (link.href)}{@render navLink(link)}{/each}
-	{#if data.user}
-		<!-- Raised out of the bar, except on media pages where their action bar sits right above -->
-		<div
-			class="flex justify-center {page.route.id === '/(app)/media/[id]'
-				? 'items-center'
-				: 'items-start'}"
-		>
-			<button
-				type="button"
-				aria-label={m.quickAdd.title}
-				class="flex cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent ring-4 ring-bg {page
-					.route.id === '/(app)/media/[id]'
-					? 'size-11'
-					: '-mt-5 size-14 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)]'}"
-				onclick={() => quickAdd?.open()}
+{#if !noTabs}<nav
+		aria-label={m.nav.main}
+		class="fixed inset-x-0 bottom-0 z-40 grid {data.user
+			? 'grid-cols-5'
+			: 'grid-cols-4'} border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur transition-transform md:hidden {navHidden
+			? 'translate-y-[calc(100%+1.5rem)]'
+			: ''}"
+	>
+		{#each links.slice(0, 2) as link (link.href)}{@render navLink(link)}{/each}
+		{#if data.user}
+			<!-- Raised out of the bar, except on media pages where their action bar sits right above -->
+			<div
+				class="flex justify-center {page.route.id === '/(app)/media/[id]'
+					? 'items-center'
+					: 'items-start'}"
 			>
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -- static icon markup -->
-				{@html plusIcon}
-			</button>
-		</div>
-	{/if}
-	{#each links.slice(2) as link (link.href)}{@render navLink(link)}{/each}
-</nav>
+				<button
+					type="button"
+					aria-label={m.quickAdd.title}
+					class="flex cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent ring-4 ring-bg {page
+						.route.id === '/(app)/media/[id]'
+						? 'size-11'
+						: '-mt-5 size-14 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)]'}"
+					onclick={() => quickAdd?.open()}
+				>
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- static icon markup -->
+					{@html plusIcon}
+				</button>
+			</div>
+		{/if}
+		{#each links.slice(2) as link (link.href)}{@render navLink(link)}{/each}
+	</nav>{/if}
 
 <Toaster />
 {#if data.user}<CompletionDate /><RateSheet /><SeenWhen />{/if}

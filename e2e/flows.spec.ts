@@ -35,7 +35,7 @@ test('signing up lands on the home page, signed in', async ({ page }) => {
 	await page.getByRole('button', { name: 'Create my account' }).click();
 	// A new library starts with the quick start (#130)
 	await expect(page).toHaveURL('/start', { timeout: 15_000 });
-	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What do you follow?' })).toBeVisible();
 });
 
 test('a work found by the search is added to the library', async ({ page }) => {
@@ -425,6 +425,9 @@ test('the quick start adds a seen work and a wanted one (#130)', async ({ page, 
 	}
 	await signUp(page);
 	await page.goto('/start');
+	// Only the types picked first
+	await page.getByRole('checkbox', { name: 'Movies' }).check();
+	await page.getByRole('button', { name: 'Start', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
 	if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/start.png` });
 	const first = await page.locator('article h2').textContent();
@@ -717,7 +720,7 @@ test.describe('before the JavaScript has loaded (#147)', () => {
 		await page.getByRole('button', { name: 'Create my account' }).click();
 		// Without JavaScript the page waits for the provider suggestions (no worker in tests)
 		await expect(page).toHaveURL('/start', { timeout: 20_000 });
-		await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'What do you follow?' })).toBeVisible();
 
 		await context.clearCookies();
 		await page.goto('/login?redirectTo=/library');

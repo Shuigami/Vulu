@@ -2,8 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
-import { activityEvents, libraryEntries, media, users } from './db/schema';
-import { interleave, libraryMediaIds, quickAdd, quickRate, type QuickCard } from './quickstart';
+import { activityEvents, libraryEntries, media, mediaExternalIds, users } from './db/schema';
+import { dismissWork } from './suggestions';
+import {
+	dismissedMediaIds,
+	interleave,
+	libraryMediaIds,
+	quickAdd,
+	quickRate,
+	type QuickCard
+} from './quickstart';
 
 const card = (key: string, mediaId: number | null = null): QuickCard => ({
 	key,
@@ -37,6 +45,25 @@ describe('quick start in the database (#130)', () => {
 		await db.delete(users).where(inArray(users.id, created.users));
 		await db.delete(media).where(inArray(media.id, created.media));
 		await db.$client.end();
+	});
+
+	it('knows the works set aside with "Not for me"', async () => {
+		const [u] = await db
+			.insert(users)
+			.values({ email: `qsd-${run}@test.vulu`, username: `qsd_${run}` })
+			.returning({ id: users.id });
+		created.users.push(u.id);
+		const [m] = await db
+			.insert(media)
+			.values({ type: 'movie', title: `QS aside ${run}` })
+			.returning({ id: media.id });
+		created.media.push(m.id);
+		await db
+			.insert(mediaExternalIds)
+			.values({ mediaId: m.id, provider: 'tmdb', externalId: `qsd-${run}`, isPrimary: true });
+		expect(await dismissedMediaIds(db, u.id)).toEqual([]);
+		await dismissWork(db, u.id, { mediaId: m.id }, true);
+		expect(await dismissedMediaIds(db, u.id)).toEqual([m.id]);
 	});
 
 	it('adds seen works as completed imports and wanted ones as planned, never twice', async () => {

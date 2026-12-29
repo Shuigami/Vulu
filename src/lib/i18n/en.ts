@@ -322,6 +322,9 @@ export default {
 		quickStart: 'Quick start'
 	},
 	quickStart: {
+		pick: 'What do you follow?',
+		pickText: 'Pick one or more types: we only show you those. Nothing picked shows everything.',
+		go: 'Start',
 		title: 'Quick start',
 		intro:
 			'Tell us what you have seen or read: swipe right if you have, left if not, up to keep it for later, down if it is in progress.',

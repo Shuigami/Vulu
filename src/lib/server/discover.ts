@@ -402,7 +402,7 @@ async function rankSeeds(
 }
 
 /** Works with the most members active on them this week (imports left out). */
-export function popularOnVulu(db: Db, viewerId: string, limit = 12) {
+export function popularOnVulu(db: Db, viewerId: string, limit = 12, types?: MediaType[]) {
 	const members = sql<number>`count(distinct ${activityEvents.userId})::int`;
 	return db
 		.select({
@@ -427,6 +427,7 @@ export function popularOnVulu(db: Db, viewerId: string, limit = 12) {
 				gte(activityEvents.occurredAt, sql`now() - interval '7 days'`),
 				ne(activityEvents.source, 'import'),
 				eq(media.isAdult, false),
+				types && inArray(media.type, types),
 				visibleTo(viewerId)
 			)
 		)

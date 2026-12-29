@@ -3,7 +3,7 @@
 // (`source: 'import'`), so the feeds and "popular on Vulu" do not see a burst of activity.
 import { and, eq } from 'drizzle-orm';
 import type { Db } from './db';
-import { libraryEntries } from './db/schema';
+import { dismissedWorks, libraryEntries, mediaExternalIds } from './db/schema';
 import { updateEntry } from './library';
 
 export type QuickChoice = 'seen' | 'want' | 'current';
@@ -27,6 +27,22 @@ export async function libraryMediaIds(db: Db, userId: string) {
 		.from(libraryEntries)
 		.where(eq(libraryEntries.userId, userId));
 	return new Set(rows.map((r) => r.mediaId));
+}
+
+/** The works of the catalogue the user set aside with "Not for me" (#176). */
+export async function dismissedMediaIds(db: Db, userId: string) {
+	const rows = await db
+		.select({ mediaId: mediaExternalIds.mediaId })
+		.from(dismissedWorks)
+		.innerJoin(
+			mediaExternalIds,
+			and(
+				eq(mediaExternalIds.provider, dismissedWorks.provider),
+				eq(mediaExternalIds.externalId, dismissedWorks.externalId)
+			)
+		)
+		.where(eq(dismissedWorks.userId, userId));
+	return rows.map((r) => r.mediaId);
 }
 
 /**
