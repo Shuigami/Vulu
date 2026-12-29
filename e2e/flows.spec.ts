@@ -1431,6 +1431,8 @@ test('the calendar has a private address other apps follow, until it is turned o
 });
 
 test('several +1 in a row stay on the same card of the home row', async ({ page }) => {
+	// Compressed, the preview server would hold the page back until its last list (no worker here)
+	await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
 	const user = await signUp(page);
 	const run = unique();
 	const [first, second] = [`E2E Row A ${run}`, `E2E Row B ${run}`];
@@ -1488,6 +1490,8 @@ test('lifting the finger after a long press never picks what opened under it', a
 });
 
 test('back on the home page, the posters already shown are there at once', async ({ page }) => {
+	// Compressed, the preview server would hold the page back until its last list (no worker here)
+	await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
 	const body = await readFile('static/icons/icon-192.png');
 	await page.route('https://image.tmdb.org/**', (route) =>
 		route.fulfill({ body, contentType: 'image/png' })
