@@ -61,6 +61,15 @@ test('+1 on a library entry moves its progress and keeps it', async ({ page }) =
 	await saved;
 	await page.reload();
 	await expect(page.getByText('1/10 episodes')).toBeVisible();
+	// Two +1 in a row, then both taken back in place
+	await page.getByRole('button', { name: `+1 for ${title}` }).click();
+	await expect(page.getByRole('button', { name: `Undo the last +1 on ${title}` })).toBeVisible();
+	await page.getByRole('button', { name: `+1 for ${title}` }).click();
+	await expect(page.getByText('3/10 episodes')).toBeVisible();
+	await page.getByRole('button', { name: `Undo the last +1 on ${title}` }).click();
+	await expect(page.getByText('1/10 episodes')).toBeVisible();
+	await page.reload();
+	await expect(page.getByText('1/10 episodes')).toBeVisible();
 });
 
 test('a Goodreads export is uploaded and its import queued', async ({ page }) => {

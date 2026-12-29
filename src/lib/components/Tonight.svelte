@@ -3,6 +3,7 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import Poster from './Poster.svelte';
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
+	import { undoable, undoLast } from '#lib/undo.svelte.ts';
 	import type { TonightPick } from '#lib/server/tonight.ts';
 
 	/** "Tonight" (#134): what fits the time available, from the member's library. */
@@ -60,6 +61,14 @@
 							)}
 						</span>
 					</div>
+					{#if undoable(p.entryId)}
+						<button
+							type="button"
+							class="relative z-10 btn-ghost"
+							aria-label={m.home.undoLabel(p.title)}
+							onclick={() => undoLast()}>{m.common.undo}</button
+						>
+					{/if}
 					{#if p.type !== 'movie' && p.status === 'in_progress'}
 						<button
 							type="button"

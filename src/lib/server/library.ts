@@ -562,7 +562,7 @@ export type EntryChange = {
 	mediaId: number;
 	/** The progress after the change. */
 	progress: number;
-	/** Books: what takes the change back for a few seconds (`undoPlace`). */
+	/** A +1 or a book's place: what takes the change back for a few seconds (`undoChange`). */
 	undo?: PlaceUndo;
 };
 
@@ -605,7 +605,15 @@ export async function changeEntry(
 
 /** +1 episode / chapter / page, used by the "En cours" page. */
 export const incrementProgress = (db: Db, userId: string, entryId: number) =>
-	changeEntry(db, userId, entryId, (e) => ({ progress: e.progress + 1 }));
+	changeEntry(db, userId, entryId, (e) => ({ progress: e.progress + 1 }), true);
+
+/** Puts an entry back as it was before a change made a moment ago, its events deleted. */
+export const undoChange = async (
+	db: Db,
+	userId: string,
+	entryId: number,
+	{ state, events }: PlaceUndo
+) => (await updateEntry(db, userId, entryId, state, { revert: events })) === true;
 
 /** Jumps to a page / chapter / episode (#138); the usual rules cap it and follow with the status. */
 export const setProgress = (

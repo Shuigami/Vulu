@@ -17,6 +17,7 @@ import {
 	groupJournal,
 	countNotInterested,
 	incrementProgress,
+	undoChange,
 	setNotInterested,
 	setProgress,
 	libraryFacets,
@@ -489,6 +490,24 @@ describe('library entries in the database', () => {
 		expect(events.filter((e) => e.kind === 'episode')).toHaveLength(3);
 		expect(events.reduce((sum, e) => sum + (e.minutes ?? 0), 0)).toBe(150);
 		expect(events.map((e) => e.kind)).toContain('completed');
+	});
+
+	it('takes several +1 back at once, completion included', async () => {
+		const { userId, mediaId } = await fixture();
+		const id = await addToLibrary(db, userId, mediaId);
+		await incrementProgress(db, userId, id);
+		const [before] = await listEntries(db, userId, {});
+		const a = await incrementProgress(db, userId, id);
+		const b = await incrementProgress(db, userId, id);
+		expect(b?.completed).toBe(true);
+		const undo = { state: a!.undo!.state, events: [...a!.undo!.events, ...b!.undo!.events] };
+		expect(await undoChange(db, randomUUID(), id, undo)).toBe(false);
+		expect(await undoChange(db, userId, id, undo)).toBe(true);
+		const [after] = await listEntries(db, userId, {});
+		expect(after).toMatchObject({ status: 'in_progress', progress: before.progress });
+		const events = await db.select().from(activityEvents).where(eq(activityEvents.userId, userId));
+		expect(events.filter((e) => e.kind === 'episode')).toHaveLength(1);
+		expect(events.some((e) => e.kind === 'completed')).toBe(false);
 	});
 
 	it('searches titles without accents, sorts and pages', async () => {

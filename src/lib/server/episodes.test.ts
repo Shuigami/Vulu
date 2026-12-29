@@ -21,6 +21,7 @@ import {
 	seasonList,
 	seasonRanges,
 	withSeasons,
+	nextEpisodes,
 	nextSeasons,
 	airedUpTo
 } from './episodes';
@@ -817,6 +818,10 @@ describe('screen time and catching up', () => {
 			.where(eq(media.id, id));
 		expect(work.runtime).toBe(60);
 		expect(await minutes()).toEqual([110]);
+		// The card's "Next" line: the episode right after the progress
+		const next = await nextEpisodes(db, [{ mediaId: id, progress: 2 }], 'en');
+		expect(next.get(id)).toEqual({ label: 'S1E3', title: null, date: null });
+		expect((await nextEpisodes(db, [{ mediaId: id, progress: 4 }], 'en')).size).toBe(0);
 
 		// The rest was seen before: undated, no view, but its length still counts
 		const [season] = (await seasonList(db, id, userId, null, 'fr')).filter((s) => s.number === 1);

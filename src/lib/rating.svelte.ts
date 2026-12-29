@@ -66,7 +66,7 @@ export function askRating(
 
 /**
  * Rated meanwhile: nothing left to ask. `episodeId`: an episode rated, null the work itself, 'all'
- * the work removed (its episodes too).
+ * the work removed (its episodes too), or its last +1 taken back.
  */
 export function forgetRating(mediaId: number, episodeId: number | null | 'all' = null) {
 	const matches = (t: RatingTarget | null) =>

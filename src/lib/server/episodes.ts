@@ -224,6 +224,43 @@ export async function airedUpTo(db: Db, mediaIds: number[], now = new Date()) {
 	return new Map(rows.filter((r) => r.last !== null).map((r) => [r.mediaId, r.last!]));
 }
 
+export type NextEpisode = { label: string; title: string | null; date: string | null };
+
+/** The episode right after each entry's progress: "S2E5", its title, its date when not out yet. */
+export async function nextEpisodes(
+	db: Db,
+	entries: { mediaId: number; progress: number }[],
+	locale: Locale,
+	now = new Date()
+) {
+	const next = new Map<number, NextEpisode>();
+	if (!entries.length) return next;
+	const rows = await db
+		.select({
+			mediaId: episodes.mediaId,
+			number: episodes.number,
+			seasonNumber: seasons.number,
+			title: episodes.title,
+			airDate: episodes.airDate
+		})
+		.from(episodes)
+		.leftJoin(seasons, eq(seasons.id, episodes.seasonId))
+		.where(
+			or(
+				...entries.map((e) =>
+					and(eq(episodes.mediaId, e.mediaId), eq(episodes.absoluteNumber, e.progress + 1))
+				)
+			)
+		);
+	for (const r of rows)
+		next.set(r.mediaId, {
+			label: episodeLabel(r, locale),
+			title: r.title,
+			date: r.airDate && r.airDate > now ? shortDate(r.airDate, locale) : null
+		});
+	return next;
+}
+
 /**
  * Marks an episode seen ("up to here": progress moves to its absolute number, the episodes
  * newly covered get a view) or unseen (progress goes back to the episode before it).

@@ -22,7 +22,7 @@ import {
 	trending,
 	type DiscoverItem
 } from '#lib/server/discover.ts';
-import { episodeToRate, seasonRanges, withSeasons } from '#lib/server/episodes.ts';
+import { episodeToRate, nextEpisodes, seasonRanges, withSeasons } from '#lib/server/episodes.ts';
 import { seasonAt, type SeasonRange } from '#lib/seasons.ts';
 import {
 	changeStatus,
@@ -149,8 +149,19 @@ export const load: PageServerLoad = async ({ locals }) => {
 							// Books by page name the chapter they are in
 							const pages = rows.filter((e) => e.type === 'book' && e.bookUnit !== 'chapters');
 							const ids = pages.map((e) => e.id);
-							const byEntry = await bookChapters(db, userId, ids, locals.locale);
-							return rows.map((e) => ({ ...e, book: byEntry.get(e.id) ?? null }));
+							const [byEntry, next] = await Promise.all([
+								bookChapters(db, userId, ids, locals.locale),
+								nextEpisodes(
+									db,
+									rows.filter((e) => e.type === 'tv' || e.type === 'anime'),
+									locals.locale
+								)
+							]);
+							return rows.map((e) => ({
+								...e,
+								book: byEntry.get(e.id) ?? null,
+								next: next.get(e.mediaId) ?? null
+							}));
 						})
 				: [],
 			userId
@@ -233,12 +244,12 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const change = await incrementProgress(db, userId, entryId);
 		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
-		const { completed, score, mediaId, progress } = change;
+		const { completed, score, mediaId, progress, undo } = change;
 		// The episode just seen, to rate (#123); a finished work is rated instead
 		const episode = completed
 			? null
 			: await episodeToRate(db, userId, mediaId, { absolute: progress }, locals.locale);
-		return { completed, score, episode };
+		return { completed, score, episode, undo };
 	},
 	// "Page reached" sheet of a "Reprendre" card (#138)
 	progress: async ({ request, locals, url }) => {

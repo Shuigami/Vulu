@@ -93,6 +93,8 @@ export default {
 		short: (n: number) => `E${n}`
 	},
 	common: {
+		undo: 'Undo',
+		undoFailed: 'This could not be undone. Try again.',
 		cancel: 'Cancel',
 		save: 'Save',
 		saved: 'Saved',
@@ -564,6 +566,16 @@ export default {
 		personUnavailable: 'This page could not be loaded. Try again in a moment.'
 	},
 	home: {
+		justDone: (type: string, n: number) =>
+			type === 'manga' || type === 'book'
+				? n === 1
+					? '1 chapter read'
+					: `${n} chapters read`
+				: n === 1
+					? '1 episode seen'
+					: `${n} episodes seen`,
+		next: 'Next:',
+		undoLabel: (title: string) => `Undo the last +1 on ${title}`,
 		today: 'Today',
 		tomorrow: 'Tomorrow',
 		inDays: (n: number) => `In ${n} d`,
@@ -643,7 +655,6 @@ export default {
 		allCalendar: 'Full calendar',
 		episodes: (n: number) => `${n} episodes`,
 		seen: 'seen',
-		noWeek: 'No episode planned in the next 7 days.',
 		following: 'People you follow',
 		allActivity: 'All activity',
 		noActivity:

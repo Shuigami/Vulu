@@ -36,6 +36,8 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
+	import { remember, undoable, undoLast } from '#lib/undo.svelte.ts';
+	import type { PlaceUndo } from '#lib/book-progress.ts';
 	import {
 		enqueue,
 		isOffline,
@@ -195,7 +197,13 @@
 			const change = (await post(status ? '?/status' : '?/increment', {
 				entryId: p.entryId,
 				...(status && { status })
-			})) as { completed?: boolean; score?: number | null; episode?: EpisodeToRate | null };
+			})) as {
+				completed?: boolean;
+				score?: number | null;
+				episode?: EpisodeToRate | null;
+				undo?: PlaceUndo;
+			};
+			remember({ id: p.entryId, mediaId: p.mediaId }, change?.undo);
 			if (status === 'completed') askRating(target, null);
 			else if (change?.completed) askRating(target, change.score ?? null);
 			else if (change?.episode) askRating({ ...target, episode: change.episode }, null);
@@ -465,13 +473,36 @@
 											{e.title}
 										</Marquee>
 									</div>
-									<p class="text-[13px] text-muted">
-										{e.year ?? ''}{e.score !== null
-											? ` · ★ ${toScale(e.score, scale)}/${scale}`
-											: ''}
-										{#if isQueued(e.id)}
-											<span class="text-accent" data-pending-sync
-												>{e.year || e.score !== null ? '· ' : ''}{m.offline.pending}</span
+									<!-- A +1 just made (undone from here), else the next episode, else the year -->
+									<p class="flex min-h-5 min-w-0 items-center text-[13px]" aria-live="polite">
+										{#if undoable(e.id)}
+											<span class="truncate font-semibold text-success tabular-nums"
+												>{m.home.justDone(e.type, undoable(e.id))}</span
+											>
+											<button
+												type="button"
+												class="relative z-10 -my-3 min-h-11 shrink-0 cursor-pointer px-2 font-semibold text-success underline"
+												aria-label={m.home.undoLabel(e.title)}
+												onclick={() => undoLast()}>{m.common.undo}</button
+											>
+										{:else if isQueued(e.id)}
+											<span class="truncate text-accent-ink" data-pending-sync
+												>{m.offline.pending}</span
+											>
+										{:else if e.next && progress === e.progress}
+											<span class="truncate text-muted" data-next
+												>{m.home.next}
+												<span class="text-ink">{e.next.label}</span>{e.next.date
+													? ` · ${e.next.date}`
+													: e.next.title && data.spoilers !== 'titles'
+														? ` · ${e.next.title}`
+														: ''}</span
+											>
+										{:else}
+											<span class="truncate text-muted"
+												>{[e.year, e.score !== null && `★ ${toScale(e.score, scale)}/${scale}`]
+													.filter(Boolean)
+													.join(' · ')}</span
 											>
 										{/if}
 									</p>
@@ -543,6 +574,7 @@
 													return async ({ update, result }) => {
 														if (result.type === 'success') {
 															rateIfDone(e, result.data);
+															remember(e, result.data?.undo as PlaceUndo | undefined);
 															await update();
 															haptic('success');
 														} else toastError(m.home.progressFailed);
@@ -593,6 +625,7 @@
 				onstatus={(p, status) => tonightAct(p, status)}
 			/>
 		{/if}
+		{#if data.week.length}{@render weekShelf()}{/if}
 		{#if sheet}
 			{@const e = sheet}
 			<ProgressSheet
@@ -724,87 +757,6 @@
 	{/if}
 
 	{#if data.user}
-		<section aria-labelledby="week" class="flex flex-col gap-2.5 sm:gap-4">
-			<div class="flex items-baseline justify-between gap-4">
-				<h2 id="week" class="h2">{m.home.week}</h2>
-				<a href={resolve('calendar')} class="text-sm font-semibold">{m.home.allCalendar} →</a>
-			</div>
-			{#if data.week.length}
-				<ul
-					class="grid [grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4"
-				>
-					{#each data.week as w (w.key)}
-						<!-- Whole card opens the work, like the resume cards -->
-						<li
-							class="group relative flex gap-4 card p-3.5 tile-frame"
-							use:workmenu={{
-								work: {
-									mediaId: w.mediaId,
-									type: w.type,
-									title: w.mediaTitle,
-									posterUrl: w.posterUrl
-								}
-							}}
-						>
-							<Poster src={w.posterUrl} title={w.mediaTitle} class="w-16 rounded-[10px]" />
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<div class="flex items-baseline justify-between gap-2">
-									<p class="text-[13px] font-semibold text-accent-ink first-letter:uppercase">
-										{w.weekday}
-										{w.dayNumber}{w.time ? ` · ${w.time}` : ''}
-									</p>
-									<span
-										class="shrink-0 rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted"
-										>{w.countdown}</span
-									>
-								</div>
-								<a
-									href={resolve('/(app)/media/[id]', { id: String(w.mediaId) })}
-									class="line-clamp-2 leading-tight font-semibold text-ink no-underline group-hover:underline after:absolute after:inset-0 after:rounded-2xl"
-									>{w.mediaTitle}</a
-								>
-								<div class="mt-auto flex flex-col gap-1.5 pt-1">
-									{#if w.season}
-										<!-- Series: the season coming out, not the whole show -->
-										<Progress
-											value={w.season.seen}
-											max={w.season.count}
-											release={w.season.release}
-											label={m.home.progressSeason(w.mediaTitle, w.season.number)}
-										/>
-									{:else if w.totalUnits}
-										<Progress
-											value={w.progress}
-											max={w.totalUnits}
-											release={w.release}
-											label={m.home.progress(w.mediaTitle)}
-										/>
-									{/if}
-									<p class="flex justify-between gap-2 text-[13px] text-muted">
-										<span class="truncate"
-											>{w.episode}{w.count > 1 ? ` · ${m.home.episodes(w.count)}` : ''}</span
-										>
-										{#if w.season}<span class="shrink-0 tabular-nums"
-												>S{w.season.number} ·
-												<strong class="font-semibold text-ink">{w.season.seen}</strong> / {w.season
-													.count}
-												{m.home.seen}</span
-											>
-										{:else if w.totalUnits}<span class="shrink-0 tabular-nums"
-												><strong class="font-semibold text-ink">{w.progress}</strong> / {w.totalUnits}
-												{m.home.seen}</span
-											>{/if}
-									</p>
-								</div>
-							</div>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="text-muted">{m.home.noWeek}</p>
-			{/if}
-		</section>
-
 		<section aria-labelledby="friends" class="flex flex-col gap-3">
 			<div class="flex items-baseline justify-between gap-4">
 				<h2 id="friends" class="h2">{m.home.following}</h2>
@@ -856,5 +808,86 @@
 				<p class="text-muted">{m.home.trendingDown}</p>
 			{/if}
 		{/await}
+	</section>
+{/snippet}
+
+{#snippet weekShelf()}
+	<section aria-labelledby="week" class="flex flex-col gap-2.5 sm:gap-4">
+		<div class="flex items-baseline justify-between gap-4">
+			<h2 id="week" class="h2">{m.home.week}</h2>
+			<a href={resolve('calendar')} class="text-sm font-semibold">{m.home.allCalendar} →</a>
+		</div>
+		<ul
+			class="gap-4 max-sm:-mx-2 max-sm:flex max-sm:snap-x max-sm:scroll-px-2 max-sm:overflow-x-auto max-sm:px-2 max-sm:pb-2 sm:grid sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]"
+			use:scrolltap
+			use:edgefade
+		>
+			{#each data.week as w (w.key)}
+				<!-- Whole card opens the work, like the resume cards -->
+				<li
+					class="group relative flex gap-4 card p-3.5 tile-frame max-sm:w-[min(300px,80vw)] max-sm:shrink-0 max-sm:snap-start"
+					use:workmenu={{
+						work: {
+							mediaId: w.mediaId,
+							type: w.type,
+							title: w.mediaTitle,
+							posterUrl: w.posterUrl
+						}
+					}}
+				>
+					<Poster src={w.posterUrl} title={w.mediaTitle} class="w-16 rounded-[10px]" />
+					<div class="flex min-w-0 flex-1 flex-col gap-1">
+						<div class="flex items-baseline justify-between gap-2">
+							<p class="text-[13px] font-semibold text-accent-ink first-letter:uppercase">
+								{w.weekday}
+								{w.dayNumber}{w.time ? ` · ${w.time}` : ''}
+							</p>
+							<span
+								class="shrink-0 rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted"
+								>{w.countdown}</span
+							>
+						</div>
+						<a
+							href={resolve('/(app)/media/[id]', { id: String(w.mediaId) })}
+							class="line-clamp-2 leading-tight font-semibold text-ink no-underline group-hover:underline after:absolute after:inset-0 after:rounded-2xl"
+							>{w.mediaTitle}</a
+						>
+						<div class="mt-auto flex flex-col gap-1.5 pt-1">
+							{#if w.season}
+								<!-- Series: the season coming out, not the whole show -->
+								<Progress
+									value={w.season.seen}
+									max={w.season.count}
+									release={w.season.release}
+									label={m.home.progressSeason(w.mediaTitle, w.season.number)}
+								/>
+							{:else if w.totalUnits}
+								<Progress
+									value={w.progress}
+									max={w.totalUnits}
+									release={w.release}
+									label={m.home.progress(w.mediaTitle)}
+								/>
+							{/if}
+							<p class="flex justify-between gap-2 text-[13px] text-muted">
+								<span class="truncate"
+									>{w.episode}{w.count > 1 ? ` · ${m.home.episodes(w.count)}` : ''}</span
+								>
+								{#if w.season}<span class="shrink-0 tabular-nums"
+										>S{w.season.number} ·
+										<strong class="font-semibold text-ink">{w.season.seen}</strong> / {w.season
+											.count}
+										{m.home.seen}</span
+									>
+								{:else if w.totalUnits}<span class="shrink-0 tabular-nums"
+										><strong class="font-semibold text-ink">{w.progress}</strong> / {w.totalUnits}
+										{m.home.seen}</span
+									>{/if}
+							</p>
+						</div>
+					</div>
+				</li>
+			{/each}
+		</ul>
 	</section>
 {/snippet}

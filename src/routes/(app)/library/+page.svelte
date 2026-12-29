@@ -25,6 +25,8 @@
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
+	import { remember, undoable, undoLast } from '#lib/undo.svelte.ts';
+	import type { PlaceUndo } from '#lib/book-progress.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
 	import { statusName } from '#lib/i18n/index.ts';
@@ -55,6 +57,7 @@
 				pending = null;
 				if (result.type === 'success') {
 					haptic('success');
+					remember(e, result.data?.undo as PlaceUndo | undefined);
 					// The last unit finishes the work: ask for a rating (#123); otherwise the episode
 					// just seen, when it has no score
 					const target = {
@@ -72,6 +75,12 @@
 				}
 			};
 		};
+
+	// The card goes back in place, like the +1 it takes back
+	async function unbump(e: (typeof data.entries)[number]) {
+		const before = await undoLast(false);
+		if (before !== null) bumped[e.id] = before;
+	}
 
 	// Multi-select (#129): a tap selects instead of opening, a bar acts on the selection
 	let selecting = $state(false);
@@ -460,6 +469,7 @@
 									>{e.score !== null ? `★ ${toScale(e.score, scale)}` : ''}</span
 								>
 							</a>
+							{#if undoable(e.id) && !selecting}{@render undoButton(e)}{/if}
 							<div class="w-14 shrink-0">
 								{#if canBump && !selecting}
 									<form method="post" action="?/increment" use:enhance={bump(e, progress)}>
@@ -526,7 +536,9 @@
 									<Poster src={e.posterUrl} title={e.title} type={e.type} class="w-full" />
 									<!-- One badge to keep small posters visible: the type is the dot's colour -->
 									<span
-										class="absolute top-2 left-2 flex max-w-[calc(100%-2.75rem)] items-center gap-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold text-white sm:text-xs"
+										class="absolute top-2 left-2 flex {e.isFavorite || e.notInterested
+											? 'max-w-[calc(100%-2.75rem)]'
+											: 'max-w-[calc(100%-1rem)]'} items-center gap-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold text-white sm:text-xs"
 										title={m.type[e.type]}
 										><span class="size-2 shrink-0 rounded-full {typeDot[e.type]}" aria-hidden="true"
 										></span><span class="sr-only">{m.type[e.type]} ·</span><span class="truncate"
@@ -603,23 +615,29 @@
 									</p>
 								</div>
 							</a>
-							{#if canBump && !selecting}
+							{#if !selecting && (canBump || undoable(e.id))}
 								<!-- Same box as the poster (full width, 2:3), so the button sits on its corner -->
 								<div class="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
-									<form
-										method="post"
-										action="?/increment"
-										class="pointer-events-auto absolute right-2 bottom-3"
-										use:enhance={bump(e, progress)}
-									>
-										<input type="hidden" name="entryId" value={e.id} />
-										<button
-											disabled={pending === e.id}
-											aria-busy={pending === e.id}
-											aria-label={m.library.plusOne(e.title)}
-											class="btn-accent min-h-9 rounded-lg px-3 text-sm shadow-lg">+1</button
+									{#if undoable(e.id)}
+										<div class="pointer-events-auto absolute bottom-3 left-2">
+											{@render undoButton(e)}
+										</div>
+									{/if}
+									{#if canBump}
+										<form
+											method="post"
+											action="?/increment"
+											class="pointer-events-auto absolute right-2 bottom-3"
+											use:enhance={bump(e, progress)}
 										>
-									</form>
+											<input type="hidden" name="entryId" value={e.id} />
+											<button
+												disabled={pending === e.id}
+												aria-busy={pending === e.id}
+												aria-label={m.library.plusOne(e.title)}
+												class="btn-accent min-h-9 rounded-lg px-3 text-sm shadow-lg">+1</button
+											>
+										</form>{/if}
 								</div>
 							{/if}
 						</li>
@@ -700,3 +718,24 @@
 		{/if}
 	</div>
 {/if}
+
+{#snippet undoButton(e: (typeof data.entries)[number])}
+	<button
+		type="button"
+		class="grid size-9 cursor-pointer place-items-center rounded-lg bg-ink text-bg shadow-lg"
+		title={m.common.undo}
+		aria-label={m.home.undoLabel(e.title)}
+		onclick={() => unbump(e)}
+		><svg
+			aria-hidden="true"
+			width="17"
+			height="17"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2.2"
+			stroke-linecap="round"
+			stroke-linejoin="round"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg
+		></button
+	>
+{/snippet}

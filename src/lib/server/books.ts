@@ -23,7 +23,7 @@ import { entryTotal, isBookUnit, isEntryStatus, rescale, type BookUnit } from '.
 import type { Db } from './db';
 import { entryCovers, libraryEntries, media, users } from './db/schema';
 import { QUEUES, requestJob, type EditionsJob, type EditionsOutput } from './jobs';
-import { changeEntry, updateEntry, type EntryPatch } from './library';
+import { changeEntry, undoChange, updateEntry, type EntryPatch } from './library';
 import { imageType } from './profile';
 import type { BookEdition } from './providers/types';
 import { visibleTo } from './social';
@@ -249,14 +249,8 @@ export function parsePlaceUndo(raw: unknown): PlaceUndo | null {
 }
 
 /** Puts a book back as it was before a change made a moment ago, its events deleted. */
-export async function undoPlace(
-	db: Db,
-	userId: string,
-	entryId: number,
-	{ state, events }: PlaceUndo
-) {
-	if (!(await bookOf(db, userId, entryId))) return false;
-	return (await updateEntry(db, userId, entryId, state, { revert: events })) === true;
+export async function undoPlace(db: Db, userId: string, entryId: number, undo: PlaceUndo) {
+	return !!(await bookOf(db, userId, entryId)) && undoChange(db, userId, entryId, undo);
 }
 
 /** The chapters (in `locale`) and the reader's marks of some of their books, by entry. */

@@ -81,6 +81,8 @@ const fr: Messages = {
 		short: (n) => `E${n}`
 	},
 	common: {
+		undo: 'Annuler',
+		undoFailed: 'L’annulation a échoué. Réessaie.',
 		cancel: 'Annuler',
 		save: 'Enregistrer',
 		saved: 'Enregistré',
@@ -323,7 +325,7 @@ const fr: Messages = {
 	},
 	empty: {
 		calendarTitle: 'Rien à venir',
-		addAiring: 'Ajouter une série en cours de diffusion',
+		addAiring: 'Ajouter une série en cours',
 		listsTitle: 'Pas encore de liste',
 		listsText: 'Rassemble des œuvres par thème, humeur ou classement, puis partage-les.',
 		createList: 'Créer une liste',
@@ -536,6 +538,12 @@ const fr: Messages = {
 		personUnavailable: 'Cette page n’a pas pu être chargée. Réessayez dans un instant.'
 	},
 	home: {
+		justDone: (type, n) =>
+			type === 'manga' || type === 'book'
+				? `${n} ${s(n, 'chapitre lu', 'chapitres lus')}`
+				: `${n} ${s(n, 'épisode vu', 'épisodes vus')}`,
+		next: 'Prochain :',
+		undoLabel: (title) => `Annuler le dernier +1 sur ${title}`,
 		today: 'Aujourd’hui',
 		tomorrow: 'Demain',
 		inDays: (n) => `Dans ${n} j`,
@@ -617,7 +625,6 @@ const fr: Messages = {
 		allCalendar: 'Tout le calendrier',
 		episodes: (n) => `${n} épisodes`,
 		seen: 'vus',
-		noWeek: 'Aucun épisode prévu dans les 7 prochains jours.',
 		following: 'Tes abonnements',
 		allActivity: 'Toute l’activité',
 		noActivity:

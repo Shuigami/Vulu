@@ -159,11 +159,11 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const change = await incrementProgress(db, userId, entryId);
 		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
-		const { completed, score, mediaId, progress } = change;
+		const { completed, score, mediaId, progress, undo } = change;
 		// The episode just seen, to rate (#123); a finished work is rated instead
 		const episode = completed
 			? null
 			: await episodeToRate(db, userId, mediaId, { absolute: progress }, locals.locale);
-		return { completed, score, episode };
+		return { completed, score, episode, undo };
 	}
 };
