@@ -2,6 +2,7 @@
 	// The media page's sections, on one line that stays at the top of the screen while scrolling.
 	// Plain anchors before hydration; then the page scrolls without filling the history.
 	import { tick } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
 	import { edgefade } from '#lib/edgefade.ts';
 
 	let { items, label }: { items: { id: string; label: string }[]; label: string } = $props();
@@ -9,6 +10,7 @@
 	let nav = $state<HTMLElement>();
 	let current = $state<string | null>(null);
 
+	const SLIDE_MS = 300;
 	/** The line under the current section, sliding from one to the next. */
 	let mark = $state<{ left: number; width: number } | null>(null);
 	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,11 +18,27 @@
 		const on = nav?.querySelector<HTMLElement>('[aria-current]');
 		mark = on ? { left: on.offsetLeft, width: on.offsetWidth } : null;
 		// The row alone moves sideways, never the page
-		if (nav && on)
-			nav.scrollTo({
-				left: on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2,
-				behavior: slide && !reduced() ? 'smooth' : 'instant'
-			});
+		if (nav && on) slideTo(nav, on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2, slide);
+	}
+	// Moved by hand, in step with the line: iOS drops a smooth scroll of the row (it jumps) while
+	// the page itself is scrolling
+	let sliding = 0;
+	function slideTo(row: HTMLElement, left: number, slide: boolean) {
+		cancelAnimationFrame(sliding);
+		const from = row.scrollLeft;
+		const to = Math.max(0, Math.min(left, row.scrollWidth - row.clientWidth));
+		if (!slide || reduced() || Math.abs(to - from) < 1) {
+			row.scrollLeft = to;
+			return;
+		}
+		let start: number | null = null;
+		const step = (now: number) => {
+			start ??= now;
+			const t = Math.min(1, (now - start) / SLIDE_MS);
+			row.scrollLeft = from + (to - from) * cubicOut(t);
+			if (t < 1) sliding = requestAnimationFrame(step);
+		};
+		sliding = requestAnimationFrame(step);
 	}
 
 	// After a tap the line goes straight to that section, without stopping at those passed by
@@ -57,6 +75,7 @@
 		for (const a of nav?.children ?? []) resize.observe(a);
 		return () => {
 			cancelAnimationFrame(frame);
+			cancelAnimationFrame(sliding);
 			clearTimeout(arrived);
 			resize.disconnect();
 		};
@@ -86,6 +105,7 @@
 >
 	<nav
 		bind:this={nav}
+		onpointerdown={() => cancelAnimationFrame(sliding)}
 		aria-label={label}
 		class="relative flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 sm:px-6"
 		use:edgefade
@@ -104,7 +124,7 @@
 		{/each}
 		{#if mark}<span
 				aria-hidden="true"
-				class="absolute bottom-0 left-0 h-0.5 rounded-full bg-accent transition-[translate,width] duration-250 ease-out motion-reduce:transition-none"
+				class="absolute bottom-0 left-0 h-0.5 rounded-full bg-accent transition-[translate,width] duration-300 ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none"
 				style:width="{mark.width}px"
 				style:translate="{mark.left}px 0"
 			></span>{/if}

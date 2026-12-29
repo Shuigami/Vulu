@@ -14,13 +14,17 @@ const FLICK = 0.6; // px/ms
 // again after the keyboard was closed, scrolls the page past the bottom of the layout viewport,
 // where fixed elements (the sheet, its veil) are not drawn: the page shows under the keyboard.
 // What iOS still shows below the layout viewport (behind the keyboard's floating bar) is the
-// page's background: the root and the body take the sheet's colour meanwhile (under the veil,
-// the difference does not show).
+// page's background: the root and the body take the sheet's colour, but only once a field is used
+// (no keyboard before that), and gradually: at the opening it would show through the veil as a flash.
 let locks = 0;
 let lockedAt = 0;
-function lockPage(color: string) {
-	document.documentElement.style.backgroundColor = color;
-	document.body.style.backgroundColor = color;
+function tintPage(color: string) {
+	for (const { style } of [document.documentElement, document.body]) {
+		style.transition = 'background-color 200ms';
+		style.backgroundColor = color;
+	}
+}
+function lockPage() {
 	if (locks++ > 0) return;
 	lockedAt = scrollY;
 	const body = document.body.style;
@@ -33,8 +37,9 @@ function unlockPage() {
 	if (--locks > 0) return;
 	locks = 0;
 	const body = document.body.style;
-	body.position = body.top = body.left = body.right = body.overflow = body.backgroundColor = '';
-	document.documentElement.style.backgroundColor = '';
+	body.position = body.top = body.left = body.right = body.overflow = '';
+	for (const { style } of [document.documentElement, document.body])
+		style.transition = style.backgroundColor = '';
 	scrollTo({ top: lockedAt, behavior: 'instant' });
 }
 
@@ -154,12 +159,23 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 	}
 	aboveKeyboard();
 	let locked = false;
+	/** A field of the sheet has the focus: its keyboard is up, or about to be. */
+	function tint() {
+		const field = document.activeElement;
+		if (
+			locked &&
+			field?.matches('input:not([type="checkbox"], [type="radio"]), textarea') &&
+			dialog.contains(field)
+		)
+			tintPage(getComputedStyle(dialog).backgroundColor);
+	}
 	function followOpen() {
 		const lock = dialog.open && matchMedia(PHONE).matches;
 		if (lock === locked) return;
 		locked = lock;
-		if (lock) lockPage(getComputedStyle(dialog).backgroundColor);
+		if (lock) lockPage();
 		else unlockPage();
+		tint();
 	}
 	const openObserver = new MutationObserver(followOpen);
 	openObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
@@ -167,6 +183,7 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 	vv?.addEventListener('resize', remeasure);
 	vv?.addEventListener('scroll', remeasure);
 	dialog.addEventListener('focusin', remeasure);
+	dialog.addEventListener('focusin', tint);
 	dialog.addEventListener('focusout', remeasure);
 
 	dialog.addEventListener('pointerdown', onDown);
@@ -183,6 +200,7 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 			vv?.removeEventListener('resize', remeasure);
 			vv?.removeEventListener('scroll', remeasure);
 			dialog.removeEventListener('focusin', remeasure);
+			dialog.removeEventListener('focusin', tint);
 			dialog.removeEventListener('focusout', remeasure);
 			dialog.removeEventListener('pointerdown', onDown);
 			dialog.removeEventListener('pointermove', onMove);

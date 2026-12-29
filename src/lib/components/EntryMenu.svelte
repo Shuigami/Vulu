@@ -3,6 +3,7 @@
 	import { BELL_OFF, type EntryStatus } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { workMenu } from '#lib/work-menu.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -29,7 +30,7 @@
 		muted?: boolean;
 		/** The mute item's words, off then on ("Not for me" on a work not in the library, #176). */
 		muteLabels?: [string, string];
-		/** "Add to a list", offered when given. */
+		/** "Add to a list", offered when given: opens `workMenu.lists`, over the menu's veil. */
 		onlists?: () => void;
 		/** Signed out (#151): only this sign-in link and "Open". */
 		signIn?: string;
@@ -77,6 +78,12 @@
 	let pos = $state<{ left: number; top: number; above: boolean } | null>(null);
 	let shown = $state(false);
 	let closing = $state(false);
+	// The lists' sheet is open over the menu: the actions leave, the veil stays and serves both
+	// (two veils crossing would flash)
+	let held = $state(false);
+	$effect(() => {
+		if (held && !workMenu.lists) dismiss();
+	});
 	// Only a press that starts outside closes: the finger lifting after the long press that
 	// opened the menu also clicks outside
 	let downOutside = false;
@@ -164,7 +171,7 @@
 </script>
 
 <!-- The page scrolling behind would leave the menu away from its card -->
-<svelte:window onscrollcapture={() => dismiss()} />
+<svelte:window onscrollcapture={() => held || dismiss()} />
 
 <!-- A full-screen modal: a veil with the pressed card cut out, and the menu floating under the
      card (above it near the bottom of the screen). Escape and a press outside close it. -->
@@ -174,6 +181,7 @@
 	class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
 	class:shown
 	class:closing
+	class:held
 	onpointerdown={(e) => {
 		pressed = true;
 		downOutside = outside(e);
@@ -290,8 +298,8 @@
 					class="{item} text-ink"
 					style:--i={choices.length}
 					onclick={() => {
-						dismiss();
 						onlists();
+						held = true;
 					}}
 				>
 					<svg
@@ -411,7 +419,8 @@
 		opacity: 1;
 		transform: none;
 	}
-	.closing .entry-menu {
+	.closing .entry-menu,
+	.held .entry-menu {
 		opacity: 0;
 		transform: scale(0.95);
 		transition:

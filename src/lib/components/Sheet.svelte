@@ -9,10 +9,12 @@
 	type Props = {
 		title: string;
 		onclose: () => void;
+		/** False: something below already veils the page (the long press menu). */
+		veil?: boolean;
 		/** `close` closes the sheet from inside. */
 		children: Snippet<[() => void]>;
 	};
-	let { title, onclose, children }: Props = $props();
+	let { title, onclose, veil = true, children }: Props = $props();
 
 	const id = $props.id();
 	let dialog = $state<HTMLDialogElement>();
@@ -26,7 +28,9 @@
 	aria-labelledby={id}
 	{onclose}
 	onclick={(e) => e.target === dialog && close()}
-	class="sheet border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
+	class="sheet border-line bg-surface p-0 text-ink shadow-xl {veil
+		? 'backdrop:bg-black/60'
+		: 'backdrop:bg-transparent'} max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:m-0 max-md:w-full max-md:max-w-none max-md:rounded-t-[26px] max-md:border-t md:m-auto md:w-[26rem] md:rounded-2xl md:border"
 >
 	<div
 		class="flex flex-col px-4 pt-2.5 pb-[var(--sheet-pb,calc(1.375rem+env(safe-area-inset-bottom)))]"
@@ -57,8 +61,6 @@
 </dialog>
 
 <style>
-	/* The veil fades in rather than falling at once: opened from the long press menu, whose own
-	   veil is still fading out, it would flash black */
 	.sheet[open] {
 		animation: sheet-in 220ms ease-out;
 	}

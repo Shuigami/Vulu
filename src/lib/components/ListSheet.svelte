@@ -71,6 +71,7 @@
 
 <Sheet
 	title={m.entryMenu.lists}
+	veil={false}
 	onclose={() => {
 		onclose();
 		if (changed) void invalidateAll();
