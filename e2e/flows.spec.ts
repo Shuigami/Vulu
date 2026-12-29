@@ -289,11 +289,22 @@ test.describe('on iOS', () => {
 		const mediaId = await seedMedia('movie', title, 1);
 		await seedInProgress(user.id, mediaId);
 		await page.goto('/library');
-		// iOS only shows its picture of the page when its entry is on "auto"
+		// Hydrated: the haptic switches are in
+		await expect(page.locator('[data-haptic-overlay]').first()).toBeAttached();
+		// iOS only shows its picture of the page when its entry is on "auto" as it is left
 		const restoration = () => page.evaluate(() => history.scrollRestoration);
-		await expect.poll(restoration).toBe('auto');
+		await page.evaluate(() => {
+			const push = history.pushState;
+			history.pushState = function (...args) {
+				(window as unknown as { leftOn: string }).leftOn = history.scrollRestoration;
+				return push.apply(this, args);
+			};
+		});
 		await page.locator(`main a[href="/media/${mediaId}"]`).first().click();
 		await expect(page.getByRole('heading', { name: title })).toBeVisible();
+		expect(await page.evaluate(() => (window as unknown as { leftOn: string }).leftOn)).toBe(
+			'auto'
+		);
 		await expect.poll(restoration).toBe('auto');
 
 		await page.evaluate(() => {
