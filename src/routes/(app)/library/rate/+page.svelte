@@ -60,9 +60,9 @@
 
 <svelte:head><title>{m.rateAll.title} · Vulu</title></svelte:head>
 
-<div class="mx-auto flex max-w-md flex-col items-center gap-5 text-center">
+<div class="mx-auto flex max-w-md flex-col items-center gap-3 text-center sm:gap-5">
 	<div class="flex w-full items-center justify-between gap-3">
-		<h1 class="h2">{m.rateAll.title}</h1>
+		<h1 class="text-left h2 max-sm:text-xl">{m.rateAll.title}</h1>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
 		<a href={library} class="btn-ghost text-sm">{m.rateAll.stop}</a>
 	</div>
@@ -71,7 +71,12 @@
 			{m.rateAll.progress(at + 1, Math.min(total, works.length))}
 		</p>
 		{#key work.mediaId}
-			<Poster src={work.posterUrl} title={work.title} type={work.type} class="w-44 rounded-2xl" />
+			<Poster
+				src={work.posterUrl}
+				title={work.title}
+				type={work.type}
+				class="w-30 rounded-2xl sm:w-44"
+			/>
 			<div class="flex flex-col items-center gap-1.5">
 				<a
 					href={resolve('/(app)/media/[id]', { id: String(work.mediaId) })}

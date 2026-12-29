@@ -494,21 +494,7 @@
 								href="{resolve('library/rate')}{data.type ? `?type=${data.type}` : ''}"
 								class="btn-accent min-h-9 text-sm">{m.rateAll.start}</a
 							>
-						{:else if savedView}
-							<form method="post" action="?/deleteView" use:enhance>
-								<input type="hidden" name="name" value={savedView.name} />
-								<button
-									class="cursor-pointer text-sm font-semibold text-muted hover:text-ink"
-									aria-label={m.library.deleteViewNamed(savedView.name)}
-									>{m.library.deleteView}</button
-								>
-							</form>
-						{:else if filterQuery}
-							<button
-								type="button"
-								class="cursor-pointer truncate text-sm font-semibold text-accent-ink hover:underline"
-								onclick={() => (naming = true)}>{m.library.saveView}</button
-							>
+						{:else}{@render viewControls()}
 						{/if}
 					</div>
 				{/if}
@@ -826,6 +812,7 @@
 			<p class="text-muted">{m.rateAll.nothing}</p>
 		{:else if narrowed || data.type || data.status || data.favorite || data.muted || data.unrated || data.page > 1}
 			<p class="text-muted">{m.library.noMatch}</p>
+			<div class="-mt-4">{@render viewControls()}</div>
 		{:else}
 			<StartHere title={m.library.empty} />
 		{/if}
@@ -916,6 +903,24 @@
 		{/snippet}
 	</Sheet>
 {/if}
+
+{#snippet viewControls()}
+	{#if savedView}
+		<form method="post" action="?/deleteView" use:enhance>
+			<input type="hidden" name="name" value={savedView.name} />
+			<button
+				class="cursor-pointer text-sm font-semibold text-muted hover:text-ink"
+				aria-label={m.library.deleteViewNamed(savedView.name)}>{m.library.deleteView}</button
+			>
+		</form>
+	{:else if filterQuery}
+		<button
+			type="button"
+			class="cursor-pointer truncate text-sm font-semibold text-accent-ink hover:underline"
+			onclick={() => (naming = true)}>{m.library.saveView}</button
+		>
+	{/if}
+{/snippet}
 
 {#snippet undoButton(e: (typeof data.entries)[number])}
 	<button
