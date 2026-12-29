@@ -100,7 +100,9 @@
 	// A finger or a mouse opened it: the focus goes to the menu, no action looks chosen already
 	let keys = $derived(keyboard);
 	const focusFirst = () =>
-		(keys ? panel?.querySelector<HTMLElement>('[data-item]') : panel)?.focus();
+		(keys ? panel?.querySelector<HTMLElement>('[data-item]') : panel)?.focus({
+			preventScroll: true
+		});
 
 	onMount(() => {
 		if (!dialog) return;

@@ -1405,3 +1405,38 @@ test('several +1 in a row stay on the same card of the home row', async ({ page 
 	await page.reload();
 	await expect(cards.first()).toContainText(first);
 });
+
+test('lifting the finger after a long press never picks what opened under it', async ({
+	browser
+}) => {
+	const context = await browser.newContext({
+		viewport: { width: 390, height: 664 },
+		isMobile: true,
+		hasTouch: true
+	});
+	const page = await context.newPage();
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `E2E Lift ${unique()}`, 10);
+	await seedInProgress(user.id, id);
+	await page.goto('/library');
+	const card = page.locator(`a[href="/media/${id}"]`).first();
+	await expect(card).toBeVisible();
+	// Near the bottom of the poster: the menu has no room but over it
+	const box = (await card.boundingBox())!;
+	const at = { x: box.x + 60, y: Math.min(box.y + box.height, 560) - 20 };
+	const cdp = await context.newCDPSession(page);
+	const touch = (type: 'touchStart' | 'touchEnd') =>
+		cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [at] : [] });
+	await touch('touchStart');
+	const menu = page.getByRole('dialog', { name: /^Status of/ });
+	await expect(menu.getByRole('button', { name: 'Paused' })).toBeVisible();
+	await expect
+		.poll(() => page.evaluate((p) => !!document.elementFromPoint(p.x, p.y)?.closest('button'), at))
+		.toBe(true);
+	await touch('touchEnd');
+	await page.waitForTimeout(400);
+	await expect(menu).toBeVisible();
+	await menu.getByRole('button', { name: 'Paused' }).tap();
+	await expect(menu).toBeHidden();
+	await context.close();
+});
