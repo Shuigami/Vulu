@@ -1444,36 +1444,46 @@ test('lifting the finger after a long press never picks what opened under it', a
 	await context.close();
 });
 
-test('back on a page, the posters already shown are there at once', async ({ page }) => {
-	const poster = `https://image.tmdb.org/t/p/w342/e2e-${unique()}.jpg`;
+test('back on the home page, the posters already shown are there at once', async ({ page }) => {
 	const body = await readFile('static/icons/icon-192.png');
 	await page.route('https://image.tmdb.org/**', (route) =>
 		route.fulfill({ body, contentType: 'image/png' })
 	);
 	const user = await signUp(page);
-	const id = await seedMedia('movie', `E2E Back ${unique()}`, 1);
-	await seedPoster(id, poster);
-	await seedInProgress(user.id, id);
-	await page.goto('/library');
-	const image = page.locator(`main img[src="${poster}"]`);
-	await expect(image).toHaveCSS('opacity', '1');
-	await page.locator(`main a[href="/media/${id}"]`).first().click();
-	await expect(page).toHaveURL(`/media/${id}`);
-	// Every frame from the return on: the poster is never seen fading in
-	await page.evaluate((src) => {
+	const ids: number[] = [];
+	for (let n = 1; n <= 5; n++) {
+		const id = await seedMedia('movie', `E2E Back ${n} ${unique()}`, 1);
+		await seedPoster(id, `https://image.tmdb.org/t/p/w342/e2e-${id}.jpg`);
+		await seedPlanned(user.id, id);
+		ids.push(id);
+	}
+	await page.goto('/');
+	const shelf = page.getByRole('region', { name: 'Your planned list' });
+	await shelf.scrollIntoViewIfNeeded();
+	const posters = shelf.locator('img[data-poster]');
+	await expect(posters).toHaveCount(5);
+	for (let n = 0; n < 5; n++) await expect(posters.nth(n)).toHaveCSS('opacity', '1');
+	await shelf.locator(`a[href="/media/${ids[0]}"]`).click();
+	await expect(page).toHaveURL(`/media/${ids[0]}`);
+	await expect(shelf).toBeHidden();
+	// Every frame from the return on: the posters are never missing nor fading in
+	await page.evaluate(() => {
 		const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
 		const look = () => {
-			const img = document.querySelector<HTMLElement>(
-				`main img[src="${src}"]:not([data-poster-main])`
-			);
-			if (img) seen.push(getComputedStyle(img).opacity);
+			const row = document.querySelector('section[aria-labelledby="planned"]');
+			if (row)
+				seen.push(
+					[...row.querySelectorAll('img[data-poster]')]
+						.map((img) => getComputedStyle(img).opacity)
+						.join(' ')
+				);
 			requestAnimationFrame(look);
 		};
 		look();
-	}, poster);
+	});
 	await page.goBack();
-	await expect(image).toBeVisible();
-	await page.waitForTimeout(300);
+	await expect(posters).toHaveCount(5);
+	await page.waitForTimeout(500);
 	const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-	expect(new Set(seen)).toEqual(new Set(['1']));
+	expect([...new Set(seen)]).toEqual(['1 1 1 1 1']);
 });
