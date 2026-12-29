@@ -809,6 +809,7 @@ test('a long press on any work opens its status menu, or adds it (#151)', async 
 	await sheet.getByRole('button', { name: 'Create' }).click();
 	await expect(sheet.getByRole('checkbox', { name: 'E2E holidays' })).toBeChecked();
 	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(add).toBeHidden();
 	// Opened again, the list is still ticked, and nothing in the menu looked chosen
 	await page.locator(`a[href="/media/${bookId}"]`).click({ button: 'right' });
 	await expect(add.locator('[data-item]:focus')).toHaveCount(0);

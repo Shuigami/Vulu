@@ -45,6 +45,7 @@
 	}
 
 	// After a tap the line goes straight to that section, without stopping at those passed by
+	let widths = '';
 	let heading = false;
 	let arrived: ReturnType<typeof setTimeout> | undefined;
 	function onscroll() {
@@ -74,12 +75,16 @@
 		void items;
 		follow();
 		// The labels' widths change with the font, the screen and the language
-		const resize = new ResizeObserver(() => place(false));
+		// (observing calls back at once: only a real change moves the row, or it would cut a slide)
+		const resize = new ResizeObserver(() => {
+			const now = [nav, ...(nav?.querySelectorAll('a') ?? [])].map((e) => e?.clientWidth).join();
+			if (now !== widths) place(widths !== '' && now.split(',')[0] === widths.split(',')[0]);
+			widths = now;
+		});
 		for (const a of nav?.children ?? []) resize.observe(a);
 		return () => {
 			cancelAnimationFrame(frame);
 			cancelAnimationFrame(sliding);
-			clearTimeout(arrived);
 			resize.disconnect();
 		};
 	});
