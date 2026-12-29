@@ -378,6 +378,12 @@ export default {
 				: `${n} changes made offline could not be saved`
 	},
 	tonight: {
+		side: 'Watch or read',
+		watch: 'Watch',
+		read: 'Read',
+		pages: (n: number) => (n === 1 ? '1 page' : `${n} pages`),
+		chapters: (n: number) => (n === 1 ? '1 chapter' : `${n} chapters`),
+		other: 'Something else',
 		title: 'Tonight',
 		time: 'Time available',
 		minutes: (n: number): string => (n === 30 ? '30 min' : n === 60 ? '1 h' : '2 h+'),

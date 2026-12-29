@@ -356,6 +356,12 @@ const fr: Messages = {
 				: `${n} changements faits hors ligne n'ont pas pu être enregistrés`
 	},
 	tonight: {
+		side: 'À voir ou à lire',
+		watch: 'À voir',
+		read: 'À lire',
+		pages: (n) => `${n} ${s(n, 'page', 'pages')}`,
+		chapters: (n) => `${n} ${s(n, 'chapitre', 'chapitres')}`,
+		other: 'Autre idée',
 		title: 'Ce soir',
 		time: 'Temps disponible',
 		minutes: (n: number) => (n === 30 ? '30 min' : n === 60 ? '1 h' : '2 h et +'),

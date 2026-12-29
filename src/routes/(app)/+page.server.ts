@@ -1,7 +1,10 @@
 import { error, fail } from '@sveltejs/kit';
 import { db, getBoss } from '#lib/server/app.ts';
 import {
+	pickReading,
 	pickTonight,
+	readingCandidates,
+	TONIGHT_PICKS,
 	TONIGHT_MINUTES,
 	tonightCandidates,
 	type TonightPick
@@ -136,6 +139,24 @@ function groupWeek(
 	}));
 }
 
+type Picks = Record<number, TonightPick[]>;
+/** "Tonight" for each time choice, to watch and to read; a side is null when it has nothing. */
+async function tonightPicks(userId: string) {
+	const [watch, read] = await Promise.all([
+		tonightCandidates(db, userId),
+		readingCandidates(db, userId)
+	]);
+	const each = (pick: (minutes: number) => TonightPick[]): Picks | null => {
+		const picks = Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pick(n)]));
+		return Object.values(picks).some((p) => p.length) ? picks : null;
+	};
+	const sides = {
+		watch: each((n) => pickTonight(watch, n, TONIGHT_PICKS)),
+		read: each((n) => pickReading(read, n))
+	};
+	return sides.watch || sides.read ? sides : null;
+}
+
 export const load: PageServerLoad = async ({ locals }) => {
 	// Signed-out visitors only get the discovery shelves
 	const userId = locals.user?.id;
@@ -179,11 +200,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			popularOnVulu(db, userId ?? ANONYMOUS_ID),
 			popularLists(db),
 			// "Tonight" (#134): the picks for each time choice, from one read of the library
-			userId
-				? tonightCandidates(db, userId).then((c): Record<number, TonightPick[]> =>
-						Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pickTonight(c, n)]))
-					)
-				: ({} as Record<number, TonightPick[]>),
+			userId ? tonightPicks(userId) : null,
 			userId ? plannedShelf(db, userId, locals.locale) : [],
 			userId ? latestImport(db, userId) : null
 		]);
@@ -234,7 +251,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.sort((a, b) => Number(b.ready) - Number(a.ready) || a.i - b.i)
 			.map(({ e }) => e),
 		week: groupWeek(upcoming, locals.locale),
-		tonight: Object.values(tonight).some((p) => p.length) ? tonight : null
+		tonight
 	};
 };
 

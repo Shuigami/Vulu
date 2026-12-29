@@ -3,7 +3,13 @@ import { inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
 import { episodes, libraryEntries, media, users } from './db/schema';
-import { pickTonight, tonightCandidates, type TonightCandidate } from './tonight';
+import {
+	pickReading,
+	pickTonight,
+	tonightCandidates,
+	type ReadingCandidate,
+	type TonightCandidate
+} from './tonight';
 
 const c = (over: Partial<TonightCandidate>): TonightCandidate => ({
 	entryId: 1,
@@ -38,6 +44,36 @@ describe('pickTonight', () => {
 		]);
 		expect(picks.every((p) => p.minutes <= 45)).toBe(true);
 		expect(pickTonight(list, 20)).toEqual([]);
+	});
+});
+
+describe('pickReading', () => {
+	const b = (over: Partial<ReadingCandidate>): ReadingCandidate => ({
+		entryId: 1,
+		mediaId: 1,
+		type: 'book',
+		title: 'x',
+		posterUrl: null,
+		status: 'in_progress',
+		progress: 0,
+		total: null,
+		bookUnit: null,
+		...over
+	});
+	it('counts the pages or chapters that fit, never past the end, in progress first', () => {
+		const list = [
+			b({ entryId: 1, status: 'planned', total: 300 }),
+			b({ entryId: 2, type: 'manga', progress: 98, total: 100 }),
+			b({ entryId: 3, bookUnit: 'chapters' }),
+			b({ entryId: 4, progress: 50, total: 50 })
+		];
+		expect(pickReading(list, 60).map((p) => [p.entryId, p.unit, p.count, p.minutes])).toEqual([
+			[2, 'chapter', 2, 12],
+			[3, 'chapter', 3, 60],
+			[1, 'page', 40, 60]
+		]);
+		// "2 h+" is two hours of reading, not four
+		expect(pickReading(list, 240).at(-1)?.count).toBe(80);
 	});
 });
 

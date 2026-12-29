@@ -2,6 +2,8 @@ import { titleSql } from './titles';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from './db/index.ts';
 import { libraryEntries, media } from './db/schema.ts';
+import { entryPosterSql, entryTotalSql } from './library';
+import type { MediaType } from '../labels';
 
 /**
  * "Tonight" (#134): what fits the evening's time, from the member's own library. In-progress and
@@ -32,12 +34,14 @@ export type TonightCandidate = {
 export type TonightPick = {
 	entryId: number;
 	mediaId: number;
-	type: TonightCandidate['type'];
+	type: MediaType;
+	/** Reading: what `count` counts. */
+	unit?: 'page' | 'chapter';
 	title: string;
 	posterUrl: string | null;
 	status: TonightCandidate['status'];
 	progress: number;
-	/** Episodes that fit (1 for a movie). */
+	/** Episodes, chapters or pages that fit (1 for a movie). */
 	count: number;
 	minutes: number;
 };
@@ -88,6 +92,79 @@ export function pickTonight(candidates: TonightCandidate[], minutes: number, lim
 			void order;
 			return pick;
 		});
+}
+
+/** Works offered per time: three shown, the others behind "Something else". */
+export const TONIGHT_PICKS = 12;
+
+/** Typical reading times, in minutes: no source gives any. */
+const READING = { page: 1.5, manga: 6, chapter: 20 } as const;
+/** Nobody plans a four hour read: "2 h+" means two. */
+const READING_MAX = 120;
+
+export type ReadingCandidate = {
+	entryId: number;
+	mediaId: number;
+	type: 'manga' | 'book';
+	title: string;
+	posterUrl: string | null;
+	status: 'in_progress' | 'planned';
+	progress: number;
+	total: number | null;
+	bookUnit: string | null;
+};
+
+/** "Tonight", to read: how many chapters or pages fit, works in progress first. */
+export function pickReading(
+	candidates: ReadingCandidate[],
+	minutes: number,
+	limit = TONIGHT_PICKS
+): TonightPick[] {
+	const time = Math.min(minutes, READING_MAX);
+	return candidates
+		.flatMap(({ total, bookUnit, ...c }) => {
+			const unit =
+				c.type === 'manga' || bookUnit === 'chapters' ? ('chapter' as const) : ('page' as const);
+			const each =
+				unit === 'page' ? READING.page : READING[c.type === 'manga' ? 'manga' : 'chapter'];
+			const left = total ? total - c.progress : Infinity;
+			const count = Math.min(Math.floor(time / each), left);
+			return count > 0 ? [{ ...c, unit, count, minutes: Math.round(count * each) }] : [];
+		})
+		.sort((a, b) => Number(b.status === 'in_progress') - Number(a.status === 'in_progress'))
+		.slice(0, limit);
+}
+
+/** Books and manga in progress or planned, most recently touched first. */
+export async function readingCandidates(db: Db, userId: string): Promise<ReadingCandidate[]> {
+	const rows = await db
+		.select({
+			entryId: libraryEntries.id,
+			mediaId: media.id,
+			type: media.type,
+			title: titleSql(),
+			posterUrl: entryPosterSql,
+			status: libraryEntries.status,
+			progress: libraryEntries.progress,
+			total: entryTotalSql,
+			bookUnit: libraryEntries.bookUnit
+		})
+		.from(libraryEntries)
+		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+		.where(
+			and(
+				eq(libraryEntries.userId, userId),
+				inArray(libraryEntries.status, ['in_progress', 'planned']),
+				inArray(media.type, ['manga', 'book']),
+				eq(libraryEntries.notInterested, false)
+			)
+		)
+		.orderBy(
+			sql`${libraryEntries.status} = 'in_progress' desc`,
+			sql`${libraryEntries.updatedAt} desc`
+		)
+		.limit(40);
+	return rows as ReadingCandidate[];
 }
 
 /** The member's candidates, most recently touched first, with the next aired episodes. */
