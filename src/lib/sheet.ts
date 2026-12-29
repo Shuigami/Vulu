@@ -14,13 +14,17 @@ const FLICK = 0.6; // px/ms
 // again after the keyboard was closed, scrolls the page past the bottom of the layout viewport,
 // where fixed elements (the sheet, its veil) are not drawn: the page shows under the keyboard.
 // What iOS still shows below the layout viewport (behind the keyboard's floating bar) is the
-// page's background: the root and the body take the sheet's colour meanwhile (under the veil,
-// the difference does not show).
+// page's background: the root and the body take the sheet's colour, but only once a field is used
+// (no keyboard before that), and gradually: at the opening it would show through the veil as a flash.
 let locks = 0;
 let lockedAt = 0;
-function lockPage(color: string) {
-	document.documentElement.style.backgroundColor = color;
-	document.body.style.backgroundColor = color;
+function tintPage(color: string) {
+	for (const { style } of [document.documentElement, document.body]) {
+		style.transition = 'background-color 200ms';
+		style.backgroundColor = color;
+	}
+}
+function lockPage() {
 	if (locks++ > 0) return;
 	lockedAt = scrollY;
 	const body = document.body.style;
@@ -33,12 +37,22 @@ function unlockPage() {
 	if (--locks > 0) return;
 	locks = 0;
 	const body = document.body.style;
-	body.position = body.top = body.left = body.right = body.overflow = body.backgroundColor = '';
-	document.documentElement.style.backgroundColor = '';
+	body.position = body.top = body.left = body.right = body.overflow = '';
+	for (const { style } of [document.documentElement, document.body])
+		style.transition = style.backgroundColor = '';
 	scrollTo({ top: lockedAt, behavior: 'instant' });
 }
 
-export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boolean } = {}) {
+type SheetOptions = {
+	expandable?: boolean;
+	/**
+	 * The page is only fixed in place once a field is used; until then the finger just cannot move
+	 * it. Fixing a scrolled page can show for a frame on iOS, where nothing darker covers it.
+	 */
+	lateLock?: boolean;
+};
+
+export function sheetdrag(dialog: HTMLDialogElement, options: SheetOptions = {}) {
 	let start: { y: number; at: number; id: number } | null = null;
 	let dy = 0;
 	let up = 0;
@@ -154,12 +168,28 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 	}
 	aboveKeyboard();
 	let locked = false;
+	/** A field of the sheet has the focus: its keyboard is up, or about to be. */
+	function typing() {
+		const field = document.activeElement;
+		return (
+			!!field?.matches('input:not([type="checkbox"], [type="radio"]), textarea') &&
+			dialog.contains(field)
+		);
+	}
 	function followOpen() {
-		const lock = dialog.open && matchMedia(PHONE).matches;
-		if (lock === locked) return;
-		locked = lock;
-		if (lock) lockPage(getComputedStyle(dialog).backgroundColor);
-		else unlockPage();
+		const lock =
+			dialog.open && matchMedia(PHONE).matches && (locked || !options.lateLock || typing());
+		if (lock !== locked) {
+			locked = lock;
+			if (lock) lockPage();
+			else unlockPage();
+		}
+		if (locked && typing()) tintPage(getComputedStyle(dialog).backgroundColor);
+	}
+	/** Only a list that has more to show takes the finger's move. */
+	function holdPage(e: TouchEvent) {
+		const list = (e.target as Element).closest('[data-sheet-scroll]');
+		if (!(list && list.scrollHeight > list.clientHeight) && e.cancelable) e.preventDefault();
 	}
 	const openObserver = new MutationObserver(followOpen);
 	openObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
@@ -167,6 +197,8 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 	vv?.addEventListener('resize', remeasure);
 	vv?.addEventListener('scroll', remeasure);
 	dialog.addEventListener('focusin', remeasure);
+	dialog.addEventListener('focusin', followOpen);
+	if (options.lateLock) dialog.addEventListener('touchmove', holdPage, { passive: false });
 	dialog.addEventListener('focusout', remeasure);
 
 	dialog.addEventListener('pointerdown', onDown);
@@ -183,6 +215,8 @@ export function sheetdrag(dialog: HTMLDialogElement, options: { expandable?: boo
 			vv?.removeEventListener('resize', remeasure);
 			vv?.removeEventListener('scroll', remeasure);
 			dialog.removeEventListener('focusin', remeasure);
+			dialog.removeEventListener('focusin', followOpen);
+			dialog.removeEventListener('touchmove', holdPage);
 			dialog.removeEventListener('focusout', remeasure);
 			dialog.removeEventListener('pointerdown', onDown);
 			dialog.removeEventListener('pointermove', onMove);

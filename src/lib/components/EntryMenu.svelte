@@ -3,6 +3,7 @@
 	import { BELL_OFF, type EntryStatus } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { workMenu } from '#lib/work-menu.svelte.ts';
 
 	const m = $derived(i18n.m);
 
@@ -16,6 +17,8 @@
 		type?: string;
 		/** The pressed card: left clear of the veil, the menu floats right under it (or above). */
 		anchor: Rect;
+		/** Opened from the keyboard: the first action takes the focus, and shows it. */
+		keyboard?: boolean;
 		/** The work's page ("Ouvrir la fiche"). */
 		href?: string;
 		/** Asked before "Terminé" (e.g. "Les épisodes 16 à 28 seront comptés comme vus."). */
@@ -27,6 +30,9 @@
 		muted?: boolean;
 		/** The mute item's words, off then on ("Not for me" on a work not in the library, #176). */
 		muteLabels?: [string, string];
+		/** "Add to a list", offered when given: opens `workMenu.lists`
+		 *  over the menu's veil; called with "soon" as the menu opens, to ask for them early. */
+		onlists?: (when: 'soon' | 'now') => void;
 		/** Signed out (#151): only this sign-in link and "Open". */
 		signIn?: string;
 		onclose: () => void;
@@ -36,6 +42,7 @@
 		status,
 		type,
 		anchor,
+		keyboard = false,
 		href,
 		confirmComplete = null,
 		onselect,
@@ -43,6 +50,7 @@
 		muted = false,
 		muteLabels,
 		signIn,
+		onlists,
 		onclose
 	}: Props = $props();
 
@@ -71,14 +79,29 @@
 	let pos = $state<{ left: number; top: number; above: boolean } | null>(null);
 	let shown = $state(false);
 	let closing = $state(false);
+	// The lists' sheet is open over the menu: the actions leave, the veil stays and serves both
+	// (two veils crossing would flash)
+	let held = $state(false);
+	$effect(() => {
+		if (held && !workMenu.lists) dismiss();
+	});
 	// Only a press that starts outside closes: the finger lifting after the long press that
 	// opened the menu also clicks outside
 	let downOutside = false;
+	// Same for the actions: where the menu had to open under the finger, its lifting is no choice
+	let pressed = false;
+	function onlyAfterPress(e: MouseEvent) {
+		// `detail` is 0 for a click from the keyboard
+		if (pressed || e.detail === 0) return;
+		e.preventDefault();
+		e.stopPropagation();
+	}
 
 	/** Below the card if it fits, else above, else wherever it stays on screen. */
 	function place() {
 		if (!panel) return;
-		const { width, height } = panel.getBoundingClientRect();
+		// Its own size: the box is still scaled down before it grows
+		const { offsetWidth: width, offsetHeight: height } = panel;
 		const below = anchor.bottom + GAP;
 		const above = anchor.top - GAP - height;
 		const fitsBelow = below + height <= innerHeight - MARGIN;
@@ -90,10 +113,16 @@
 			above: !fitsBelow && above >= MARGIN
 		};
 	}
-	const focusFirst = () => panel?.querySelector<HTMLElement>('[data-item]')?.focus();
+	// A finger or a mouse opened it: the focus goes to the menu, no action looks chosen already
+	let keys = $derived(keyboard);
+	const focusFirst = () =>
+		(keys ? panel?.querySelector<HTMLElement>('[data-item]') : panel)?.focus({
+			preventScroll: true
+		});
 
 	onMount(() => {
 		if (!dialog) return;
+		onlists?.('soon');
 		dialog.showModal();
 		place();
 		// Hidden until placed, so nothing could take the focus yet
@@ -127,13 +156,14 @@
 
 	// Up and down arrows move between the actions
 	function onkeydown(e: KeyboardEvent) {
+		keys = true;
 		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
 		const items = [...(panel?.querySelectorAll<HTMLElement>('[data-item]') ?? [])];
 		if (!items.length) return;
 		e.preventDefault();
 		const i = items.indexOf(document.activeElement as HTMLElement);
-		const step = e.key === 'ArrowDown' ? 1 : -1;
-		items[(i + step + items.length) % items.length].focus();
+		if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
+		else items[i > 0 ? i - 1 : items.length - 1].focus();
 	}
 	const outside = (e: Event) =>
 		e.target === dialog || (e.target as Element).hasAttribute('data-hole');
@@ -143,7 +173,7 @@
 </script>
 
 <!-- The page scrolling behind would leave the menu away from its card -->
-<svelte:window onscrollcapture={() => dismiss()} />
+<svelte:window onscrollcapture={() => held || dismiss()} />
 
 <!-- A full-screen modal: a veil with the pressed card cut out, and the menu floating under the
      card (above it near the bottom of the screen). Escape and a press outside close it. -->
@@ -153,7 +183,12 @@
 	class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
 	class:shown
 	class:closing
-	onpointerdown={(e) => (downOutside = outside(e))}
+	class:held
+	onpointerdown={(e) => {
+		pressed = true;
+		downOutside = outside(e);
+	}}
+	onclickcapture={onlyAfterPress}
 	onclick={(e) => {
 		if (downOutside && outside(e)) dismiss();
 		downOutside = false;
@@ -176,7 +211,8 @@
 	></div>
 	<div
 		bind:this={panel}
-		class="entry-menu absolute w-62 rounded-[18px] border border-line bg-surface p-1.5 text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06),0_18px_48px_-12px_rgb(0_0_0/0.35)]"
+		tabindex="-1"
+		class="entry-menu absolute w-62 rounded-[18px] border border-line bg-surface p-1.5 text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06),0_18px_48px_-12px_rgb(0_0_0/0.35)] outline-none"
 		class:above={pos?.above}
 		style:left={pos ? `${pos.left}px` : null}
 		style:top={pos ? `${pos.top}px` : null}
@@ -256,13 +292,39 @@
 					{statusName(m, s, type)}
 				</button>
 			{/each}
-			{#if onmute}
-				<div class="mx-3 my-1.5 h-px bg-line"></div>
+			{#if onlists || onmute}<div class="mx-3 my-1.5 h-px bg-line"></div>{/if}
+			{#if onlists}
 				<button
 					type="button"
 					data-item
 					class="{item} text-ink"
 					style:--i={choices.length}
+					onclick={() => {
+						onlists('now');
+						held = true;
+					}}
+				>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="text-muted"><path d="M4 6h12M4 12h8M4 18h8M18 12v8M14 16h8" /></svg
+					>
+					{m.entryMenu.lists}
+				</button>
+			{/if}
+			{#if onmute}
+				<button
+					type="button"
+					data-item
+					class="{item} text-ink"
+					style:--i={choices.length + (onlists ? 1 : 0)}
 					onclick={() => {
 						dismiss();
 						onmute();
@@ -294,7 +356,9 @@
 					{href}
 					data-item
 					class="{item} font-normal text-muted"
-					style:--i={Math.max(choices.length, signIn ? 1 : 0) + (onmute ? 1 : 0)}
+					style:--i={Math.max(choices.length, signIn ? 1 : 0) +
+						(onmute ? 1 : 0) +
+						(onlists ? 1 : 0)}
 					onclick={() => dialog?.close()}
 				>
 					<svg
@@ -357,7 +421,8 @@
 		opacity: 1;
 		transform: none;
 	}
-	.closing .entry-menu {
+	.closing .entry-menu,
+	.held .entry-menu {
 		opacity: 0;
 		transform: scale(0.95);
 		transition:

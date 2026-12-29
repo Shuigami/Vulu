@@ -15,6 +15,7 @@ import {
 	moveInList,
 	type ListSort,
 	parseListInput,
+	placeInList,
 	removeFromList,
 	updateList
 } from '#lib/server/lists.ts';
@@ -66,16 +67,20 @@ export const actions: Actions = {
 			mediaId
 		);
 	},
-	// Ranked lists (#78): one rank up or down
+	// Ranked lists (#78): one rank up or down, or to a given rank
 	move: async ({ params, request, locals, url }) => {
 		const form = await request.formData();
 		const mediaId = Number(form.get('mediaId'));
 		if (!Number.isInteger(mediaId)) return fail(400);
 		const id = parseId(params.id, locals.locale);
-		if (
-			!(await moveInList(db, requireUser(locals, url).id, id, mediaId, form.get('up') === 'true'))
-		)
-			error(404);
+		const userId = requireUser(locals, url).id;
+		// The arrows, else a rank: typed, or where the work was dropped
+		const rank = Number(form.get('rank'));
+		if (!form.has('up') && (!Number.isInteger(rank) || rank < 1)) return fail(400);
+		const moved = form.has('up')
+			? await moveInList(db, userId, id, mediaId, form.get('up') === 'true')
+			: await placeInList(db, userId, id, mediaId, rank);
+		if (!moved) error(404);
 	},
 	like: async ({ params, request, locals, url }) => {
 		const like = (await request.formData()).get('like') === 'true';

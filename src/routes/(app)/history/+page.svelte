@@ -218,7 +218,7 @@
 		<div class="scroll-row" use:edgefade>
 			{#each periods as p (p)}
 				<a
-					href={href({ period: p })}
+					href={href({ period: !f.day && f.period === p ? 'all' : p })}
 					class={!f.day && f.period === p ? 'chip-on' : 'chip'}
 					aria-current={!f.day && f.period === p ? 'page' : undefined}
 					data-sveltekit-reset="false">{periodLabel(p)}</a

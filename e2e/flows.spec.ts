@@ -1,4 +1,5 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import {
 	seedIsbn,
@@ -9,7 +10,9 @@ import {
 	seedMaker,
 	seedColor,
 	seedPlanned,
+	seedPoster,
 	seedProgress,
+	seedRankedList,
 	signUp,
 	startQueues,
 	unique
@@ -35,7 +38,7 @@ test('signing up lands on the home page, signed in', async ({ page }) => {
 	await page.getByRole('button', { name: 'Create my account' }).click();
 	// A new library starts with the quick start (#130)
 	await expect(page).toHaveURL('/start', { timeout: 15_000 });
-	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What do you follow?' })).toBeVisible();
 });
 
 test('a work found by the search is added to the library', async ({ page }) => {
@@ -44,6 +47,16 @@ test('a work found by the search is added to the library', async ({ page }) => {
 	const id = await seedMedia('book', title, 300);
 	await page.goto(`/search?q=${encodeURIComponent(title)}`);
 	await page.getByRole('button', { name: `Add ${title} to my library` }).click();
+	// The results stay: "+" becomes the status, which a tap changes
+	const status = page.getByRole('button', { name: `Change the status of ${title}` });
+	await expect(status).toHaveText(/Plan to read/);
+	await status.click();
+	await page
+		.getByRole('dialog', { name: title })
+		.getByRole('button', { name: 'In progress' })
+		.click();
+	await expect(status).toHaveText(/In progress/);
+	await page.getByRole('link', { name: title }).click();
 	await expect(page).toHaveURL(`/media/${id}`);
 	await page.goto('/library');
 	await expect(page.getByText(title).first()).toBeVisible();
@@ -61,12 +74,22 @@ test('+1 on a library entry moves its progress and keeps it', async ({ page }) =
 	await saved;
 	await page.reload();
 	await expect(page.getByText('1/10 episodes')).toBeVisible();
+	// Two +1 in a row, then both taken back in place
+	await page.getByRole('button', { name: `+1 for ${title}` }).click();
+	await expect(page.getByRole('button', { name: `Undo the last +1 on ${title}` })).toBeVisible();
+	await page.getByRole('button', { name: `+1 for ${title}` }).click();
+	await expect(page.getByText('3/10 episodes')).toBeVisible();
+	await page.getByRole('button', { name: `Undo the last +1 on ${title}` }).click();
+	await expect(page.getByText('1/10 episodes')).toBeVisible();
+	await page.reload();
+	await expect(page.getByText('1/10 episodes')).toBeVisible();
 });
 
 test('a Goodreads export is uploaded and its import queued', async ({ page }) => {
 	await signUp(page);
 	await page.goto('/import');
-	const form = page.locator('form[action="?/goodreads"]');
+	await page.getByRole('link', { name: 'Goodreads' }).click();
+	const form = page.locator('form[action$="/goodreads"]');
 	await form.locator('input[type=file]').setInputFiles({
 		name: 'goodreads_library_export.csv',
 		mimeType: 'text/csv',
@@ -150,8 +173,11 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	await expect(pill).toHaveText(/^\s*187 \/ 300/);
 
 	// Undone for a few seconds
+	// Shown at once, sent once the change it takes back is saved
+	const undone = page.waitForResponse((r) => r.url().includes('?/unplace'));
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(pill).toHaveText(/^\s*0 \/ 300/);
+	await undone;
 	await page.reload();
 	await expect(pill).toHaveText(/^\s*0 \/ 300/);
 
@@ -253,6 +279,60 @@ test.describe('on iOS', () => {
 	});
 	test.beforeEach(async ({ page }) => {
 		await page.addInitScript(() => delete (Navigator.prototype as { vibrate?: unknown }).vibrate);
+	});
+
+	test('the back swipe brings the previous page back without a transition of its own', async ({
+		page
+	}) => {
+		const user = await signUp(page);
+		const title = `Movie ${unique()}`;
+		const mediaId = await seedMedia('movie', title, 1);
+		await seedInProgress(user.id, mediaId);
+		await page.goto('/library');
+		// Hydrated: the haptic switches are in
+		await expect(page.locator('[data-haptic-overlay]').first()).toBeAttached();
+		// iOS only shows its picture of the page when its entry is on "auto" as it is left
+		const restoration = () => page.evaluate(() => history.scrollRestoration);
+		await page.evaluate(() => {
+			const push = history.pushState;
+			history.pushState = function (...args) {
+				(window as unknown as { leftOn: string }).leftOn = history.scrollRestoration;
+				return push.apply(this, args);
+			};
+		});
+		await page.locator(`main a[href="/media/${mediaId}"]`).first().click();
+		await expect(page.getByRole('heading', { name: title })).toBeVisible();
+		expect(await page.evaluate(() => (window as unknown as { leftOn: string }).leftOn)).toBe(
+			'auto'
+		);
+		await expect.poll(restoration).toBe('auto');
+
+		await page.evaluate(() => {
+			const w = window as unknown as { transitions: number };
+			w.transitions = 0;
+			const start = document.startViewTransition.bind(document);
+			document.startViewTransition = (...args) => (w.transitions++, start(...args));
+		});
+		// The finger lands on the edge: the previous page is asked for before the swipe ends
+		const touch = (type: string) =>
+			page.evaluate((type) => {
+				const target = document.body;
+				const at = new Touch({ identifier: 1, target, clientX: 4, clientY: 300 });
+				const touches = type === 'touchstart' ? [at] : [];
+				target.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
+			}, type);
+		const asked = page.waitForRequest((r) => r.url().includes('/library/__data.json'));
+		await touch('touchstart');
+		await asked;
+		expect(page.url()).toContain(`/media/${mediaId}`);
+		await touch('touchcancel');
+		await page.goBack();
+		await expect(page.locator(`main a[href="/media/${mediaId}"]`).first()).toBeVisible();
+		await expect(page.locator('html')).not.toHaveAttribute('data-swiped-back');
+		expect(
+			await page.evaluate(() => (window as unknown as { transitions: number }).transitions)
+		).toBe(0);
+		await expect.poll(restoration).toBe('auto');
 	});
 
 	test('the haptic switches do not submit the tracking card again', async ({ page }) => {
@@ -425,6 +505,9 @@ test('the quick start adds a seen work and a wanted one (#130)', async ({ page, 
 	}
 	await signUp(page);
 	await page.goto('/start');
+	// Only the types picked first
+	await page.getByRole('checkbox', { name: 'Movies' }).check();
+	await page.getByRole('button', { name: 'Start', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
 	if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/start.png` });
 	const first = await page.locator('article h2').textContent();
@@ -717,7 +800,7 @@ test.describe('before the JavaScript has loaded (#147)', () => {
 		await page.getByRole('button', { name: 'Create my account' }).click();
 		// Without JavaScript the page waits for the provider suggestions (no worker in tests)
 		await expect(page).toHaveURL('/start', { timeout: 20_000 });
-		await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'What do you follow?' })).toBeVisible();
 
 		await context.clearCookies();
 		await page.goto('/login?redirectTo=/library');
@@ -773,7 +856,28 @@ test('a long press on any work opens its status menu, or adds it (#151)', async 
 	await expect(add).toContainText('Add to the library as');
 	await add.getByRole('button', { name: 'Plan to read' }).click();
 	await expect(add).toBeHidden();
-	await expect(page.getByText('In your library')).toBeVisible();
+	await expect(page.getByRole('button', { name: `Change the status of ${book}` })).toHaveText(
+		/Plan to read/
+	);
+
+	// "Add to a list" creates one with the work in it, and takes it out again
+	await page.locator(`a[href="/media/${bookId}"]`).click({ button: 'right' });
+	await add.getByRole('button', { name: 'Add to a list' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Add to a list' });
+	await sheet.getByRole('textbox', { name: 'New list' }).fill('E2E holidays');
+	await sheet.getByRole('button', { name: 'Create' }).click();
+	await expect(sheet.getByRole('checkbox', { name: 'E2E holidays' })).toBeChecked();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(add).toBeHidden();
+	// Opened again, the list is still ticked, and nothing in the menu looked chosen
+	await page.locator(`a[href="/media/${bookId}"]`).click({ button: 'right' });
+	await expect(add.locator('[data-item]:focus')).toHaveCount(0);
+	await add.getByRole('button', { name: 'Add to a list' }).click();
+	await expect(sheet.getByRole('checkbox', { name: 'E2E holidays' })).toBeChecked();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await page.goto('/lists');
+	await page.getByRole('link', { name: /E2E holidays/ }).click();
+	await expect(page.getByText(book).first()).toBeVisible();
 });
 
 test('signed out, the work menu offers to sign in (#151)', async ({ page }) => {
@@ -870,7 +974,10 @@ test('a book switched to chapters mid-read keeps its place, and +1 reads a chapt
 	await expect(page.locator('[data-place]')).toHaveText('Chapter 6');
 
 	await page.goto('/');
-	await page.getByRole('button', { name: `+1 chapter for ${title}` }).click();
+	await page
+		.getByRole('region', { name: 'Continue' })
+		.getByRole('button', { name: `+1 chapter for ${title}` })
+		.click();
 	await expect(page.getByRole('button', { name: `Set the progress of ${title}` })).toContainText(
 		'7 / 12'
 	);
@@ -1119,4 +1226,357 @@ test('a slow list slips into its home shelf without moving the cards on screen',
 	} finally {
 		await queues.stop();
 	}
+});
+
+test('the calendar lists what came out this week, marked seen and undone in place', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Late ${unique()}`;
+	const id = await seedMedia('tv', title, 4);
+	await seedEpisodes(id, 1, 2);
+	await seedInProgress(user.id, id);
+	await page.goto('/calendar');
+	await expect(page.getByRole('heading', { name: 'Out this week, not seen yet' })).toBeVisible();
+	await page.getByRole('button', { name: `Mark ${title} S1E1 as seen` }).click();
+	await page.getByRole('button', { name: `Undo the last +1 on ${title}` }).click();
+	await page.getByRole('button', { name: `Mark ${title} S1E1 as seen` }).click();
+	await expect(page.getByRole('button', { name: `Undo the last +1 on ${title}` })).toBeVisible();
+	await page.reload();
+	await expect(page.getByText(title)).toHaveCount(0);
+});
+
+test('the library loads on while scrolling, and "select all" covers what is not loaded', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	for (let i = 0; i < 65; i++)
+		await seedPlanned(user.id, await seedMedia('movie', `E2E Many ${i} ${run}`, 1));
+	await page.goto('/library?type=movie');
+	const cards = page.locator('main a[href^="/media/"]');
+	await expect(cards).toHaveCount(60);
+	await cards.last().scrollIntoViewIfNeeded();
+	await expect(cards).toHaveCount(65);
+	// Back from a work: the whole list is still there
+	await cards.last().click();
+	await expect(page).toHaveURL(/\/media\/\d+/);
+	await page.goBack();
+	await expect(cards).toHaveCount(65);
+
+	await page.goto('/library');
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Select all (65)' }).check();
+	const bar = page.getByRole('toolbar');
+	await bar.getByRole('combobox', { name: 'Status' }).selectOption('paused');
+	await bar.getByRole('button', { name: 'Apply' }).first().click();
+	await expect(bar).toBeHidden();
+	await page.goto('/library?status=paused');
+	await expect(page.getByRole('link', { name: 'Paused 65' })).toBeVisible();
+});
+
+test('library filters are saved as a view, and unrated works are rated one by one', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	const titles = [`E2E First ${run}`, `E2E Second ${run}`];
+	for (const t of titles) await seedPlanned(user.id, await seedMedia('movie', t, 1));
+	await page.goto('/library?type=movie&status=planned');
+	await page.getByRole('button', { name: 'Save this filter' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Save this filter' });
+	await sheet.getByRole('textbox').fill('Film night');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	const views = page.getByRole('navigation', { name: 'Saved views' });
+	await expect(views.getByRole('link', { name: 'Film night' })).toBeVisible();
+	await page.goto('/library');
+	await views.getByRole('link', { name: 'Film night' }).click();
+	await expect(page).toHaveURL('/library?type=movie&status=planned');
+	// What is on is taken off by a second tap
+	await views.getByRole('link', { name: 'Film night' }).click();
+	await expect(page).toHaveURL('/library');
+	const types = page.getByRole('navigation', { name: 'Filter by type' });
+	await types.getByRole('link', { name: 'Movies' }).click();
+	await expect(page).toHaveURL('/library?type=movie');
+	await types.getByRole('link', { name: 'Movies' }).click();
+	await expect(page).toHaveURL('/library');
+	await views.getByRole('link', { name: 'Film night' }).click();
+	await expect(page).toHaveURL('/library?type=movie&status=planned');
+
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Select all (2)' }).check();
+	await page.getByRole('combobox', { name: 'Status' }).selectOption('completed');
+	await page.getByRole('button', { name: 'Apply' }).first().click();
+	await page.getByRole('button', { name: 'Delete the view “Film night”' }).click();
+	await expect(views).toBeHidden();
+
+	await page.goto('/library');
+	await page.getByRole('link', { name: 'Not rated 2' }).click();
+	await page.getByRole('link', { name: 'Rate one by one' }).click();
+	await expect(page.getByText('1 of 2')).toBeVisible();
+	await page.getByRole('button', { name: '4 stars out of 5', exact: true }).click();
+	await expect(page.getByText('2 of 2')).toBeVisible();
+	await page.getByRole('button', { name: 'Skip' }).click();
+	await expect(page.getByText('1 work rated')).toBeVisible();
+	await page.goto('/library?unrated');
+	await expect(page.getByRole('link', { name: 'Not rated 1' })).toBeVisible();
+});
+
+test('a ranked list is reordered by its grip, or by typing a rank', async ({ page }) => {
+	const user = await signUp(page);
+	const run = unique();
+	const names = ['A', 'B', 'C'].map((n) => `E2E Rank ${n} ${run}`);
+	const list = await seedRankedList(
+		user.id,
+		await Promise.all(names.map((t) => seedMedia('movie', t, 1)))
+	);
+	await page.goto(`/lists/${list}`);
+	const ranks = async () =>
+		(await page.locator('main ol li a p:first-child').allTextContents()).map(
+			(t) => t.split(' ')[2]
+		);
+	expect(await ranks()).toEqual(['A', 'B', 'C']);
+	const grip = (n: number) => page.locator('[data-grip]').nth(n);
+	const saved = () =>
+		page.waitForResponse((r) => r.url().includes('?/move') && r.ok(), { timeout: 3000 });
+	await expect(async () => {
+		// The page is hydrated once a drag takes
+		const [from, to] = [await grip(0).boundingBox(), await grip(2).boundingBox()];
+		const done = saved();
+		await page.mouse.move(from!.x + 8, from!.y + 8);
+		await page.mouse.down();
+		await page.mouse.move(to!.x + 8, to!.y + 8, { steps: 8 });
+		await page.mouse.up();
+		await done;
+	}).toPass();
+	await expect.poll(ranks).toEqual(['B', 'C', 'A']);
+	const typed = saved();
+	await page.getByRole('spinbutton', { name: `Rank of ${names[0]}` }).fill('1');
+	await page.keyboard.press('Tab');
+	await typed;
+	await page.reload();
+	expect(await ranks()).toEqual(['A', 'B', 'C']);
+});
+
+test('the media page keeps its sections at hand while scrolling', async ({ page }) => {
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `E2E Sections ${unique()}`, 30);
+	await seedEpisodes(id, 30);
+	await seedProgress(user.id, await seedInProgress(user.id, id), 3);
+	await page.goto(`/media/${id}`);
+	const nav = page.getByRole('navigation', { name: 'Sections of the page' });
+	const journal = nav.getByRole('link', { name: 'Journal' });
+	await journal.click();
+	await expect(journal).toHaveAttribute('aria-current', 'true');
+	await expect(nav).toBeInViewport();
+	await expect(page).toHaveURL(`/media/${id}`);
+});
+
+test('"Seen" on a release notification marks what it announced, no more', async ({ page }) => {
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `E2E Push ${unique()}`, 10);
+	await seedEpisodes(id, 10);
+	const entryId = await seedInProgress(user.id, id);
+	// What the service worker posts when the button is tapped
+	const seen = (to: number) =>
+		page.evaluate(
+			async (body) => {
+				const res = await fetch('/entry/seen', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify(body)
+				});
+				return res.status;
+			},
+			{ entryId, to, count: 1 }
+		);
+	await page.goto('/lists');
+	expect(await seen(1)).toBe(200);
+	expect(await seen(5)).toBe(409);
+	expect(await seen(2)).toBe(200);
+	await page.goto('/library');
+	await expect(page.locator(`a[href="/media/${id}"]`).first()).toContainText('2');
+});
+
+test('the bell tells about a new follower until it is opened', async ({ page, browser }) => {
+	const me = await signUp(page);
+	const other = await (await browser.newContext()).newPage();
+	const fan = await signUp(other);
+	await other.goto(`/u/${me.username}`);
+	await other.getByRole('button', { name: 'Follow', exact: true }).click();
+	await expect(other.getByRole('button', { name: 'Following' })).toBeVisible();
+	await other.context().close();
+
+	await page.goto('/library');
+	await page.getByRole('link', { name: 'Notifications, 1 new' }).click();
+	await expect(page.getByRole('link', { name: `${fan.username} follows you` })).toBeVisible();
+	await expect(page.getByText('New', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible();
+	await page.goto('/settings/notifications');
+	const saved = page.waitForResponse((r) => r.url().includes('?/social') && r.ok());
+	await page.getByRole('checkbox', { name: 'New followers' }).uncheck();
+	await saved;
+	await page.goto('/notifications');
+	await expect(page.getByText('Nothing yet.')).toBeVisible();
+});
+
+test('the calendar has a private address other apps follow, until it is turned off', async ({
+	page,
+	browser
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Agenda ${unique()}`;
+	const id = await seedMedia('tv', title, 3);
+	await seedEpisodes(id, 1, 2);
+	await seedInProgress(user.id, id);
+	await page.goto('/settings/notifications');
+	await page.getByRole('button', { name: 'Create my address' }).click();
+	const address = await page
+		.getByRole('textbox', { name: 'Address of your calendar' })
+		.inputValue();
+	const anonymous = await browser.newContext();
+	const feed = await anonymous.request.get(address);
+	expect(feed.headers()['content-type']).toContain('text/calendar');
+	expect(await feed.text()).toContain(`SUMMARY:${title}`);
+	await page.getByRole('button', { name: 'Turn it off' }).click();
+	await expect(page.getByRole('button', { name: 'Create my address' })).toBeVisible();
+	expect((await anonymous.request.get(address)).status()).toBe(404);
+	await anonymous.close();
+});
+
+test('several +1 in a row stay on the same card of the home row', async ({ page }) => {
+	// Compressed, the preview server would hold the page back until its last list (no worker here)
+	await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
+	const user = await signUp(page);
+	const run = unique();
+	const [first, second] = [`E2E Row A ${run}`, `E2E Row B ${run}`];
+	const id = await seedMedia('tv', first, 50);
+	await seedInProgress(user.id, id);
+	await seedInProgress(user.id, await seedMedia('tv', second, 50));
+	await page.goto('/');
+	const cards = page.locator('[data-entry]');
+	await expect(cards.nth(1)).toContainText(first);
+	for (let i = 1; i <= 3; i++) {
+		const saved = page.waitForResponse((r) => r.url().includes('__data.json'));
+		await cards.nth(1).getByRole('button', { name: /^\+1/ }).click();
+		await saved;
+		await expect(cards.nth(1)).toContainText(first);
+	}
+	await expect(cards.nth(1)).toContainText('3');
+	// The next visit puts it first
+	await page.reload();
+	await expect(cards.first()).toContainText(first);
+});
+
+test('lifting the finger after a long press never picks what opened under it', async ({
+	browser
+}) => {
+	const context = await browser.newContext({
+		viewport: { width: 390, height: 664 },
+		isMobile: true,
+		hasTouch: true
+	});
+	const page = await context.newPage();
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `E2E Lift ${unique()}`, 10);
+	await seedInProgress(user.id, id);
+	await page.goto('/library');
+	const card = page.locator(`a[href="/media/${id}"]`).first();
+	await expect(card).toBeVisible();
+	// Near the bottom of the poster: the menu has no room but over it
+	const box = (await card.boundingBox())!;
+	const at = { x: box.x + 60, y: Math.min(box.y + box.height, 560) - 20 };
+	const cdp = await context.newCDPSession(page);
+	const touch = (type: 'touchStart' | 'touchEnd') =>
+		cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [at] : [] });
+	await touch('touchStart');
+	const menu = page.getByRole('dialog', { name: /^Status of/ });
+	await expect(menu.getByRole('button', { name: 'Paused' })).toBeVisible();
+	await expect
+		.poll(() => page.evaluate((p) => !!document.elementFromPoint(p.x, p.y)?.closest('button'), at))
+		.toBe(true);
+	await touch('touchEnd');
+	await page.waitForTimeout(400);
+	await expect(menu).toBeVisible();
+	await menu.getByRole('button', { name: 'Paused' }).tap();
+	await expect(menu).toBeHidden();
+	await context.close();
+});
+
+test('back on the home page, the posters already shown are there at once', async ({ page }) => {
+	// Compressed, the preview server would hold the page back until its last list (no worker here)
+	await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
+	const body = await readFile('static/icons/icon-192.png');
+	await page.route('https://image.tmdb.org/**', (route) =>
+		route.fulfill({ body, contentType: 'image/png' })
+	);
+	const user = await signUp(page);
+	const ids: number[] = [];
+	for (let n = 1; n <= 5; n++) {
+		const id = await seedMedia('movie', `E2E Back ${n} ${unique()}`, 1);
+		await seedPoster(id, `https://image.tmdb.org/t/p/w342/e2e-${id}.jpg`);
+		await seedPlanned(user.id, id);
+		ids.push(id);
+	}
+	await page.goto('/');
+	const shelf = page.getByRole('region', { name: 'Your planned list' });
+	await shelf.scrollIntoViewIfNeeded();
+	const posters = shelf.locator('img[data-poster]');
+	await expect(posters).toHaveCount(5);
+	for (let n = 0; n < 5; n++) await expect(posters.nth(n)).toHaveCSS('opacity', '1');
+	await shelf.locator(`a[href="/media/${ids[0]}"]`).click();
+	await expect(page).toHaveURL(`/media/${ids[0]}`);
+	await expect(shelf).toBeHidden();
+	// Every frame from the return on: the posters are never missing nor fading in
+	await page.evaluate(() => {
+		const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+		const look = () => {
+			const row = document.querySelector('section[aria-labelledby="planned"]');
+			if (row)
+				seen.push(
+					[...row.querySelectorAll('img[data-poster]')]
+						.map((img) => getComputedStyle(img).opacity)
+						.join(' ')
+				);
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+	await page.goBack();
+	await expect(posters).toHaveCount(5);
+	await page.waitForTimeout(500);
+	const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+	expect([...new Set(seen)]).toEqual(['1 1 1 1 1']);
+});
+
+test('a placeholder the page has overtaken does not stay on screen', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `Movie ${unique()}`;
+	const mediaId = await seedMedia('movie', title, 1);
+	await seedInProgress(user.id, mediaId);
+	await page.goto('/library');
+	// The browser is late to run the placeholder's transition: the page arrives before
+	await page.evaluate(() => {
+		const start = document.startViewTransition.bind(document);
+		let first = true;
+		document.startViewTransition = ((update: () => Promise<void>) => {
+			if (!first) return start(update);
+			first = false;
+			const run = new Promise((r) => setTimeout(r, 900)).then(update);
+			(window as unknown as { late: Promise<void> }).late = run;
+			return { ready: run, finished: run, updateCallbackDone: run };
+		}) as typeof document.startViewTransition;
+	});
+	await page.route('**/__data.json*', async (route) => {
+		await new Promise((r) => setTimeout(r, 400));
+		await route.continue();
+	});
+	await page.locator(`main a[href="/media/${mediaId}"]`).first().click();
+	const heading = page.getByRole('heading', { name: title });
+	await expect(heading).toBeVisible();
+	await page.evaluate(() => (window as unknown as { late: Promise<void> }).late);
+	await page.waitForTimeout(200);
+	await expect(heading).toBeVisible();
+	await page.goBack();
+	await expect(page.locator(`main a[href="/media/${mediaId}"]`).first()).toBeVisible();
 });

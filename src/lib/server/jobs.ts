@@ -29,6 +29,7 @@ export const QUEUES = {
 	discover: 'provider-discover',
 	animeFranchises: 'anime-franchises',
 	releaseNotifications: 'release-notifications',
+	releasesOut: 'releases-out',
 	pushTest: 'push-test',
 	mediaColor: 'media-color',
 	mediaCredits: 'media-credits',

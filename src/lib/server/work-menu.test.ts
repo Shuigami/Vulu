@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
-import { activityEvents, libraryEntries, media, users } from './db/schema';
-import { menuEntry, muteWork, setWorkStatus } from './work-menu';
+import { activityEvents, libraryEntries, media, mediaExternalIds, users } from './db/schema';
+import { catalogueId, menuEntry, muteWork, setWorkStatus } from './work-menu';
 
 // Integration: needs a migrated database (pnpm db:up && pnpm db:migrate).
 describe('long press menu on any work (#151)', () => {
@@ -17,6 +17,18 @@ describe('long press menu on any work (#151)', () => {
 		await db.delete(users).where(inArray(users.id, created.users));
 		await db.delete(media).where(inArray(media.id, created.media));
 		await db.$client.end();
+	});
+
+	it('finds a provider result imported since its card was drawn', async () => {
+		const { show } = await setup();
+		const externalId = `tv/${run}`;
+		const at = (q: string) => catalogueId(db, new URLSearchParams(q));
+		expect(await at(`provider=tmdb&externalId=${externalId}`)).toBeNull();
+		await db.insert(mediaExternalIds).values({ mediaId: show, provider: 'tmdb', externalId });
+		expect(await at(`provider=tmdb&externalId=${externalId}`)).toBe(show);
+		expect(await at(`provider=anilist&externalId=${externalId}`)).toBeNull();
+		expect(await at(`media=${show}`)).toBe(show);
+		expect(await at('provider=nope&externalId=1')).toBeNull();
 	});
 
 	let n = 0;

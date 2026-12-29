@@ -1,6 +1,7 @@
 import { isSpoilerMode, type SpoilerMode } from '#lib/labels.ts';
 import { db } from '#lib/server/app.ts';
 import { challengeOf } from '#lib/server/challenges.ts';
+import { countSocial } from '#lib/server/social-notifications.ts';
 import { currentStreak, dayKey } from '#lib/server/stats.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -20,6 +21,8 @@ async function milestones(userId: string) {
 // Browsing is open to signed-out visitors; personal pages and actions call requireUser.
 export const load: LayoutServerLoad = async ({ locals }) => ({
 	milestones: locals.user ? await milestones(locals.user.id) : null,
+	/** The bell: what others did since it was last opened. */
+	socialCount: locals.user ? await countSocial(db, locals.user.id) : 0,
 	user: locals.user && {
 		// Always set: the sign-up hook picks one (src/lib/server/auth)
 		username: locals.user.username!,

@@ -81,6 +81,8 @@ const fr: Messages = {
 		short: (n) => `E${n}`
 	},
 	common: {
+		undo: 'Annuler',
+		undoFailed: 'L’annulation a échoué. Réessaie.',
 		cancel: 'Annuler',
 		save: 'Enregistrer',
 		saved: 'Enregistré',
@@ -299,6 +301,10 @@ const fr: Messages = {
 		quickStart: 'Démarrage rapide'
 	},
 	quickStart: {
+		pick: 'Qu’est-ce que tu suis ?',
+		pickText:
+			'Choisis un ou plusieurs types : on ne te montrera que ceux-là. Sans choix, tout y passe.',
+		go: 'Commencer',
 		title: 'Démarrage rapide',
 		intro:
 			'Dis-nous ce que tu as vu ou lu : glisse à droite si oui, à gauche si non, vers le haut pour le garder pour plus tard, vers le bas si c’est en cours.',
@@ -319,7 +325,7 @@ const fr: Messages = {
 	},
 	empty: {
 		calendarTitle: 'Rien à venir',
-		addAiring: 'Ajouter une série en cours de diffusion',
+		addAiring: 'Ajouter une série en cours',
 		listsTitle: 'Pas encore de liste',
 		listsText: 'Rassemble des œuvres par thème, humeur ou classement, puis partage-les.',
 		createList: 'Créer une liste',
@@ -350,6 +356,12 @@ const fr: Messages = {
 				: `${n} changements faits hors ligne n'ont pas pu être enregistrés`
 	},
 	tonight: {
+		side: 'À voir ou à lire',
+		watch: 'À voir',
+		read: 'À lire',
+		pages: (n) => `${n} ${s(n, 'page', 'pages')}`,
+		chapters: (n) => `${n} ${s(n, 'chapitre', 'chapitres')}`,
+		other: 'Autre idée',
 		title: 'Ce soir',
 		time: 'Temps disponible',
 		minutes: (n: number) => (n === 30 ? '30 min' : n === 60 ? '1 h' : '2 h et +'),
@@ -396,6 +408,10 @@ const fr: Messages = {
 		types: 'Chercher dans'
 	},
 	entryMenu: {
+		lists: 'Ajouter à une liste',
+		listsLoading: 'Chargement de tes listes…',
+		newList: 'Nouvelle liste',
+		createList: 'Créer',
 		label: (title) => `Statut de ${title}`,
 		confirm: 'Marquer comme terminé ?',
 		back: 'Retour',
@@ -532,6 +548,12 @@ const fr: Messages = {
 		personUnavailable: 'Cette page n’a pas pu être chargée. Réessayez dans un instant.'
 	},
 	home: {
+		justDone: (type, n) =>
+			type === 'manga' || type === 'book'
+				? `${n} ${s(n, 'chapitre lu', 'chapitres lus')}`
+				: `${n} ${s(n, 'épisode vu', 'épisodes vus')}`,
+		next: 'Prochain :',
+		undoLabel: (title) => `Annuler le dernier +1 sur ${title}`,
 		today: 'Aujourd’hui',
 		tomorrow: 'Demain',
 		inDays: (n) => `Dans ${n} j`,
@@ -613,7 +635,6 @@ const fr: Messages = {
 		allCalendar: 'Tout le calendrier',
 		episodes: (n) => `${n} épisodes`,
 		seen: 'vus',
-		noWeek: 'Aucun épisode prévu dans les 7 prochains jours.',
 		following: 'Tes abonnements',
 		allActivity: 'Toute l’activité',
 		noActivity:
@@ -659,6 +680,10 @@ const fr: Messages = {
 			'Rien ici pour l’instant. Cherche des membres depuis la barre de recherche et abonne-toi pour voir ce qu’ils regardent et lisent.'
 	},
 	calendar: {
+		late: 'Sortis cette semaine, pas encore vus',
+		seen: 'Vu',
+		markSeen: (title, episode) => `Marquer ${title} ${episode} comme vu`,
+		nothingAhead: (days) => `Rien de prévu dans les ${days} prochains jours.`,
 		days: 'Jours avec des sorties',
 		intro: 'Prochains épisodes et films que tu suis · heure de Paris',
 		view: 'Affichage',
@@ -674,7 +699,31 @@ const fr: Messages = {
 		publicIntro: 'Cette semaine sur Vulu : sorties des œuvres les plus suivies · heure de Paris',
 		publicEmpty: 'Aucune sortie des œuvres les plus suivies cette semaine.'
 	},
+	rateAll: {
+		title: 'Noter tes œuvres terminées',
+		start: 'Noter à la suite',
+		stop: 'Arrêter',
+		skip: 'Passer',
+		previous: 'Précédente',
+		progress: (n, total) => `${n} sur ${total}`,
+		finished: (n) => `${n} ${s(n, 'œuvre notée', 'œuvres notées')}`,
+		nothing: 'Toutes tes œuvres terminées ont une note.',
+		more: 'Œuvres suivantes',
+		failed: 'La note n’a pas pu être enregistrée, réessaie'
+	},
 	library: {
+		views: 'Vues enregistrées',
+		saveView: 'Enregistrer ce filtre',
+		saveViewHint: 'Il apparaîtra en premier parmi les filtres.',
+		viewName: 'Nom, par exemple « Livres courts à lire »',
+		saveViewAction: 'Enregistrer',
+		deleteView: 'Supprimer cette vue',
+		deleteViewNamed: (name) => `Supprimer la vue « ${name} »`,
+		viewFailed: 'La vue n’a pas pu être enregistrée (12 au maximum).',
+		unrated: 'Sans note',
+		more: 'Charger la suite',
+		loadingMore: 'Chargement…',
+		moreFailed: 'La bibliothèque n’a pas pu être lue, réessaie',
 		byType: 'Filtrer par type',
 		all: 'Tous',
 		favorites: 'Favoris',
@@ -720,7 +769,7 @@ const fr: Messages = {
 		select: 'Sélectionner',
 		selectWork: (title) => `Sélectionner ${title}`,
 		selected: (n) => `${n} ${n > 1 ? 'sélectionnées' : 'sélectionnée'}`,
-		selectAll: 'Tout sélectionner',
+		selectAll: (n) => `Tout sélectionner (${n})`,
 		setStatus: 'Changer le statut',
 		addToList: 'Ajouter à une liste',
 		apply: 'Appliquer',
@@ -748,6 +797,9 @@ const fr: Messages = {
 			'Suis des séries et des anime : leurs prochains épisodes arrivent ici, avec un rappel le jour de la sortie.'
 	},
 	lists: {
+		rankOf: (title) => `Rang de ${title}`,
+		drag: 'Glisse pour réordonner',
+		moveFailed: 'L’ordre n’a pas pu être enregistré, réessaie',
 		ranked: 'Classée',
 		rankedHelp: 'numérotée dans l’ordre de la liste, comme un top 10',
 		moveUp: (title: string) => `Monter ${title}`,
@@ -856,7 +908,50 @@ const fr: Messages = {
 			all: { title: 'Touche-à-tout', text: 'Tu ne choisis pas : tu prends tout.' }
 		}
 	},
+	bell: {
+		title: 'Notifications',
+		count: (n) => `Notifications, ${n} ${s(n, 'nouvelle', 'nouvelles')}`,
+		fresh: 'Nouveau',
+		empty:
+			'Rien pour l’instant. Les nouveaux abonnés, commentaires, réactions et j’aime apparaîtront ici.',
+		find: 'Voir le fil d’activité',
+		did: (kind, n) =>
+			({
+				follow: n === 1 ? 'te suit' : 'te suivent',
+				comment: n === 1 ? 'a commenté ton activité sur' : 'ont commenté ton activité sur',
+				reaction: n === 1 ? 'a réagi à ton activité sur' : 'ont réagi à ton activité sur',
+				list_like: n === 1 ? 'aime ta liste' : 'aiment ta liste',
+				review_like: n === 1 ? 'aime ton avis sur' : 'aiment ton avis sur'
+			})[kind],
+		settings: 'Ce que font les autres',
+		settingsHelp: 'Affiché sous la cloche, jamais envoyé par e-mail.',
+		kinds: {
+			follow: 'Nouveaux abonnés',
+			comment: 'Commentaires sur mon activité',
+			reaction: 'Réactions à mon activité',
+			list_like: 'J’aime sur mes listes',
+			review_like: 'J’aime sur mes avis'
+		}
+	},
+	ical: {
+		name: 'Sorties Vulu',
+		title: 'Dans ton agenda',
+		help: 'Une adresse privée que Google Agenda, le Calendrier d’Apple ou une autre appli peut suivre : tes sorties y apparaissent et restent à jour.',
+		link: 'Ajouter à mon agenda',
+		address: 'Adresse de ton calendrier',
+		copy: 'Copier l’adresse',
+		copied: 'Copiée',
+		open: 'Ouvrir dans mon appli d’agenda',
+		google: 'Ajouter à Google Agenda',
+		secret:
+			'Toute personne qui a cette adresse voit tes prochaines sorties. Google peut mettre plusieurs heures à afficher un changement.',
+		renew: 'Changer l’adresse',
+		remove: 'Désactiver',
+		create: 'Créer mon adresse'
+	},
 	notify: {
+		seen: 'Vu',
+		justOut: (episode) => `${episode} vient de sortir`,
 		at: (time) => `, à ${time}`,
 		two: (a, b) => `${a} et ${b}`,
 		more: (first, n) => `${first} et ${n} ${s(n, 'autre', 'autres')}`,
@@ -1008,6 +1103,11 @@ const fr: Messages = {
 			`Défi ${year} : ${done} ${s(done, 'œuvre terminée', 'œuvres terminées')} sur ${goal}`
 	},
 	search: {
+		tryOriginal:
+			'Vérifie l’orthographe, ou essaie le titre original : certaines œuvres ne sont connues que par lui.',
+		everywhere: 'Chercher dans tous les types',
+		reword: 'Modifier la recherche',
+		scan: 'Scanner le code-barres d’un livre',
 		volumes: (n: number) => `${n} tomes`,
 		importFailed: 'L’ajout a échoué, réessaie dans un instant.',
 		notAtProvider: 'Cette œuvre est introuvable chez le fournisseur.',
@@ -1023,6 +1123,10 @@ const fr: Messages = {
 		none: (q) => `Aucun résultat pour « ${q} ».`
 	},
 	settings: {
+		timing: 'Quand prévenir',
+		timingHelp:
+			'Sans heure connue, une sortie est annoncée le matin. Les e-mails arrivent toujours le matin.',
+		timings: { morning: 'Le matin, à 8 h (Paris)', release: 'Dès la sortie' },
 		// Sections (#186)
 		sections: {
 			profile: 'Profil',
@@ -1148,7 +1252,7 @@ const fr: Messages = {
 		badBookUnit: 'Unité de lecture inconnue.',
 		notifications: 'Notifications de sorties',
 		notificationsHelp:
-			'Chaque matin, les épisodes du jour des séries et anime que tu suis (à voir, en cours ou en pause).',
+			'Les épisodes et films qui sortent parmi les œuvres que tu suis (à voir, en cours ou en pause).',
 		byEmail: 'Par e-mail',
 		emailHelp: (email) => `Un e-mail à ${email} les jours où quelque chose sort.`,
 		device: 'Sur cet appareil',
@@ -1186,6 +1290,55 @@ const fr: Messages = {
 			'Enregistrée sur ton compte : elle s’applique aussi aux e-mails et aux notifications.'
 	},
 	imports: {
+		looking: 'Recherche d’œuvres proches…',
+		maybe: (title) => `Œuvres qui peuvent être ${title}`,
+		noMatch: 'Rien de proche de ce titre.',
+		otherTitle: 'Un autre titre',
+		ignore: 'Ignorer',
+		more: (n) => `En voir plus (encore ${n})`,
+		matchFailed: 'Cette ligne n’a pas pu être rattachée. Réessaie.',
+		homeLeft: (n) => `${n} ${s(n, 'titre', 'titres')} à vérifier`,
+		homeDismiss: 'Masquer ce message',
+		whereFrom: 'D’où viens-tu ?',
+		otherSource: 'Un autre service',
+		holds: {
+			anilist: 'Anime et mangas',
+			goodreads: 'Livres',
+			letterboxd: 'Films',
+			mal: 'Anime et mangas',
+			trakt: 'Films et séries',
+			tvtime: 'Séries et films'
+		},
+		steps: {
+			anilist: ['Vérifie que ton profil AniList est public.', 'Écris ton pseudo ci-dessous.'],
+			goodreads: [
+				'Sur Goodreads, ouvre Mes livres, puis Import and export.',
+				'Touche Export Library et télécharge le fichier CSV.',
+				'Envoie-le ici.'
+			],
+			letterboxd: [
+				'Sur Letterboxd, ouvre Settings, puis Import & Export.',
+				'Touche Export your data et télécharge le fichier ZIP.',
+				'Envoie-le ici, tel quel : films vus, notes, journal et watchlist.'
+			],
+			mal: [
+				'Sur MyAnimeList, ouvre ton profil, puis Export.',
+				'Télécharge ta liste d’anime ou de mangas (une à la fois).',
+				'Envoie le fichier .xml.gz ici, tel quel.'
+			],
+			trakt: [
+				'Vérifie que ton profil Trakt est public, ou connecte-toi plus bas.',
+				'Écris ton pseudo.'
+			],
+			tvtime: [
+				'Retrouve l’archive de données personnelles envoyée par TV Time (fichier ZIP).',
+				'Envoie-la ici, telle quelle : séries, épisodes vus, films et watchlist.'
+			]
+		},
+		homeRunning: (source) => `Import depuis ${source} en cours`,
+		homeDone: (source) => `Import ${source} terminé`,
+		homeFailed: (source) => `L’import ${source} a échoué`,
+		homeDetails: 'Voir le détail',
 		errors: {
 			goodreadsColumns: 'Ce fichier ne ressemble pas à un export Goodreads (colonnes manquantes).',
 			malFormat: 'Ce fichier ne ressemble pas à un export MyAnimeList.',
@@ -1231,20 +1384,10 @@ const fr: Messages = {
 		},
 		intro: 'Les œuvres déjà présentes dans ta bibliothèque Vulu ne sont pas modifiées.',
 		started: 'Import lancé.',
-		anilistHelp: 'Anime et mangas de ton profil public.',
 		anilistUser: 'Pseudo AniList',
 		from: (source) => `Importer depuis ${source}`,
-		goodreadsHelp:
-			'Sur Goodreads : Mes livres, puis Import and export, puis Export Library. Envoie le fichier CSV obtenu.',
 		csvFile: 'Fichier CSV',
-		letterboxdHelp:
-			'Sur Letterboxd : Settings, puis Import & Export, puis Export your data. Envoie le fichier ZIP obtenu (ou ses fichiers CSV). Films vus, notes, journal et watchlist.',
-		tvtimeHelp:
-			'Le fichier ZIP de tes données personnelles envoyé par TV Time (ou ses fichiers CSV tracking-prod-records). Séries, épisodes vus, films et watchlist.',
 		exportFile: 'Fichier d’export',
-		malHelp:
-			'Sur MyAnimeList : profil, puis Export. Envoie le fichier .xml.gz (anime ou manga, un à la fois).',
-		traktHelp: 'Films et séries vus, notes et watchlist.',
 		traktUser: 'Pseudo Trakt (profil public)',
 		traktPrivate: 'Profil privé : connecte-toi à Trakt pour l’importer.',
 		traktConnect: 'Se connecter à Trakt',
@@ -1256,7 +1399,7 @@ const fr: Messages = {
 		summary: (added, kept, unmatched, total) =>
 			`${added} ajoutée(s), ${kept} déjà présente(s), ${unmatched} non retrouvée(s) sur ${total}.`,
 		failed: 'L’import a échoué. Réessaie plus tard.',
-		unmatched: (n) => `Œuvres non retrouvées (${n}) : à ajouter à la main`,
+		unmatched: (n) => `Œuvres non retrouvées (${n}) : choisis la bonne`,
 		search: 'chercher'
 	},
 	integrations: {
@@ -1295,6 +1438,8 @@ const fr: Messages = {
 		regenerate: 'Générer une nouvelle URL'
 	},
 	media: {
+		sections: 'Sections de la fiche',
+		firstList: 'La mettre dans une liste à toi',
 		scoreRange: (scale) => `La note doit être comprise entre 0 et ${scale}.`,
 		badProgress: 'Progression invalide.',
 		badDate: 'Date invalide.',

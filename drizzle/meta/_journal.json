@@ -204,6 +204,34 @@
       "when": 1798416667629,
       "tag": "0028_book_places",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798551097779,
+      "tag": "0029_library_views",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798551614665,
+      "tag": "0030_release_timing",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798551745967,
+      "tag": "0031_social_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798552157457,
+      "tag": "0032_calendar_token",
+      "breakpoints": true
     }
   ]
 }

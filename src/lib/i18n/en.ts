@@ -1,3 +1,4 @@
+import type { SocialKind } from '../social-kinds';
 // English messages: the reference dictionary (fr.ts must have the same shape).
 const s = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
@@ -93,6 +94,8 @@ export default {
 		short: (n: number) => `E${n}`
 	},
 	common: {
+		undo: 'Undo',
+		undoFailed: 'This could not be undone. Try again.',
 		cancel: 'Cancel',
 		save: 'Save',
 		saved: 'Saved',
@@ -322,6 +325,9 @@ export default {
 		quickStart: 'Quick start'
 	},
 	quickStart: {
+		pick: 'What do you follow?',
+		pickText: 'Pick one or more types: we only show you those. Nothing picked shows everything.',
+		go: 'Start',
 		title: 'Quick start',
 		intro:
 			'Tell us what you have seen or read: swipe right if you have, left if not, up to keep it for later, down if it is in progress.',
@@ -373,6 +379,12 @@ export default {
 				: `${n} changes made offline could not be saved`
 	},
 	tonight: {
+		side: 'Watch or read',
+		watch: 'Watch',
+		read: 'Read',
+		pages: (n: number) => (n === 1 ? '1 page' : `${n} pages`),
+		chapters: (n: number) => (n === 1 ? '1 chapter' : `${n} chapters`),
+		other: 'Something else',
 		title: 'Tonight',
 		time: 'Time available',
 		minutes: (n: number): string => (n === 30 ? '30 min' : n === 60 ? '1 h' : '2 h+'),
@@ -419,6 +431,10 @@ export default {
 		types: 'Search in'
 	},
 	entryMenu: {
+		lists: 'Add to a list',
+		listsLoading: 'Loading your lists…',
+		newList: 'New list',
+		createList: 'Create',
 		label: (title: string) => `Status of ${title}`,
 		confirm: 'Mark as completed?',
 		back: 'Back',
@@ -561,6 +577,16 @@ export default {
 		personUnavailable: 'This page could not be loaded. Try again in a moment.'
 	},
 	home: {
+		justDone: (type: string, n: number) =>
+			type === 'manga' || type === 'book'
+				? n === 1
+					? '1 chapter read'
+					: `${n} chapters read`
+				: n === 1
+					? '1 episode seen'
+					: `${n} episodes seen`,
+		next: 'Next:',
+		undoLabel: (title: string) => `Undo the last +1 on ${title}`,
 		today: 'Today',
 		tomorrow: 'Tomorrow',
 		inDays: (n: number) => `In ${n} d`,
@@ -640,7 +666,6 @@ export default {
 		allCalendar: 'Full calendar',
 		episodes: (n: number) => `${n} episodes`,
 		seen: 'seen',
-		noWeek: 'No episode planned in the next 7 days.',
 		following: 'People you follow',
 		allActivity: 'All activity',
 		noActivity:
@@ -687,6 +712,10 @@ export default {
 			'Nothing here yet. Find members from the search bar and follow them to see what they watch and read.'
 	},
 	calendar: {
+		late: 'Out this week, not seen yet',
+		seen: 'Seen',
+		markSeen: (title: string, episode: string) => `Mark ${title} ${episode} as seen`,
+		nothingAhead: (days: number) => `Nothing planned in the next ${days} days.`,
 		days: 'Days with releases',
 		intro: 'Next episodes and movies you follow · Paris time',
 		view: 'View',
@@ -704,7 +733,31 @@ export default {
 		publicIntro: 'This week on Vulu: releases of the most followed works · Paris time',
 		publicEmpty: 'No release of the most followed works this week.'
 	},
+	rateAll: {
+		title: 'Rate your finished works',
+		start: 'Rate one by one',
+		stop: 'Stop',
+		skip: 'Skip',
+		previous: 'Previous',
+		progress: (n: number, total: number) => `${n} of ${total}`,
+		finished: (n: number) => (n === 1 ? '1 work rated' : `${n} works rated`),
+		nothing: 'Every finished work has a rating.',
+		more: 'Next works',
+		failed: 'The rating could not be saved, try again'
+	},
 	library: {
+		views: 'Saved views',
+		saveView: 'Save this filter',
+		saveViewHint: 'It will be shown first among the filters.',
+		viewName: 'Name, “Short books to read” for instance',
+		saveViewAction: 'Save',
+		deleteView: 'Delete this view',
+		deleteViewNamed: (name: string) => `Delete the view “${name}”`,
+		viewFailed: 'The view could not be saved (12 at most).',
+		unrated: 'Not rated',
+		more: 'Load more',
+		loadingMore: 'Loading…',
+		moreFailed: 'The library could not be read, try again',
 		byType: 'Filter by type',
 		all: 'All',
 		favorites: 'Favourites',
@@ -750,7 +803,7 @@ export default {
 		select: 'Select',
 		selectWork: (title: string) => `Select ${title}`,
 		selected: (n: number) => `${n} selected`,
-		selectAll: 'Select all',
+		selectAll: (n: number) => `Select all (${n})`,
 		setStatus: 'Change the status',
 		addToList: 'Add to a list',
 		apply: 'Apply',
@@ -778,6 +831,9 @@ export default {
 			'Follow shows and anime: their next episodes land here, with a reminder on release day.'
 	},
 	lists: {
+		rankOf: (title: string) => `Rank of ${title}`,
+		drag: 'Drag to reorder',
+		moveFailed: 'The order could not be saved, try again',
 		ranked: 'Ranked',
 		rankedHelp: 'numbered in list order, like a top 10',
 		moveUp: (title: string) => `Move ${title} up`,
@@ -885,7 +941,50 @@ export default {
 			all: { title: 'Jack of all trades', text: 'You do not choose: you take it all.' }
 		}
 	},
+	bell: {
+		title: 'Notifications',
+		count: (n: number) => (n === 1 ? 'Notifications, 1 new' : `Notifications, ${n} new`),
+		fresh: 'New',
+		empty: 'Nothing yet. New followers, comments, reactions and likes will show here.',
+		find: 'See the activity feed',
+		// Followed by the work or the list; `n`: how many people
+		did: (kind: SocialKind, n: number): string =>
+			({
+				follow: n === 1 ? 'follows you' : 'follow you',
+				comment: 'commented on your activity about',
+				reaction: 'reacted to your activity about',
+				list_like: 'liked your list',
+				review_like: 'liked your review of'
+			})[kind],
+		settings: 'What others do',
+		settingsHelp: 'Shown under the bell, never sent by e-mail.',
+		kinds: {
+			follow: 'New followers',
+			comment: 'Comments on my activity',
+			reaction: 'Reactions to my activity',
+			list_like: 'Likes on my lists',
+			review_like: 'Likes on my reviews'
+		}
+	},
+	ical: {
+		name: 'Vulu releases',
+		title: 'In your own calendar',
+		help: 'A private address that Google Calendar, Apple Calendar or another app follows: your releases show up there and stay up to date.',
+		link: 'Add to my calendar app',
+		address: 'Address of your calendar',
+		copy: 'Copy the address',
+		copied: 'Copied',
+		open: 'Open in my calendar app',
+		google: 'Add to Google Calendar',
+		secret:
+			'Whoever has this address sees your upcoming releases. Google can take several hours to show a change.',
+		renew: 'Change the address',
+		remove: 'Turn it off',
+		create: 'Create my address'
+	},
 	notify: {
+		seen: 'Seen',
+		justOut: (episode: string) => `${episode} is out`,
 		at: (time: string) => `, at ${time}`,
 		two: (a: string, b: string) => `${a} and ${b}`,
 		more: (first: string, n: number) => `${first} and ${n} ${n === 1 ? 'other' : 'others'}`,
@@ -1046,6 +1145,10 @@ export default {
 			`${year} challenge: ${done} of ${goal} works completed`
 	},
 	search: {
+		tryOriginal: 'Check the spelling, or try the original title: some works are only known by it.',
+		everywhere: 'Search every type',
+		reword: 'Change the search',
+		scan: 'Scan a book’s bar code',
 		volumes: (n: number) => `${n} volumes`,
 		importFailed: 'Adding failed, try again in a moment.',
 		notAtProvider: 'This work cannot be found at the provider.',
@@ -1061,6 +1164,10 @@ export default {
 		none: (q: string) => `No results for “${q}”.`
 	},
 	settings: {
+		timing: 'When to notify',
+		timingHelp:
+			'Without a known time, a release is announced in the morning. E-mails always come in the morning.',
+		timings: { morning: 'In the morning, at 8:00 (Paris)', release: 'As soon as it is out' },
 		widget: 'Now watching / reading widget',
 		widgetHelp:
 			'An image of what you are watching and reading, kept up to date: paste it in a Discord bio, a GitHub README or a forum signature. Works marked private are left out.',
@@ -1116,7 +1223,7 @@ export default {
 		badBookUnit: 'Unknown book unit.',
 		notifications: 'Release notifications',
 		notificationsHelp:
-			'Every morning, the day’s episodes of the shows and anime you follow (planned, in progress or paused).',
+			'Episodes and movies coming out among the works you follow (planned, in progress or paused).',
 		byEmail: 'By e-mail',
 		emailHelp: (email: string) => `An e-mail to ${email} on days when something comes out.`,
 		device: 'On this device',
@@ -1216,6 +1323,52 @@ export default {
 		integrationsHelp: 'Jellyfin marks what you watch.'
 	},
 	imports: {
+		looking: 'Looking for likely works…',
+		maybe: (title: string) => `Works that may be ${title}`,
+		noMatch: 'Nothing close to this title.',
+		otherTitle: 'Another title',
+		ignore: 'Ignore',
+		more: (n: number) => `Show more (${n} left)`,
+		matchFailed: 'This row could not be attached. Try again.',
+		homeLeft: (n: number) => (n === 1 ? '1 title to check' : `${n} titles to check`),
+		homeDismiss: 'Hide this message',
+		whereFrom: 'Where are you coming from?',
+		otherSource: 'Another service',
+		holds: {
+			anilist: 'Anime and manga',
+			goodreads: 'Books',
+			letterboxd: 'Movies',
+			mal: 'Anime and manga',
+			trakt: 'Movies and TV shows',
+			tvtime: 'TV shows and movies'
+		},
+		steps: {
+			anilist: ['Check that your AniList profile is public.', 'Type your username below.'],
+			goodreads: [
+				'On Goodreads, open My Books, then Import and export.',
+				'Tap Export Library and download the CSV file.',
+				'Send it here.'
+			],
+			letterboxd: [
+				'On Letterboxd, open Settings, then Import & Export.',
+				'Tap Export your data and download the ZIP file.',
+				'Send it here, as is: watched films, ratings, diary and watchlist.'
+			],
+			mal: [
+				'On MyAnimeList, open your profile, then Export.',
+				'Download your anime list or your manga list (one at a time).',
+				'Send the .xml.gz file here, as is.'
+			],
+			trakt: ['Check that your Trakt profile is public, or connect below.', 'Type your username.'],
+			tvtime: [
+				'Find the personal data archive TV Time sent you (ZIP file).',
+				'Send it here, as is: shows, episodes seen, movies and watchlist.'
+			]
+		},
+		homeRunning: (source: string) => `Importing from ${source}`,
+		homeDone: (source: string) => `${source} import finished`,
+		homeFailed: (source: string) => `${source} import failed`,
+		homeDetails: 'See the details',
 		errors: {
 			goodreadsColumns: 'This file does not look like a Goodreads export (missing columns).',
 			malFormat: 'This file does not look like a MyAnimeList export.',
@@ -1261,20 +1414,10 @@ export default {
 		} as Record<string, string>,
 		intro: 'Works already in your Vulu library are not changed.',
 		started: 'Import started.',
-		anilistHelp: 'Anime and manga from your public profile.',
 		anilistUser: 'AniList username',
 		from: (source: string) => `Import from ${source}`,
-		goodreadsHelp:
-			'On Goodreads: My Books, then Import and export, then Export Library. Send the CSV file you get.',
 		csvFile: 'CSV file',
-		letterboxdHelp:
-			'On Letterboxd: Settings, then Import & Export, then Export your data. Send the ZIP file you get (or its CSV files). Watched films, ratings, diary and watchlist.',
-		tvtimeHelp:
-			'The ZIP file of your personal data that TV Time sent you (or its tracking-prod-records CSV files). Shows, episodes seen, movies and watchlist.',
 		exportFile: 'Export file',
-		malHelp:
-			'On MyAnimeList: profile, then Export. Send the .xml.gz file (anime or manga, one at a time).',
-		traktHelp: 'Watched movies and shows, ratings and watchlist.',
 		traktUser: 'Trakt username (public profile)',
 		traktPrivate: 'Private profile: sign in to Trakt to import it.',
 		traktConnect: 'Sign in to Trakt',
@@ -1286,7 +1429,7 @@ export default {
 		summary: (added: number, kept: number, unmatched: number, total: number) =>
 			`${added} added, ${kept} already there, ${unmatched} not found out of ${total}.`,
 		failed: 'The import failed. Try again later.',
-		unmatched: (n: number) => `Works not found (${n}): to add by hand`,
+		unmatched: (n: number) => `Works not found (${n}): pick the right one`,
 		search: 'search'
 	},
 	integrations: {
@@ -1325,6 +1468,8 @@ export default {
 		regenerate: 'Generate a new URL'
 	},
 	media: {
+		sections: 'Sections of the page',
+		firstList: 'Put it in a list of yours',
 		scoreRange: (scale: number) => `The rating must be between 0 and ${scale}.`,
 		badProgress: 'Invalid progress.',
 		badDate: 'Invalid date.',

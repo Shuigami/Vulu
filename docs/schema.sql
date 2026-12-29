@@ -44,6 +44,9 @@ CREATE TABLE users (
                 CHECK (book_unit IN ('pages', 'chapters')),
   profile_visibility visibility NOT NULL DEFAULT 'public',
   favorite_order bigint[] NOT NULL DEFAULT '{}',       -- ordre des favoris sur le profil (ids de media)
+  library_views jsonb NOT NULL DEFAULT '[]',           -- vues enregistrées de la bibliothèque [{name, query}]
+  calendar_token text UNIQUE,                          -- secret de l'adresse du flux iCalendar, NULL : pas de flux
+  social_seen_at timestamptz NOT NULL DEFAULT now(),   -- cloche : ce que les autres ont fait depuis est nouveau
   plan          text NOT NULL DEFAULT 'free',          -- prêt pour le freemium
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now(),
@@ -395,7 +398,11 @@ CREATE TABLE integrations (
 CREATE TABLE notification_settings (
   user_id           uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
   release_email     boolean NOT NULL DEFAULT false,
-  last_release_day  date                      -- jour (Paris) de la dernière notification, envoyée une fois
+  release_timing    text NOT NULL DEFAULT 'morning'     -- push : tout le matin, ou à l'heure de sortie connue
+                    CHECK (release_timing IN ('morning', 'release')),
+  last_release_day  date,                     -- jour (Paris) de la dernière notification, envoyée une fois
+  social_off        text[] NOT NULL DEFAULT '{}',       -- notifications sociales coupées : follow, comment, reaction, list_like, review_like
+  last_release_at   timestamptz               -- épisodes déjà annoncés à leur sortie jusqu'à cet instant
 );
 
 -- Défi annuel (#81) : un objectif d'œuvres terminées par type de média et par année

@@ -4,13 +4,20 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import EntryMenu from './EntryMenu.svelte';
+	import ListSheet from './ListSheet.svelte';
 	import type { EntryStatus } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { enqueue, isOffline } from '#lib/offline.svelte.ts';
 	import { done, toastError } from '#lib/toast.svelte.ts';
-	import { dismissedHere, forgetEntries, workMenu, type OpenMenu } from '#lib/work-menu.svelte.ts';
+	import {
+		dismissedHere,
+		forgetEntries,
+		showLists,
+		workMenu,
+		type OpenMenu
+	} from '#lib/work-menu.svelte.ts';
 	import type { EntryChange } from '#lib/server/library.ts';
 
 	let { signedIn }: { signedIn: boolean } = $props();
@@ -84,7 +91,8 @@
 					change.score
 				);
 			done();
-			await invalidateAll();
+			if (o.onchange) o.onchange({ mediaId: change.mediaId, status });
+			else await invalidateAll();
 		} catch {
 			toastError(m.home.statusFailed);
 		}
@@ -134,6 +142,7 @@
 			status={o.entry?.status ?? null}
 			type={o.work.type}
 			anchor={o.anchor}
+			keyboard={o.via === 'keyboard'}
 			href={href(o)}
 			signIn={signedIn ? undefined : signIn}
 			confirmComplete={completeJump(o)}
@@ -147,7 +156,14 @@
 					: undefined}
 			muted={o.entry ? o.entry.notInterested : o.dismissed}
 			muteLabels={o.entry ? undefined : [m.entryMenu.notForMe, m.entryMenu.forSuggestions]}
+			onlists={signedIn ? (when) => showLists(o.work, when) : undefined}
 			onclose={close}
 		/>
+	{/key}
+{/if}
+
+{#if workMenu.lists}
+	{#key workMenu.lists}
+		<ListSheet work={workMenu.lists} onclose={() => (workMenu.lists = null)} />
 	{/key}
 {/if}

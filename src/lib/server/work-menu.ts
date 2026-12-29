@@ -3,7 +3,7 @@
 import { and, eq } from 'drizzle-orm';
 import { type EntryStatus, type MediaType } from '../labels';
 import type { Db } from './db';
-import { libraryEntries, media } from './db/schema';
+import { libraryEntries, media, mediaExternalIds, provider } from './db/schema';
 import {
 	addToLibrary,
 	changeEntry,
@@ -23,6 +23,23 @@ export type MenuEntry = {
 	score: number | null;
 	notInterested: boolean;
 };
+
+/**
+ * The work a card names: `media`, its id, else `provider` and `externalId`, looked up in the
+ * catalogue. Null when it is not there (yet).
+ */
+export async function catalogueId(db: Db, params: URLSearchParams) {
+	const id = Number(params.get('media'));
+	if (Number.isInteger(id) && id > 0) return id;
+	const from = provider.enumValues.find((p) => p === params.get('provider'));
+	const externalId = params.get('externalId');
+	if (!from || !externalId) return null;
+	const [row] = await db
+		.select({ mediaId: mediaExternalIds.mediaId })
+		.from(mediaExternalIds)
+		.where(and(eq(mediaExternalIds.provider, from), eq(mediaExternalIds.externalId, externalId)));
+	return row?.mediaId ?? null;
+}
 
 /** The viewer's entry for `mediaId`, null when the work is not in their library. */
 export async function menuEntry(db: Db, userId: string, mediaId: number) {

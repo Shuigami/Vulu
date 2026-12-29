@@ -5,23 +5,25 @@ import {
 	bulkStatus,
 	countByStatus,
 	countNotInterested,
+	countUnrated,
 	entryMedia,
 	incrementProgress,
-	LIBRARY_LENGTHS,
-	LIBRARY_SORTS,
-	libraryFacets,
-	listEntries,
-	type LibraryLength,
-	type LibrarySort
+	libraryFacets
 } from '#lib/server/library.ts';
-import { episodeToRate, withSeasons } from '#lib/server/episodes.ts';
+import {
+	deleteLibraryView,
+	LIBRARY_PAGE,
+	libraryPage,
+	libraryViews,
+	readFilters,
+	saveLibraryView
+} from '#lib/server/library-views.ts';
+import { episodeToRate } from '#lib/server/episodes.ts';
 import { addToList, listsOf } from '#lib/server/lists.ts';
-import { dateFormat } from '#lib/server/calendar.ts';
-import { isEntryStatus, isMediaType } from '#lib/labels.ts';
+import { isEntryStatus } from '#lib/labels.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const PAGE_SIZE = 60;
 const VIEWS = ['grid', 'list'] as const;
 type View = (typeof VIEWS)[number];
 /** At most this many entries per multi-select action (#129). */
@@ -43,96 +45,66 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 		view = asked as View;
 		cookies.set('library-view', view, { path: '/', maxAge: 400 * 86_400, httpOnly: false });
 	}
-	const t = url.searchParams.get('type');
-	const s = url.searchParams.get('status');
-	const o = url.searchParams.get('sort');
-	const type = isMediaType(t) ? t : undefined;
-	const status = isEntryStatus(s) ? s : undefined;
-	const sort = LIBRARY_SORTS.includes(o as LibrarySort) ? (o as LibrarySort) : 'updated';
-	const favorite = url.searchParams.has('fav');
-	// Works muted as "not interested" (#140)
-	const muted = url.searchParams.has('muted');
-	const q = url.searchParams.get('q')?.trim().slice(0, 100) || undefined;
-	// On the works themselves: a genre as the provider names it, a length, a decade
-	const genre = url.searchParams.get('genre')?.slice(0, 60) || undefined;
-	const l = url.searchParams.get('length');
-	const length = l && Object.hasOwn(LIBRARY_LENGTHS, l) ? (l as LibraryLength) : undefined;
-	const d = url.searchParams.get('decade');
-	const decade = d && /^\d{3}0$/.test(d) ? Number(d) : undefined;
+	const filters = readFilters(url.searchParams);
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
 	// Signed out (#182): the page explains itself and asks to sign up, nothing to read
 	if (!locals.user)
 		return {
 			signedOut: true,
 			counts: await countByStatus(db, ANONYMOUS_ID, {}),
-			type,
-			status,
-			favorite,
-			muted,
+			...filters,
 			mutedCount: 0,
-			genre,
-			length,
-			decade,
+			unratedCount: 0,
+			views: [],
 			facets: { genres: [], decades: [] },
 			view,
 			lists: [],
-			sort,
-			q,
 			page: 1,
 			pages: 0,
 			total: 0,
 			entries: []
 		};
 	const userId = requireUser(locals, url).id;
-	const [entries, counts, mutedCount, lists, facets] = await Promise.all([
-		listEntries(db, requireUser(locals, url).id, {
-			type,
-			genre,
-			length,
-			decade,
-			status,
-			favorite,
-			notInterested: muted || undefined,
-			q,
-			sort,
-			limit: PAGE_SIZE,
-			offset: (page - 1) * PAGE_SIZE
-		}),
-		countByStatus(db, requireUser(locals, url).id, { type, genre, length, decade, favorite }),
-		countNotInterested(db, requireUser(locals, url).id),
-		listsOf(db, userId, userId),
-		libraryFacets(db, userId, type)
-	]);
-	const day = dateFormat(locals.locale, { day: 'numeric', month: 'short', year: 'numeric' });
-	// Past the last page no row carries the count: the page then shows its empty state
-	const total = entries[0]?.total ?? 0;
+	const [{ entries, total }, counts, mutedCount, unratedCount, lists, facets, views] =
+		await Promise.all([
+			libraryPage(db, userId, filters, page, locals.locale),
+			countByStatus(db, userId, filters),
+			countNotInterested(db, userId),
+			countUnrated(db, userId, filters.type),
+			listsOf(db, userId, userId),
+			libraryFacets(db, userId, filters.type),
+			libraryViews(db, userId)
+		]);
 	return {
 		signedOut: false,
 		counts,
-		type,
-		status,
-		favorite,
-		muted,
+		...filters,
 		mutedCount,
-		genre,
-		length,
-		decade,
+		unratedCount,
+		views,
 		facets,
 		view,
 		lists: lists.map((l) => ({ id: l.id, name: l.name })),
-		sort,
-		q,
 		page,
-		pages: Math.ceil(total / PAGE_SIZE),
+		pages: Math.ceil(total / LIBRARY_PAGE),
 		total,
-		entries: (await withSeasons(db, entries, locals.locale)).map(({ updatedAt, ...e }) => ({
-			...e,
-			activity: day.format(updatedAt)
-		}))
+		entries
 	};
 };
 
 export const actions: Actions = {
+	/** The current filters under a name, shown first in the filter row. */
+	saveView: async ({ request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const name = String(form.get('name') ?? '');
+		if (!(await saveLibraryView(db, userId, name, String(form.get('query') ?? ''))))
+			return fail(400, { message: messages(locals.locale).library.viewFailed });
+	},
+	deleteView: async ({ request, locals, url }) => {
+		const name = String((await request.formData()).get('name') ?? '');
+		await deleteLibraryView(db, requireUser(locals, url).id, name);
+	},
 	// Multi-select (#129): one status for every selected entry
 	bulkStatus: async ({ request, locals, url }) => {
 		const userId = requireUser(locals, url).id;
@@ -159,11 +131,11 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const change = await incrementProgress(db, userId, entryId);
 		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
-		const { completed, score, mediaId, progress } = change;
+		const { completed, score, mediaId, progress, undo } = change;
 		// The episode just seen, to rate (#123); a finished work is rated instead
 		const episode = completed
 			? null
 			: await episodeToRate(db, userId, mediaId, { absolute: progress }, locals.locale);
-		return { completed, score, episode };
+		return { completed, score, episode, undo };
 	}
 };

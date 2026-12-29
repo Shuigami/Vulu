@@ -43,6 +43,13 @@ function clear() {
 		if (el.style.viewTransitionName) el.style.viewTransitionName = '';
 }
 
+/** Once it is over, played or not: one cut short by the next (quick back and forth) is no error. */
+function settle(transition: ViewTransition, done: () => void) {
+	transition.ready.catch(() => {});
+	transition.updateCallbackDone.catch(() => {});
+	transition.finished.catch(() => {}).then(done);
+}
+
 /** `onNavigate` of the app layout. `hrefOf` gives a work's media page path. */
 export function pageTransition(
 	nav: OnNavigate,
@@ -70,7 +77,7 @@ export function pageTransition(
 			clear();
 			if (morph) name(to ? mainPoster() : cardPoster(hrefOf(from!)));
 		});
-		transition.finished.finally(clear);
+		settle(transition, clear);
 	});
 }
 
@@ -94,7 +101,7 @@ export function showSkeleton(
 		name(skeletonPoster());
 	});
 	// Kept named: the page's arrival moves it on to the real poster
-	transition.finished.finally(() => {
+	settle(transition, () => {
 		for (const el of document.querySelectorAll<HTMLElement>('[data-poster]'))
 			el.style.viewTransitionName = '';
 	});

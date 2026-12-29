@@ -401,3 +401,8 @@
 	height: 100%;
 	object-fit: cover;
 }
+
+/* A back swipe on iPhone whose page is late (back-swipe.ts): not the page just swiped away */
+[data-swiped-back] body > div {
+	visibility: hidden;
+}

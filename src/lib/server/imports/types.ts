@@ -44,7 +44,18 @@ export type ImportItem = {
 
 export type BookLookup = { isbn13?: string; isbn?: string; title: string; author?: string };
 
-export type Unmatched = { label: string; type: MediaType; reason: string };
+/**
+ * A row no work was found for. `id`, `query` and the entry (score, dates, progress) are kept so it
+ * can be attached to a work picked later (`match.ts`); rows stored before that have none of them.
+ */
+export type Unmatched = {
+	label: string;
+	type: MediaType;
+	reason: string;
+	id?: string;
+	query?: string;
+	entry?: ImportedEntry;
+};
 
 /** Why a file cannot be imported; the page shows the message of its code (`imports.errors`). */
 export type ImportErrorCode =

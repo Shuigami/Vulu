@@ -1,0 +1,2 @@
+ALTER TABLE "notification_settings" ADD COLUMN "social_off" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "social_seen_at" timestamp with time zone DEFAULT now() NOT NULL;

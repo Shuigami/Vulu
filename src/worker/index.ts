@@ -66,7 +66,7 @@ import { createTraktClient } from '../lib/server/providers/trakt';
 import { createWikidataClient } from '../lib/server/providers/wikidata';
 import { messages } from '../lib/i18n';
 import { createMailer } from '../lib/server/mail';
-import { pushToUser, sendReleaseNotifications } from '../lib/server/notifications';
+import { pushToUser, sendReleaseNotifications, sendReleasesOut } from '../lib/server/notifications';
 import { createPushSender } from '../lib/server/webpush';
 import { eventLabel, recordEvent, scrobble } from '../lib/server/scrobble';
 
@@ -418,6 +418,13 @@ await boss.work(QUEUES.releaseNotifications, async () => {
 	console.log('[worker] release notifications', stats);
 });
 await boss.schedule(QUEUES.releaseNotifications, '0 8 * * *', null, { tz: 'Europe/Paris' });
+
+// Episodes whose time is known, as they come out, for members who asked for it
+await boss.work(QUEUES.releasesOut, async () => {
+	const pushes = await sendReleasesOut(db, { sendPush });
+	if (pushes) console.log(`[worker] ${pushes} pushes for episodes just out`);
+});
+await boss.schedule(QUEUES.releasesOut, '*/5 * * * *');
 
 await boss.work<PushTestJob>(QUEUES.pushTest, async ([job]) => {
 	if (!sendPush) return;

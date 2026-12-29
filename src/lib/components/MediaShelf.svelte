@@ -4,6 +4,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import Poster from '#lib/components/Poster.svelte';
 	import type { MediaType } from '#lib/labels.ts';
+	import { posterSeen } from '#lib/recall.ts';
 	import { startBrowse } from '#lib/browse.svelte.ts';
 	import { opening, startOpening } from '#lib/opening.svelte.ts';
 	import { scrolltap } from '#lib/longpress.ts';
@@ -97,14 +98,15 @@
 {/snippet}
 
 {#snippet image(i: Item)}
-	<!-- The shimmer stays under the poster until it has faded in -->
-	<div class="relative shimmer rounded-[10px]">
-		{#if rank.has(i.key)}
+	<!-- The shimmer stays under the poster until it has faded in; none for a poster already shown -->
+	{@const seen = posterSeen(i.posterUrl)}
+	<div class="relative rounded-[10px] {seen ? '' : 'shimmer'}">
+		{#if seen || rank.has(i.key)}
 			<Poster
 				src={i.posterUrl}
 				title={i.title}
 				type={i.type as MediaType}
-				delay={rank.get(i.key)! * 70}
+				delay={(rank.get(i.key) ?? 0) * 70}
 				class="w-full rounded-[10px] tile-frame"
 			/>
 		{:else}

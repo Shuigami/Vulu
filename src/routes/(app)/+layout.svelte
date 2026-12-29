@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto, invalidateAll, onNavigate } from '$app/navigation';
+	import {
+		installBackSwipe,
+		keepPicture,
+		slidOff,
+		swipedBack,
+		swipeSettled
+	} from '#lib/back-swipe.ts';
 	import { pageTransition, showSkeleton as revealSkeleton } from '#lib/view-transitions.ts';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -38,12 +45,20 @@
 	// A work still importing is not opened once the member has gone elsewhere (#148)
 	beforeNavigate(navigationStarted);
 	// Cross-fades, and posters flying into the media page (#122); not while swiping (#97)
-	onNavigate((nav) =>
-		pageTransition(nav, {
-			skip: sliding.active,
-			hrefOf: (id) => resolve('/(app)/media/[id]', { id })
-		})
-	);
+	onNavigate((nav) => {
+		// The page is here: too late for its placeholder
+		clearTimeout(skeletonTimer);
+		// The iPhone's back swipe has its own animation: the page just takes its place under it
+		return swipedBack()
+			? slidOff()
+			: pageTransition(nav, {
+					skip: sliding.active,
+					hrefOf: (id) => resolve('/(app)/media/[id]', { id })
+				});
+	});
+	$effect(() => installBackSwipe());
+	beforeNavigate(({ type }) => type !== 'popstate' && keepPicture());
+	afterNavigate(swipeSettled);
 	// A work finished on the page just left is asked about here (#123)
 	afterNavigate(({ to }) => to && askPendingRating(to.url.pathname));
 
@@ -80,14 +95,19 @@
 		!sliding.active && (opening.active || navigating.to?.route.id === '/(app)/media/[id]')
 	);
 	let showSkeleton = $state(false);
+	let skeletonTimer: ReturnType<typeof setTimeout> | undefined;
 	let headerHeight = $state(0);
 	$effect(() => {
 		if (!loadingMedia) return void (showSkeleton = false);
 		const id = navigating.to?.params?.id;
-		const timer = setTimeout(() => {
+		// The page may arrive between the delay and the browser calling `show` back: shown then, the
+		// placeholder would stay for good
+		let over = false;
+		skeletonTimer = setTimeout(() => {
 			// The card's poster flies into the placeholder (#122)
 			revealSkeleton(
 				() => {
+					if (over) return;
 					showSkeleton = true;
 					scrollTo(0, 0);
 				},
@@ -95,7 +115,10 @@
 				(work) => resolve('/(app)/media/[id]', { id: work })
 			);
 		}, 150);
-		return () => clearTimeout(timer);
+		return () => {
+			over = true;
+			clearTimeout(skeletonTimer);
+		};
 	});
 
 	// Main sections: in the header on wide screens, in the bottom tab bar on phones.
@@ -158,8 +181,10 @@
 		void page.url.pathname;
 		navHidden = false;
 	});
+	// The quick start has its own bar of choices in the tab bar's place
+	const noTabs = $derived(page.route.id === '/(app)/start');
 	$effect(() => {
-		document.documentElement.classList.toggle('nav-hidden', navHidden);
+		document.documentElement.classList.toggle('nav-hidden', navHidden || noTabs);
 	});
 
 	async function signOut() {
@@ -259,6 +284,31 @@
 				></button
 			>
 			{#if data.user}
+				<a
+					href={resolve('notifications')}
+					aria-label={data.socialCount ? m.bell.count(data.socialCount) : m.bell.title}
+					title={m.bell.title}
+					aria-current={isCurrent(resolve('notifications')) ? 'page' : undefined}
+					class="relative flex size-10 items-center justify-center rounded-full text-ink hover:bg-surface-2"
+					><svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						><path
+							d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"
+						/></svg
+					>{#if data.socialCount}<span
+							aria-hidden="true"
+							class="absolute top-0.5 right-0 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-on-accent tabular-nums"
+							>{data.socialCount > 9 ? '9+' : data.socialCount}</span
+						>{/if}</a
+				>
 				<details bind:this={menu} class="relative">
 					<summary
 						aria-label={m.nav.account}
@@ -370,38 +420,38 @@
 	</a>
 {/snippet}
 
-<nav
-	aria-label={m.nav.main}
-	class="fixed inset-x-0 bottom-0 z-40 grid {data.user
-		? 'grid-cols-5'
-		: 'grid-cols-4'} border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur transition-transform md:hidden {navHidden
-		? 'translate-y-[calc(100%+1.5rem)]'
-		: ''}"
->
-	{#each links.slice(0, 2) as link (link.href)}{@render navLink(link)}{/each}
-	{#if data.user}
-		<!-- Raised out of the bar, except on media pages where their action bar sits right above -->
-		<div
-			class="flex justify-center {page.route.id === '/(app)/media/[id]'
-				? 'items-center'
-				: 'items-start'}"
-		>
-			<button
-				type="button"
-				aria-label={m.quickAdd.title}
-				class="flex cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent ring-4 ring-bg {page
-					.route.id === '/(app)/media/[id]'
-					? 'size-11'
-					: '-mt-5 size-14 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)]'}"
-				onclick={() => quickAdd?.open()}
+{#if !noTabs}<nav
+		aria-label={m.nav.main}
+		class="fixed inset-x-0 bottom-0 z-40 grid {data.user
+			? 'grid-cols-5'
+			: 'grid-cols-4'} border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur transition-transform md:hidden {navHidden
+			? 'translate-y-[calc(100%+1.5rem)]'
+			: ''}"
+	>
+		{#each links.slice(0, 2) as link (link.href)}{@render navLink(link)}{/each}
+		{#if data.user}
+			<!-- Raised out of the bar, except on media pages where their action bar sits right above -->
+			<div
+				class="flex justify-center {page.route.id === '/(app)/media/[id]'
+					? 'items-center'
+					: 'items-start'}"
 			>
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -- static icon markup -->
-				{@html plusIcon}
-			</button>
-		</div>
-	{/if}
-	{#each links.slice(2) as link (link.href)}{@render navLink(link)}{/each}
-</nav>
+				<button
+					type="button"
+					aria-label={m.quickAdd.title}
+					class="flex cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent ring-4 ring-bg {page
+						.route.id === '/(app)/media/[id]'
+						? 'size-11'
+						: '-mt-5 size-14 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)]'}"
+					onclick={() => quickAdd?.open()}
+				>
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- static icon markup -->
+					{@html plusIcon}
+				</button>
+			</div>
+		{/if}
+		{#each links.slice(2) as link (link.href)}{@render navLink(link)}{/each}
+	</nav>{/if}
 
 <Toaster />
 {#if data.user}<CompletionDate /><RateSheet /><SeenWhen />{/if}

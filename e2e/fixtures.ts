@@ -13,6 +13,7 @@ import {
 } from '../src/lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
+import { addToList, createList } from '../src/lib/server/lists.ts';
 
 const db = createDb(process.env.DATABASE_URL!);
 
@@ -52,6 +53,9 @@ export async function seedMedia(
 	return row.id;
 }
 
+export const seedPoster = (mediaId: number, posterUrl: string) =>
+	db.update(media).set({ posterUrl }).where(eq(media.id, mediaId));
+
 /** An edition of a book, by an ISBN of its own. */
 export async function seedIsbn(mediaId: number) {
 	const body = `979${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`;
@@ -83,13 +87,13 @@ export async function seedProgress(userId: string, entryId: number, progress: nu
 	await updateEntry(db, userId, entryId, { progress });
 }
 
-/** Season 1 of a series, `count` episodes aired last month (titled "Episode N"); their ids. */
-export async function seedEpisodes(mediaId: number, count: number) {
+/** Season 1 of a series, `count` episodes aired `daysAgo` (titled "Episode N"); their ids. */
+export async function seedEpisodes(mediaId: number, count: number, daysAgo = 30) {
 	const [season] = await db
 		.insert(seasons)
 		.values({ mediaId, number: 1, episodeCount: count })
 		.returning({ id: seasons.id });
-	const aired = new Date(Date.now() - 30 * 86_400_000);
+	const aired = new Date(Date.now() - daysAgo * 86_400_000);
 	const rows = await db
 		.insert(episodes)
 		.values(
@@ -166,4 +170,12 @@ export async function startQueues() {
 		},
 		stop: () => boss.stop({ graceful: false })
 	};
+}
+
+/** A ranked list with these works, in order; its id. */
+export async function seedRankedList(userId: string, mediaIds: number[]) {
+	const input = { name: 'E2E Top', description: '', isPublic: false, isRanked: true };
+	const id = await createList(db, userId, input);
+	for (const mediaId of mediaIds) await addToList(db, userId, id, mediaId);
+	return id;
 }

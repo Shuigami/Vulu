@@ -562,7 +562,7 @@ export type EntryChange = {
 	mediaId: number;
 	/** The progress after the change. */
 	progress: number;
-	/** Books: what takes the change back for a few seconds (`undoPlace`). */
+	/** A +1 or a book's place: what takes the change back for a few seconds (`undoChange`). */
 	undo?: PlaceUndo;
 };
 
@@ -605,7 +605,15 @@ export async function changeEntry(
 
 /** +1 episode / chapter / page, used by the "En cours" page. */
 export const incrementProgress = (db: Db, userId: string, entryId: number) =>
-	changeEntry(db, userId, entryId, (e) => ({ progress: e.progress + 1 }));
+	changeEntry(db, userId, entryId, (e) => ({ progress: e.progress + 1 }), true);
+
+/** Puts an entry back as it was before a change made a moment ago, its events deleted. */
+export const undoChange = async (
+	db: Db,
+	userId: string,
+	entryId: number,
+	{ state, events }: PlaceUndo
+) => (await updateEntry(db, userId, entryId, state, { revert: events })) === true;
 
 /** Jumps to a page / chapter / episode (#138); the usual rules cap it and follow with the status. */
 export const setProgress = (
@@ -865,7 +873,7 @@ export async function libraryFacets(db: Db, userId: string, type?: MediaType) {
 export async function countByStatus(
 	db: Db,
 	userId: string,
-	filters: WorkFilters & { favorite?: boolean } = {}
+	filters: WorkFilters & { favorite?: boolean; unrated?: boolean } = {}
 ) {
 	const rows = await db
 		.select({ status: libraryEntries.status, count: sql<number>`count(*)::int` })
@@ -875,13 +883,26 @@ export async function countByStatus(
 			and(
 				eq(libraryEntries.userId, userId),
 				ofWork(filters),
-				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined
+				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined,
+				filters.unrated ? unratedEntry : undefined
 			)
 		)
 		.groupBy(libraryEntries.status);
 	return Object.fromEntries(rows.map((r) => [r.status, r.count])) as Partial<
 		Record<Entry['status'], number>
 	>;
+}
+
+/** Finished without a score: what "Rate one by one" goes through. */
+const unratedEntry = and(eq(libraryEntries.status, 'completed'), isNull(libraryEntries.score));
+
+export async function countUnrated(db: Db, userId: string, type?: MediaType) {
+	const [row] = await db
+		.select({ count: sql<number>`count(*)::int` })
+		.from(libraryEntries)
+		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+		.where(and(eq(libraryEntries.userId, userId), ofWork({ type }), unratedEntry));
+	return row.count;
 }
 
 /** How many of the user's entries are muted as "not interested" (#140): the library's filter. */
@@ -926,6 +947,8 @@ export function listEntries(
 	filters: WorkFilters & {
 		status?: Entry['status'];
 		favorite?: boolean;
+		/** Finished without a score. */
+		unrated?: boolean;
 		/** true: only works muted as "not interested" (#140); false: leaves them out. */
 		notInterested?: boolean;
 		q?: string;
@@ -967,6 +990,7 @@ export function listEntries(
 				ofWork(filters),
 				filters.status ? eq(libraryEntries.status, filters.status) : undefined,
 				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined,
+				filters.unrated ? unratedEntry : undefined,
 				filters.notInterested !== undefined
 					? eq(libraryEntries.notInterested, filters.notInterested)
 					: undefined,

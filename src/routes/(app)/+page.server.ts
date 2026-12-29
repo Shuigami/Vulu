@@ -1,7 +1,10 @@
 import { error, fail } from '@sveltejs/kit';
 import { db, getBoss } from '#lib/server/app.ts';
 import {
+	pickReading,
 	pickTonight,
+	readingCandidates,
+	TONIGHT_PICKS,
 	TONIGHT_MINUTES,
 	tonightCandidates,
 	type TonightPick
@@ -22,7 +25,7 @@ import {
 	trending,
 	type DiscoverItem
 } from '#lib/server/discover.ts';
-import { episodeToRate, seasonRanges, withSeasons } from '#lib/server/episodes.ts';
+import { episodeToRate, nextEpisodes, seasonRanges, withSeasons } from '#lib/server/episodes.ts';
 import { seasonAt, type SeasonRange } from '#lib/seasons.ts';
 import {
 	changeStatus,
@@ -32,6 +35,7 @@ import {
 	setNotInterested,
 	setProgress
 } from '#lib/server/library.ts';
+import { latestImport } from '#lib/server/imports/match.ts';
 import { bookChapters } from '#lib/server/books.ts';
 import { feed, feedView } from '#lib/server/social.ts';
 import { popularLists } from '#lib/server/lists.ts';
@@ -135,42 +139,71 @@ function groupWeek(
 	}));
 }
 
+type Picks = Record<number, TonightPick[]>;
+/** "Tonight" for each time choice, to watch and to read; a side is null when it has nothing. */
+async function tonightPicks(userId: string) {
+	const [watch, read] = await Promise.all([
+		tonightCandidates(db, userId),
+		readingCandidates(db, userId)
+	]);
+	const each = (pick: (minutes: number) => TonightPick[]): Picks | null => {
+		const picks = Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pick(n)]));
+		return Object.values(picks).some((p) => p.length) ? picks : null;
+	};
+	const sides = {
+		watch: each((n) => pickTonight(watch, n, TONIGHT_PICKS)),
+		read: each((n) => pickReading(read, n))
+	};
+	return sides.watch || sides.read ? sides : null;
+}
+
 export const load: PageServerLoad = async ({ locals }) => {
 	// Signed-out visitors only get the discovery shelves
 	const userId = locals.user?.id;
 	const from = startOfToday();
-	const [entries, upcoming, friends, popular, lists, tonight, planned] = await Promise.all([
-		userId
-			? listEntries(db, userId, { status: 'in_progress', notInterested: false })
-					.then((r) => withSeasons(db, r, locals.locale))
-					.then(async (rows) => {
-						// Books by page name the chapter they are in
-						const pages = rows.filter((e) => e.type === 'book' && e.bookUnit !== 'chapters');
-						const ids = pages.map((e) => e.id);
-						const byEntry = await bookChapters(db, userId, ids, locals.locale);
-						return rows.map((e) => ({ ...e, book: byEntry.get(e.id) ?? null }));
-					})
-			: [],
-		userId
-			? upcomingEpisodes(db, userId, from, new Date(from.getTime() + WEEK)).then(async (rows) => ({
-					rows,
-					ranges: await seasonRanges(
-						db,
-						rows.map((r) => r.mediaId)
+	const [entries, upcoming, friends, popular, lists, tonight, planned, importJob] =
+		await Promise.all([
+			userId
+				? listEntries(db, userId, { status: 'in_progress', notInterested: false })
+						.then((r) => withSeasons(db, r, locals.locale))
+						.then(async (rows) => {
+							// Books by page name the chapter they are in
+							const pages = rows.filter((e) => e.type === 'book' && e.bookUnit !== 'chapters');
+							const ids = pages.map((e) => e.id);
+							const [byEntry, next] = await Promise.all([
+								bookChapters(db, userId, ids, locals.locale),
+								nextEpisodes(
+									db,
+									rows.filter((e) => e.type === 'tv' || e.type === 'anime'),
+									locals.locale
+								)
+							]);
+							return rows.map((e) => ({
+								...e,
+								book: byEntry.get(e.id) ?? null,
+								next: next.get(e.mediaId) ?? null
+							}));
+						})
+				: [],
+			userId
+				? upcomingEpisodes(db, userId, from, new Date(from.getTime() + WEEK)).then(
+						async (rows) => ({
+							rows,
+							ranges: await seasonRanges(
+								db,
+								rows.map((r) => r.mediaId)
+							)
+						})
 					)
-				}))
-			: { rows: [], ranges: new Map() },
-		userId ? feed(db, { viewerId: userId, limit: 12 }) : { items: [] },
-		popularOnVulu(db, userId ?? ANONYMOUS_ID),
-		popularLists(db),
-		// "Tonight" (#134): the picks for each time choice, from one read of the library
-		userId
-			? tonightCandidates(db, userId).then((c): Record<number, TonightPick[]> =>
-					Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pickTonight(c, n)]))
-				)
-			: ({} as Record<number, TonightPick[]>),
-		userId ? plannedShelf(db, userId, locals.locale) : []
-	]);
+				: { rows: [], ranges: new Map() },
+			userId ? feed(db, { viewerId: userId, limit: 12 }) : { items: [] },
+			popularOnVulu(db, userId ?? ANONYMOUS_ID),
+			popularLists(db),
+			// "Tonight" (#134): the picks for each time choice, from one read of the library
+			userId ? tonightPicks(userId) : null,
+			userId ? plannedShelf(db, userId, locals.locale) : [],
+			userId ? latestImport(db, userId) : null
+		]);
 	// Streamed: provider lists come from the worker (cached a day) and never block the page
 	const quiet = <T>(p: Promise<T>) =>
 		p.catch((err) => {
@@ -182,6 +215,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Nothing in progress (#177): a member with a library gets one line, not the welcome card
 	const counts = userId ? await countByStatus(db, userId) : {};
 	return {
+		importJob,
 		libraryCount: Object.values(counts).reduce((a, b) => a + b, 0),
 		plannedCount: counts.planned ?? 0,
 		// Teaser until the release, then a link to one's recap, until the banner's end date
@@ -217,7 +251,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.sort((a, b) => Number(b.ready) - Number(a.ready) || a.i - b.i)
 			.map(({ e }) => e),
 		week: groupWeek(upcoming, locals.locale),
-		tonight: Object.values(tonight).some((p) => p.length) ? tonight : null
+		tonight
 	};
 };
 
@@ -227,12 +261,12 @@ export const actions: Actions = {
 		const userId = requireUser(locals, url).id;
 		const change = await incrementProgress(db, userId, entryId);
 		if (!change) error(404, messages(locals.locale).errors.entryNotFound);
-		const { completed, score, mediaId, progress } = change;
+		const { completed, score, mediaId, progress, undo } = change;
 		// The episode just seen, to rate (#123); a finished work is rated instead
 		const episode = completed
 			? null
 			: await episodeToRate(db, userId, mediaId, { absolute: progress }, locals.locale);
-		return { completed, score, episode };
+		return { completed, score, episode, undo };
 	},
 	// "Page reached" sheet of a "Reprendre" card (#138)
 	progress: async ({ request, locals, url }) => {

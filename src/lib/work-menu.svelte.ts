@@ -7,7 +7,7 @@
 import { resolve } from '$app/paths';
 import { SvelteSet } from 'svelte/reactivity';
 import { haptic } from './haptics';
-import type { MediaType } from './labels';
+import type { EntryStatus, MediaType } from './labels';
 import { longpress, type PressPoint } from './longpress';
 import type { MenuEntry } from './server/work-menu';
 
@@ -43,30 +43,69 @@ export type OpenMenu = {
 	entry: MenuEntry | null;
 	/** Set aside with "Not for me" (#176). */
 	dismissed: boolean;
+	onchange?: (change: WorkChange) => void;
 };
 
-export const workMenu = $state<{ open: OpenMenu | null; signedIn: boolean }>({
+/** What a choice in the menu did: the work, imported meanwhile perhaps, and its new status. */
+export type WorkChange = { mediaId: number; status: EntryStatus };
+
+export const workMenu = $state<{
+	open: OpenMenu | null;
+	/** The work whose lists are shown (ListSheet.svelte). */
+	lists: MenuWork | null;
+	signedIn: boolean;
+}>({
 	open: null,
+	lists: null,
 	signedIn: false
 });
 
-type Fetched = { entry: MenuEntry | null; dismissed: boolean };
+/** The work in a query string, as `/entry` and `/entry/lists` read it. */
+export const workQuery = (w: MenuWork) =>
+	w.mediaId !== null
+		? `media=${w.mediaId}`
+		: `provider=${encodeURIComponent(w.provider ?? '')}&externalId=${encodeURIComponent(w.externalId ?? '')}`;
+
+type Fetched = { mediaId: number | null; entry: MenuEntry | null; dismissed: boolean };
 /** Entries fetched lately, by work: a few seconds, so a change made elsewhere shows. */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, never rendered
-const cache = new Map<number, { at: number; entry: Promise<Fetched> }>();
+const cache = new Map<string, { at: number; entry: Promise<Fetched> }>();
 const FRESH_MS = 5000;
 
-function fetchEntry(mediaId: number): Promise<Fetched> {
-	const hit = cache.get(mediaId);
+function fetchEntry(work: MenuWork): Promise<Fetched> {
+	const query = workQuery(work);
+	const hit = cache.get(query);
 	if (hit && performance.now() - hit.at < FRESH_MS) return hit.entry;
-	const entry = fetch(`${resolve('entry')}?media=${mediaId}`)
+	const entry = fetch(`${resolve('entry')}?${query}`)
 		.then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-		.then((d: Fetched) => ({ entry: d.entry, dismissed: !!d.dismissed }));
+		.then((d: Fetched) => ({ mediaId: d.mediaId, entry: d.entry, dismissed: !!d.dismissed }));
 	// A failure is not kept: the next press asks again
-	entry.catch(() => cache.delete(mediaId));
-	cache.set(mediaId, { at: performance.now(), entry });
+	entry.catch(() => cache.delete(query));
+	cache.set(query, { at: performance.now(), entry });
 	return entry;
 }
+
+/** Whose lists have the work, asked as its menu opens so that the sheet comes up filled. */
+let asked: { query: string; at: number; answer: Promise<Response> } | null = null;
+export function fetchLists(work: MenuWork) {
+	const query = workQuery(work);
+	if (asked?.query !== query || performance.now() - asked.at > FRESH_MS)
+		asked = {
+			query,
+			at: performance.now(),
+			answer: fetch(`${resolve('entry/lists')}?${query}`)
+		};
+	const { answer } = asked;
+	return answer.then((res) => res.clone());
+}
+/** The menu's "Add to a list": asked early, then the sheet itself. */
+export function showLists(work: MenuWork, when: 'soon' | 'now') {
+	if (when === 'now') return void (workMenu.lists = work);
+	forgetLists();
+	fetchLists(work).catch(() => {});
+}
+/** Changed there: asked again next time. */
+export const forgetLists = () => (asked = null);
 
 /**
  * Works set aside with "Not for me" on this page (#176), by `provider:externalId`: the home
@@ -90,7 +129,13 @@ export function unscaled(card: HTMLElement) {
 	return new DOMRect(cx - (w * k) / 2, cy - (h * k) / 2, w * k, h * k);
 }
 
-export async function openWorkMenu(work: MenuWork, card: HTMLElement, via: PressPoint['via']) {
+export async function openWorkMenu(
+	work: MenuWork,
+	card: HTMLElement,
+	via: PressPoint['via'],
+	/** Shows a status change itself: the page data is then not reloaded (search results). */
+	onchange?: (change: WorkChange) => void
+) {
 	const focused = document.activeElement;
 	const returnTo =
 		focused instanceof HTMLElement && card.contains(focused)
@@ -98,14 +143,16 @@ export async function openWorkMenu(work: MenuWork, card: HTMLElement, via: Press
 			: (card.querySelector<HTMLElement>('a, button') ?? card);
 	const anchor = unscaled(card);
 	if (via === 'touch') haptic('tap');
-	let fetched: Fetched = { entry: null, dismissed: false };
-	if (workMenu.signedIn && work.mediaId !== null)
+	let fetched: Fetched = { mediaId: null, entry: null, dismissed: false };
+	if (workMenu.signedIn)
 		// Unreadable (offline): the menu offers adding, which changes the status if it is there
-		fetched = await fetchEntry(work.mediaId).catch(() => fetched);
+		fetched = await fetchEntry(work).catch(() => fetched);
 	const dismissed =
 		fetched.dismissed ||
 		(!!work.provider && dismissedHere.has(`${work.provider}:${work.externalId}`));
-	workMenu.open = { work, via, anchor, returnTo, entry: fetched.entry, dismissed };
+	// A provider result imported since the card was drawn is that work from here on
+	if (fetched.mediaId !== null) work = { ...work, mediaId: fetched.mediaId };
+	workMenu.open = { work, via, anchor, returnTo, entry: fetched.entry, dismissed, onchange };
 }
 
 export type WorkMenuOptions = {
@@ -113,6 +160,7 @@ export type WorkMenuOptions = {
 	disabled?: boolean;
 	/** Presses starting on these keep their own behaviour (`longpress`'s default otherwise). */
 	ignore?: string;
+	onchange?: (change: WorkChange) => void;
 };
 
 /** Long press, right click or the context menu key on `node` opens the menu of `work`. */
@@ -125,8 +173,7 @@ export function workmenu(node: HTMLElement, options: WorkMenuOptions) {
 	node.style.setProperty('user-select', 'none');
 
 	const warm = () => {
-		if (!opts.disabled && workMenu.signedIn && opts.work.mediaId !== null)
-			fetchEntry(opts.work.mediaId).catch(() => {});
+		if (!opts.disabled && workMenu.signedIn) fetchEntry(opts.work).catch(() => {});
 	};
 	const sync = () => {
 		if (opts.disabled) {
@@ -136,7 +183,7 @@ export function workmenu(node: HTMLElement, options: WorkMenuOptions) {
 			press ??= longpress(node, {
 				ignore: opts.ignore,
 				onpress: (at) => {
-					if (!opts.disabled) openWorkMenu(opts.work, node, at.via);
+					if (!opts.disabled) openWorkMenu(opts.work, node, at.via, opts.onchange);
 				}
 			});
 	};
