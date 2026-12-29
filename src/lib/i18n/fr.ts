@@ -151,6 +151,8 @@ const fr: Messages = {
 		copyCover: 'Couverture',
 		copyChapters: 'Chapitres',
 		copyTotal: (unit) => (unit === 'pages' ? 'Nombre de pages' : 'Nombre de chapitres'),
+		totalTooLow: (unit, n) =>
+			`Tu es déjà ${unit === 'pages' ? 'à la page' : 'au chapitre'} ${n} : corrige d’abord ta progression`,
 		copyUnit: 'Suivre par',
 		unitName: (unit) => (unit === 'pages' ? 'Page' : 'Chapitre'),
 		coverMine: 'Ma photo',

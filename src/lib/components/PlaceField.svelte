@@ -7,7 +7,7 @@
 	const m = $derived(i18n.m);
 
 	type Props = {
-		value: number;
+		value: number | null;
 		max: number | null;
 		label: string;
 		class?: string;
@@ -40,7 +40,7 @@
 	inputmode="numeric"
 	enterkeyhint="done"
 	maxlength="6"
-	{value}
+	value={value ?? ''}
 	aria-label={label}
 	class="field px-1 text-center font-bold tabular-nums {cls}"
 	oninput={(e) => (e.currentTarget.value = e.currentTarget.value.replace(/\D/g, ''))}

@@ -911,6 +911,34 @@ test("a reader's own photo of their book replaces its cover, then is removed", a
 	await expect(page.locator('img[src^="/covers/"]')).toHaveCount(0);
 });
 
+test('the page count is changed in place, under the page reached', async ({ page }) => {
+	const user = await signUp(page);
+	const mediaId = await seedMedia('book', `Count ${unique()}`, 300);
+	await seedProgress(user.id, await seedInProgress(user.id, mediaId), 150);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/media/${mediaId}`);
+	const card = page.locator('form#entry');
+	const count = card.getByRole('button', { name: /^Number of pages/ });
+	const field = card.getByRole('textbox', { name: 'Number of pages' });
+	await expect(count).toHaveText('of 300 · 50%');
+	// Two tap areas, one under the other
+	const above = (await card.getByRole('button', { name: /^Type the page/ }).boundingBox())!;
+	expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height);
+
+	await count.click();
+	await field.fill('600');
+	await field.press('Enter');
+	await expect(count).toHaveText('of 600 · 25%');
+	// Below the page reached: refused, the book is not finished by a typo
+	await count.click();
+	await field.fill('60');
+	await field.press('Enter');
+	await expect(page.getByText('You are already at page 150')).toBeVisible();
+	await page.reload();
+	await expect(count).toHaveText('of 600 · 25%');
+	await expect(card.locator('[data-place]')).toHaveText('Page 150');
+});
+
 test('the reader marks where chapters end, on a book without a table of contents', async ({
 	page
 }) => {
