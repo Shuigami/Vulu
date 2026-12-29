@@ -80,6 +80,14 @@
 	// Only a press that starts outside closes: the finger lifting after the long press that
 	// opened the menu also clicks outside
 	let downOutside = false;
+	// Same for the actions: where the menu had to open under the finger, its lifting is no choice
+	let pressed = false;
+	function onlyAfterPress(e: MouseEvent) {
+		// `detail` is 0 for a click from the keyboard
+		if (pressed || e.detail === 0) return;
+		e.preventDefault();
+		e.stopPropagation();
+	}
 
 	/** Below the card if it fits, else above, else wherever it stays on screen. */
 	function place() {
@@ -166,7 +174,11 @@
 	class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
 	class:shown
 	class:closing
-	onpointerdown={(e) => (downOutside = outside(e))}
+	onpointerdown={(e) => {
+		pressed = true;
+		downOutside = outside(e);
+	}}
+	onclickcapture={onlyAfterPress}
 	onclick={(e) => {
 		if (downOutside && outside(e)) dismiss();
 		downOutside = false;
