@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto, invalidateAll, onNavigate } from '$app/navigation';
+	import {
+		installBackSwipe,
+		keepPicture,
+		slidOff,
+		swipedBack,
+		swipeSettled
+	} from '#lib/back-swipe.ts';
 	import { pageTransition, showSkeleton as revealSkeleton } from '#lib/view-transitions.ts';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -39,11 +46,17 @@
 	beforeNavigate(navigationStarted);
 	// Cross-fades, and posters flying into the media page (#122); not while swiping (#97)
 	onNavigate((nav) =>
-		pageTransition(nav, {
-			skip: sliding.active,
-			hrefOf: (id) => resolve('/(app)/media/[id]', { id })
-		})
+		// The iPhone's back swipe has its own animation: the page just takes its place under it
+		swipedBack()
+			? slidOff()
+			: pageTransition(nav, {
+					skip: sliding.active,
+					hrefOf: (id) => resolve('/(app)/media/[id]', { id })
+				})
 	);
+	$effect(() => installBackSwipe());
+	beforeNavigate(({ type }) => type !== 'popstate' && keepPicture());
+	afterNavigate(swipeSettled);
 	// A work finished on the page just left is asked about here (#123)
 	afterNavigate(({ to }) => to && askPendingRating(to.url.pathname));
 

@@ -278,6 +278,49 @@ test.describe('on iOS', () => {
 		await page.addInitScript(() => delete (Navigator.prototype as { vibrate?: unknown }).vibrate);
 	});
 
+	test('the back swipe brings the previous page back without a transition of its own', async ({
+		page
+	}) => {
+		const user = await signUp(page);
+		const title = `Movie ${unique()}`;
+		const mediaId = await seedMedia('movie', title, 1);
+		await seedInProgress(user.id, mediaId);
+		await page.goto('/library');
+		// iOS only shows its picture of the page when its entry is on "auto"
+		const restoration = () => page.evaluate(() => history.scrollRestoration);
+		await expect.poll(restoration).toBe('auto');
+		await page.locator(`main a[href="/media/${mediaId}"]`).first().click();
+		await expect(page.getByRole('heading', { name: title })).toBeVisible();
+		await expect.poll(restoration).toBe('auto');
+
+		await page.evaluate(() => {
+			const w = window as unknown as { transitions: number };
+			w.transitions = 0;
+			const start = document.startViewTransition.bind(document);
+			document.startViewTransition = (...args) => (w.transitions++, start(...args));
+		});
+		// The finger lands on the edge: the previous page is asked for before the swipe ends
+		const touch = (type: string) =>
+			page.evaluate((type) => {
+				const target = document.body;
+				const at = new Touch({ identifier: 1, target, clientX: 4, clientY: 300 });
+				const touches = type === 'touchstart' ? [at] : [];
+				target.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
+			}, type);
+		const asked = page.waitForRequest((r) => r.url().includes('/library/__data.json'));
+		await touch('touchstart');
+		await asked;
+		expect(page.url()).toContain(`/media/${mediaId}`);
+		await touch('touchcancel');
+		await page.goBack();
+		await expect(page.locator(`main a[href="/media/${mediaId}"]`).first()).toBeVisible();
+		await expect(page.locator('html')).not.toHaveAttribute('data-swiped-back');
+		expect(
+			await page.evaluate(() => (window as unknown as { transitions: number }).transitions)
+		).toBe(0);
+		await expect.poll(restoration).toBe('auto');
+	});
+
 	test('the haptic switches do not submit the tracking card again', async ({ page }) => {
 		const user = await signUp(page);
 		const title = `Movie ${unique()}`;
