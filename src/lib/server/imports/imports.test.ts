@@ -10,6 +10,7 @@ import type { Fetch } from '../providers/http';
 import { createOpenLibraryClient } from '../providers/openlibrary';
 import type { ProviderMedia } from '../providers/types';
 import { parseCsv, parseGoodreads } from './goodreads';
+import { entryFor, latestImport, settleRow } from './match';
 import { runImport, saveImportedEntry } from './run';
 import type { ImportItem } from './types';
 
@@ -282,7 +283,9 @@ describe('runImport', () => {
 
 		const [job] = await db.select().from(importJobs).where(eq(importJobs.id, importId));
 		expect(job.status).toBe('done');
-		expect(job.unmatched).toEqual([{ label: 'Lost — Nobody', type: 'book', reason: 'not_found' }]);
+		expect(job.unmatched).toMatchObject([
+			{ label: 'Lost — Nobody', type: 'book', reason: 'not_found' }
+		]);
 
 		const entries = await db.select().from(libraryEntries).where(eq(libraryEntries.userId, userId));
 		expect(entries.find((e) => e.mediaId === a2)).toMatchObject({ status: 'paused', progress: 3 });
@@ -305,6 +308,40 @@ describe('runImport', () => {
 		await runImport(db, providers, { importId: await newJob(), userId, source: 'anilist', items });
 		const after = await db.select().from(activityEvents).where(eq(activityEvents.userId, userId));
 		expect(after).toHaveLength(events.length);
+	});
+
+	it('attaches an unmatched row to the work picked, with its score and dates, once', async () => {
+		const id = await upsertMedia(db, anime(9));
+		mediaIds.push(id);
+		const row = { label: 'Lost', type: 'anime' as const, reason: 'not_found', id: 'r1', entry };
+		const [job] = await db
+			.insert(importJobs)
+			.values({
+				userId,
+				source: 'mal',
+				status: 'done',
+				stats: { total: 2, imported: 0, kept: 0, unmatched: 2 },
+				unmatched: [row, { ...row, id: 'r2' }],
+				finishedAt: new Date()
+			})
+			.returning({ id: importJobs.id });
+		// Someone else's import is out of reach
+		expect(await settleRow(db, randomUUID(), job.id, 'r1', id)).toBeNull();
+		expect(await settleRow(db, userId, job.id, 'r1', id)).toBe('imported');
+		expect(await settleRow(db, userId, job.id, 'r1', id)).toBeNull();
+		const [saved] = await db.select().from(libraryEntries).where(eq(libraryEntries.mediaId, id));
+		expect(saved).toMatchObject({ score: 80, completedOn: '2024-05-01', progress: 12 });
+		expect(await settleRow(db, userId, job.id, 'r2', null)).toBe('ignored');
+		expect(await latestImport(db, userId)).toMatchObject({
+			id: job.id,
+			left: 0,
+			stats: { imported: 1, unmatched: 1 }
+		});
+	});
+
+	it('drops the count of another unit when the row lands on another type', () => {
+		expect(entryFor(entry, 'tv', 'anime').progress).toBe(12);
+		expect(entryFor(entry, 'movie', 'tv')).toMatchObject({ progress: 0, score: 80 });
 	});
 
 	it('dates the journal of an in-progress show with its last day seen, not today', async () => {

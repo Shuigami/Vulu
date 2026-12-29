@@ -66,7 +66,8 @@ test('+1 on a library entry moves its progress and keeps it', async ({ page }) =
 test('a Goodreads export is uploaded and its import queued', async ({ page }) => {
 	await signUp(page);
 	await page.goto('/import');
-	const form = page.locator('form[action="?/goodreads"]');
+	await page.getByRole('link', { name: 'Goodreads' }).click();
+	const form = page.locator('form[action$="/goodreads"]');
 	await form.locator('input[type=file]').setInputFiles({
 		name: 'goodreads_library_export.csv',
 		mimeType: 'text/csv',

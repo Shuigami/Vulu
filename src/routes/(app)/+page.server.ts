@@ -32,6 +32,7 @@ import {
 	setNotInterested,
 	setProgress
 } from '#lib/server/library.ts';
+import { latestImport } from '#lib/server/imports/match.ts';
 import { bookChapters } from '#lib/server/books.ts';
 import { feed, feedView } from '#lib/server/social.ts';
 import { popularLists } from '#lib/server/lists.ts';
@@ -139,38 +140,42 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Signed-out visitors only get the discovery shelves
 	const userId = locals.user?.id;
 	const from = startOfToday();
-	const [entries, upcoming, friends, popular, lists, tonight, planned] = await Promise.all([
-		userId
-			? listEntries(db, userId, { status: 'in_progress', notInterested: false })
-					.then((r) => withSeasons(db, r, locals.locale))
-					.then(async (rows) => {
-						// Books by page name the chapter they are in
-						const pages = rows.filter((e) => e.type === 'book' && e.bookUnit !== 'chapters');
-						const ids = pages.map((e) => e.id);
-						const byEntry = await bookChapters(db, userId, ids, locals.locale);
-						return rows.map((e) => ({ ...e, book: byEntry.get(e.id) ?? null }));
-					})
-			: [],
-		userId
-			? upcomingEpisodes(db, userId, from, new Date(from.getTime() + WEEK)).then(async (rows) => ({
-					rows,
-					ranges: await seasonRanges(
-						db,
-						rows.map((r) => r.mediaId)
+	const [entries, upcoming, friends, popular, lists, tonight, planned, importJob] =
+		await Promise.all([
+			userId
+				? listEntries(db, userId, { status: 'in_progress', notInterested: false })
+						.then((r) => withSeasons(db, r, locals.locale))
+						.then(async (rows) => {
+							// Books by page name the chapter they are in
+							const pages = rows.filter((e) => e.type === 'book' && e.bookUnit !== 'chapters');
+							const ids = pages.map((e) => e.id);
+							const byEntry = await bookChapters(db, userId, ids, locals.locale);
+							return rows.map((e) => ({ ...e, book: byEntry.get(e.id) ?? null }));
+						})
+				: [],
+			userId
+				? upcomingEpisodes(db, userId, from, new Date(from.getTime() + WEEK)).then(
+						async (rows) => ({
+							rows,
+							ranges: await seasonRanges(
+								db,
+								rows.map((r) => r.mediaId)
+							)
+						})
 					)
-				}))
-			: { rows: [], ranges: new Map() },
-		userId ? feed(db, { viewerId: userId, limit: 12 }) : { items: [] },
-		popularOnVulu(db, userId ?? ANONYMOUS_ID),
-		popularLists(db),
-		// "Tonight" (#134): the picks for each time choice, from one read of the library
-		userId
-			? tonightCandidates(db, userId).then((c): Record<number, TonightPick[]> =>
-					Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pickTonight(c, n)]))
-				)
-			: ({} as Record<number, TonightPick[]>),
-		userId ? plannedShelf(db, userId, locals.locale) : []
-	]);
+				: { rows: [], ranges: new Map() },
+			userId ? feed(db, { viewerId: userId, limit: 12 }) : { items: [] },
+			popularOnVulu(db, userId ?? ANONYMOUS_ID),
+			popularLists(db),
+			// "Tonight" (#134): the picks for each time choice, from one read of the library
+			userId
+				? tonightCandidates(db, userId).then((c): Record<number, TonightPick[]> =>
+						Object.fromEntries(TONIGHT_MINUTES.map((n) => [n, pickTonight(c, n)]))
+					)
+				: ({} as Record<number, TonightPick[]>),
+			userId ? plannedShelf(db, userId, locals.locale) : [],
+			userId ? latestImport(db, userId) : null
+		]);
 	// Streamed: provider lists come from the worker (cached a day) and never block the page
 	const quiet = <T>(p: Promise<T>) =>
 		p.catch((err) => {
@@ -182,6 +187,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Nothing in progress (#177): a member with a library gets one line, not the welcome card
 	const counts = userId ? await countByStatus(db, userId) : {};
 	return {
+		importJob,
 		libraryCount: Object.values(counts).reduce((a, b) => a + b, 0),
 		plannedCount: counts.planned ?? 0,
 		// Teaser until the release, then a link to one's recap, until the banner's end date

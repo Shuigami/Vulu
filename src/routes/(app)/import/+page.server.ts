@@ -10,6 +10,8 @@ import { parseGoodreads } from '#lib/server/imports/goodreads.ts';
 import { parseLetterboxd, readLetterboxdFiles } from '#lib/server/imports/letterboxd.ts';
 import { parseMal, readMalFile } from '#lib/server/imports/mal.ts';
 import { parseTvTime, readTvTimeFiles } from '#lib/server/imports/tvtime.ts';
+import { settleRow } from '#lib/server/imports/match.ts';
+import { importResult } from '#lib/server/provider-import.ts';
 import { ImportError, type Unmatched } from '#lib/server/imports/types.ts';
 import { messages, type Messages } from '#lib/i18n/index.ts';
 import { start, TRAKT_STATE_COOKIE, traktRedirectUri } from './start';
@@ -48,12 +50,36 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				unmatched?: number;
 				anime?: { done: number; total: number }; // Trakt: matching anime on AniList first
 			},
-			unmatched: j.unmatched as Unmatched[]
+			unmatched: (j.unmatched as Unmatched[]).map(({ id, label, type, entry }) => ({
+				// Rows stored without their entry can only be searched for
+				id: entry && id ? id : null,
+				label,
+				type,
+				status: entry?.status ?? null,
+				score: entry?.score ?? null
+			}))
 		}))
 	};
 };
 
 export const actions: Actions = {
+	/** The member picked the work of an unmatched row: it takes the row's score, dates, progress. */
+	match: async ({ request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const known = Number(form.get('mediaId'));
+		const mediaId = known > 0 ? known : await importResult(form, locals.locale);
+		if (typeof mediaId !== 'number') return mediaId;
+		const job = Number(form.get('job')) || 0;
+		return { matched: await settleRow(db, userId, job, String(form.get('row')), mediaId) };
+	},
+
+	ignore: async ({ request, locals, url }) => {
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		await settleRow(db, userId, Number(form.get('job')) || 0, String(form.get('row')), null);
+	},
+
 	anilist: async ({ request, locals, url }) => {
 		const userName = String((await request.formData()).get('userName') ?? '').trim();
 		if (!/^[A-Za-z0-9_-]{2,30}$/.test(userName)) {

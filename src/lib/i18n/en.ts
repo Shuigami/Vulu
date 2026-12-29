@@ -1219,6 +1219,52 @@ export default {
 		integrationsHelp: 'Jellyfin marks what you watch.'
 	},
 	imports: {
+		looking: 'Looking for likely works…',
+		maybe: (title: string) => `Works that may be ${title}`,
+		noMatch: 'Nothing close to this title.',
+		otherTitle: 'Another title',
+		ignore: 'Ignore',
+		more: (n: number) => `Show more (${n} left)`,
+		matchFailed: 'This row could not be attached. Try again.',
+		homeLeft: (n: number) => (n === 1 ? '1 title to check' : `${n} titles to check`),
+		homeDismiss: 'Hide this message',
+		whereFrom: 'Where are you coming from?',
+		otherSource: 'Another service',
+		holds: {
+			anilist: 'Anime and manga',
+			goodreads: 'Books',
+			letterboxd: 'Movies',
+			mal: 'Anime and manga',
+			trakt: 'Movies and TV shows',
+			tvtime: 'TV shows and movies'
+		},
+		steps: {
+			anilist: ['Check that your AniList profile is public.', 'Type your username below.'],
+			goodreads: [
+				'On Goodreads, open My Books, then Import and export.',
+				'Tap Export Library and download the CSV file.',
+				'Send it here.'
+			],
+			letterboxd: [
+				'On Letterboxd, open Settings, then Import & Export.',
+				'Tap Export your data and download the ZIP file.',
+				'Send it here, as is: watched films, ratings, diary and watchlist.'
+			],
+			mal: [
+				'On MyAnimeList, open your profile, then Export.',
+				'Download your anime list or your manga list (one at a time).',
+				'Send the .xml.gz file here, as is.'
+			],
+			trakt: ['Check that your Trakt profile is public, or connect below.', 'Type your username.'],
+			tvtime: [
+				'Find the personal data archive TV Time sent you (ZIP file).',
+				'Send it here, as is: shows, episodes seen, movies and watchlist.'
+			]
+		},
+		homeRunning: (source: string) => `Importing from ${source}`,
+		homeDone: (source: string) => `${source} import finished`,
+		homeFailed: (source: string) => `${source} import failed`,
+		homeDetails: 'See the details',
 		errors: {
 			goodreadsColumns: 'This file does not look like a Goodreads export (missing columns).',
 			malFormat: 'This file does not look like a MyAnimeList export.',
@@ -1264,20 +1310,10 @@ export default {
 		} as Record<string, string>,
 		intro: 'Works already in your Vulu library are not changed.',
 		started: 'Import started.',
-		anilistHelp: 'Anime and manga from your public profile.',
 		anilistUser: 'AniList username',
 		from: (source: string) => `Import from ${source}`,
-		goodreadsHelp:
-			'On Goodreads: My Books, then Import and export, then Export Library. Send the CSV file you get.',
 		csvFile: 'CSV file',
-		letterboxdHelp:
-			'On Letterboxd: Settings, then Import & Export, then Export your data. Send the ZIP file you get (or its CSV files). Watched films, ratings, diary and watchlist.',
-		tvtimeHelp:
-			'The ZIP file of your personal data that TV Time sent you (or its tracking-prod-records CSV files). Shows, episodes seen, movies and watchlist.',
 		exportFile: 'Export file',
-		malHelp:
-			'On MyAnimeList: profile, then Export. Send the .xml.gz file (anime or manga, one at a time).',
-		traktHelp: 'Watched movies and shows, ratings and watchlist.',
 		traktUser: 'Trakt username (public profile)',
 		traktPrivate: 'Private profile: sign in to Trakt to import it.',
 		traktConnect: 'Sign in to Trakt',
@@ -1289,7 +1325,7 @@ export default {
 		summary: (added: number, kept: number, unmatched: number, total: number) =>
 			`${added} added, ${kept} already there, ${unmatched} not found out of ${total}.`,
 		failed: 'The import failed. Try again later.',
-		unmatched: (n: number) => `Works not found (${n}): to add by hand`,
+		unmatched: (n: number) => `Works not found (${n}): pick the right one`,
 		search: 'search'
 	},
 	integrations: {

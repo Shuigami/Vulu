@@ -8,6 +8,7 @@
 	import { resolve } from '$app/paths';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import ActivityFeed from '#lib/components/ActivityFeed.svelte';
+	import ImportBanner from '#lib/components/ImportBanner.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import BookResume from '#lib/components/BookResume.svelte';
 	import EntryMenu from '#lib/components/EntryMenu.svelte';
@@ -355,6 +356,8 @@
 	{:else}
 		<h1 class="sr-only">{m.nav.home}</h1>
 	{/if}
+
+	{#if data.importJob}<ImportBanner job={data.importJob} />{/if}
 
 	{#if data.recap}
 		<a

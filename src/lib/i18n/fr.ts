@@ -1190,6 +1190,55 @@ const fr: Messages = {
 			'Enregistrée sur ton compte : elle s’applique aussi aux e-mails et aux notifications.'
 	},
 	imports: {
+		looking: 'Recherche d’œuvres proches…',
+		maybe: (title) => `Œuvres qui peuvent être ${title}`,
+		noMatch: 'Rien de proche de ce titre.',
+		otherTitle: 'Un autre titre',
+		ignore: 'Ignorer',
+		more: (n) => `En voir plus (encore ${n})`,
+		matchFailed: 'Cette ligne n’a pas pu être rattachée. Réessaie.',
+		homeLeft: (n) => `${n} ${s(n, 'titre', 'titres')} à vérifier`,
+		homeDismiss: 'Masquer ce message',
+		whereFrom: 'D’où viens-tu ?',
+		otherSource: 'Un autre service',
+		holds: {
+			anilist: 'Anime et mangas',
+			goodreads: 'Livres',
+			letterboxd: 'Films',
+			mal: 'Anime et mangas',
+			trakt: 'Films et séries',
+			tvtime: 'Séries et films'
+		},
+		steps: {
+			anilist: ['Vérifie que ton profil AniList est public.', 'Écris ton pseudo ci-dessous.'],
+			goodreads: [
+				'Sur Goodreads, ouvre Mes livres, puis Import and export.',
+				'Touche Export Library et télécharge le fichier CSV.',
+				'Envoie-le ici.'
+			],
+			letterboxd: [
+				'Sur Letterboxd, ouvre Settings, puis Import & Export.',
+				'Touche Export your data et télécharge le fichier ZIP.',
+				'Envoie-le ici, tel quel : films vus, notes, journal et watchlist.'
+			],
+			mal: [
+				'Sur MyAnimeList, ouvre ton profil, puis Export.',
+				'Télécharge ta liste d’anime ou de mangas (une à la fois).',
+				'Envoie le fichier .xml.gz ici, tel quel.'
+			],
+			trakt: [
+				'Vérifie que ton profil Trakt est public, ou connecte-toi plus bas.',
+				'Écris ton pseudo.'
+			],
+			tvtime: [
+				'Retrouve l’archive de données personnelles envoyée par TV Time (fichier ZIP).',
+				'Envoie-la ici, telle quelle : séries, épisodes vus, films et watchlist.'
+			]
+		},
+		homeRunning: (source) => `Import depuis ${source} en cours`,
+		homeDone: (source) => `Import ${source} terminé`,
+		homeFailed: (source) => `L’import ${source} a échoué`,
+		homeDetails: 'Voir le détail',
 		errors: {
 			goodreadsColumns: 'Ce fichier ne ressemble pas à un export Goodreads (colonnes manquantes).',
 			malFormat: 'Ce fichier ne ressemble pas à un export MyAnimeList.',
@@ -1235,20 +1284,10 @@ const fr: Messages = {
 		},
 		intro: 'Les œuvres déjà présentes dans ta bibliothèque Vulu ne sont pas modifiées.',
 		started: 'Import lancé.',
-		anilistHelp: 'Anime et mangas de ton profil public.',
 		anilistUser: 'Pseudo AniList',
 		from: (source) => `Importer depuis ${source}`,
-		goodreadsHelp:
-			'Sur Goodreads : Mes livres, puis Import and export, puis Export Library. Envoie le fichier CSV obtenu.',
 		csvFile: 'Fichier CSV',
-		letterboxdHelp:
-			'Sur Letterboxd : Settings, puis Import & Export, puis Export your data. Envoie le fichier ZIP obtenu (ou ses fichiers CSV). Films vus, notes, journal et watchlist.',
-		tvtimeHelp:
-			'Le fichier ZIP de tes données personnelles envoyé par TV Time (ou ses fichiers CSV tracking-prod-records). Séries, épisodes vus, films et watchlist.',
 		exportFile: 'Fichier d’export',
-		malHelp:
-			'Sur MyAnimeList : profil, puis Export. Envoie le fichier .xml.gz (anime ou manga, un à la fois).',
-		traktHelp: 'Films et séries vus, notes et watchlist.',
 		traktUser: 'Pseudo Trakt (profil public)',
 		traktPrivate: 'Profil privé : connecte-toi à Trakt pour l’importer.',
 		traktConnect: 'Se connecter à Trakt',
@@ -1260,7 +1299,7 @@ const fr: Messages = {
 		summary: (added, kept, unmatched, total) =>
 			`${added} ajoutée(s), ${kept} déjà présente(s), ${unmatched} non retrouvée(s) sur ${total}.`,
 		failed: 'L’import a échoué. Réessaie plus tard.',
-		unmatched: (n) => `Œuvres non retrouvées (${n}) : à ajouter à la main`,
+		unmatched: (n) => `Œuvres non retrouvées (${n}) : choisis la bonne`,
 		search: 'chercher'
 	},
 	integrations: {

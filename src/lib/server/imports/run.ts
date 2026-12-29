@@ -1,5 +1,6 @@
 // Runs a library import in the worker: resolves each row to a catalogue media, then adds it
 // to the user's library. Existing entries are kept as they are (V1 choice).
+import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { importMedia, searchProvider, upsertMedia, type Providers } from '../catalogue';
 import type { Db } from '../db';
@@ -283,7 +284,14 @@ export async function runImport(
 			}
 			if (!found) {
 				stats.unmatched++;
-				unmatched.push({ label: item.label, type: item.type, reason: 'not_found' });
+				unmatched.push({
+					label: item.label,
+					type: item.type,
+					reason: 'not_found',
+					id: randomUUID(),
+					query: item.search?.title || item.lookup?.title || item.label.split(' — ')[0],
+					entry: item.entry
+				});
 				continue;
 			}
 			if (found.season !== undefined) {

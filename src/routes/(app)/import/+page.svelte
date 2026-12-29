@@ -2,8 +2,11 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Progress from '#lib/components/Progress.svelte';
+	import { page } from '$app/state';
+	import ImportStatus from '#lib/components/ImportStatus.svelte';
+	import { IMPORT_NAMES } from '#lib/labels.ts';
 	import { intlLocale } from '#lib/i18n/index.ts';
+	import UnmatchedRow from './UnmatchedRow.svelte';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
@@ -11,18 +14,12 @@
 
 	let { data, form }: PageProps = $props();
 	let sending = $state<string | null>(null);
+	// Unmatched rows shown per import, ten more at a time
+	const shownRows = $state<Record<number, number>>({});
 
-	const sourceLabel: Record<string, string> = {
-		anilist: 'AniList',
-		goodreads: 'Goodreads',
-		letterboxd: 'Letterboxd',
-		mal: 'MyAnimeList',
-		trakt: 'Trakt',
-		tvtime: 'TV Time'
-	};
+	const sourceLabel = IMPORT_NAMES;
 	// Job statuses, worker errors, and the outcome of the Trakt sign-in (import/trakt callback)
 	const statusText = $derived(m.imports.status);
-	const errorText = $derived(m.imports.jobErrors);
 	const traktText = $derived(m.imports.trakt);
 	const dateFormat = $derived(
 		new Intl.DateTimeFormat(intlLocale[i18n.locale], {
@@ -47,6 +44,17 @@
 			sending = null;
 		};
 	};
+	// "Where do you come from?": one source at a time, picked by a link (works without JavaScript)
+	const SOURCES = ['anilist', 'goodreads', 'letterboxd', 'mal', 'trakt', 'tvtime'] as const;
+	const source = $derived(SOURCES.find((s) => s === page.url.searchParams.get('from')) ?? null);
+	const sourceHref = (s: string) => `${resolve('import')}?from=${s}`;
+	const actionUrl = (name: string) => `?from=${source}&/${name}`;
+	const accept = {
+		goodreads: '.csv,text/csv',
+		letterboxd: '.zip,.csv',
+		mal: '.xml,.gz,.xml.gz',
+		tvtime: '.zip,.csv'
+	} as const;
 	const searchHref = (label: string, type: string) =>
 		`${resolve('search')}?${new URLSearchParams({ q: label.split(' — ')[0], type })}`;
 </script>
@@ -64,158 +72,105 @@
 	<p role="status" class="mt-3 text-sm text-success">{m.imports.started}</p>
 {/if}
 
-<div class="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
-	<form
-		method="post"
-		action="?/anilist"
-		use:enhance={submit('anilist')}
-		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
-	>
-		<h2 class="h2">AniList</h2>
-		<p class="text-sm text-muted">{m.imports.anilistHelp}</p>
-		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			{m.imports.anilistUser}
-			<input name="userName" required autocomplete="off" class="field" />
-		</label>
-		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			{m.imports.from('AniList')}
-		</button>
-	</form>
-
-	<form
-		method="post"
-		action="?/goodreads"
-		enctype="multipart/form-data"
-		use:enhance={submit('goodreads')}
-		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
-	>
-		<h2 class="h2">Goodreads</h2>
-		<p class="text-sm text-muted">
-			{m.imports.goodreadsHelp}
-		</p>
-		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			{m.imports.csvFile}
-			<input
-				name="file"
-				type="file"
-				accept=".csv,text/csv"
-				required
-				class="w-full min-w-0 text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface-2 file:px-3 file:py-2 file:text-ink"
-			/>
-		</label>
-		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			{m.imports.from('Goodreads')}
-		</button>
-	</form>
-
-	<form
-		method="post"
-		action="?/letterboxd"
-		enctype="multipart/form-data"
-		use:enhance={submit('letterboxd')}
-		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
-	>
-		<h2 class="h2">Letterboxd</h2>
-		<p class="text-sm text-muted">
-			{m.imports.letterboxdHelp}
-		</p>
-		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			{m.imports.exportFile}
-			<input
-				name="file"
-				type="file"
-				accept=".zip,.csv"
-				multiple
-				required
-				class="w-full min-w-0 text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface-2 file:px-3 file:py-2 file:text-ink"
-			/>
-		</label>
-		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			{m.imports.from('Letterboxd')}
-		</button>
-	</form>
-
-	<form
-		method="post"
-		action="?/tvtime"
-		enctype="multipart/form-data"
-		use:enhance={submit('tvtime')}
-		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
-	>
-		<h2 class="h2">TV Time</h2>
-		<p class="text-sm text-muted">
-			{m.imports.tvtimeHelp}
-		</p>
-		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			{m.imports.exportFile}
-			<input
-				name="file"
-				type="file"
-				accept=".zip,.csv"
-				multiple
-				required
-				class="w-full min-w-0 text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface-2 file:px-3 file:py-2 file:text-ink"
-			/>
-		</label>
-		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			{m.imports.from('TV Time')}
-		</button>
-	</form>
-
-	<form
-		method="post"
-		action="?/mal"
-		enctype="multipart/form-data"
-		use:enhance={submit('mal')}
-		class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4"
-	>
-		<h2 class="h2">MyAnimeList</h2>
-		<p class="text-sm text-muted">
-			{m.imports.malHelp}
-		</p>
-		<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-			{m.imports.exportFile}
-			<input
-				name="file"
-				type="file"
-				accept=".xml,.gz,.xml.gz"
-				required
-				class="w-full min-w-0 text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface-2 file:px-3 file:py-2 file:text-ink"
-			/>
-		</label>
-		<button disabled={sending !== null || active} class="mt-auto btn-accent">
-			{m.imports.from('MyAnimeList')}
-		</button>
-	</form>
-
-	<div class="flex min-w-0 flex-col gap-3 card p-5 max-sm:p-4">
-		<h2 class="h2">Trakt</h2>
-		<p class="text-sm text-muted">{m.imports.traktHelp}</p>
-		{#if data.traktEnabled}
-			<form
-				method="post"
-				action="?/trakt"
-				use:enhance={submit('trakt')}
-				class="flex flex-col gap-3"
-			>
-				<label class="flex flex-col gap-1.5 text-[13px] text-muted">
-					{m.imports.traktUser}
-					<input name="userName" required autocomplete="off" class="field" />
-				</label>
-				<button disabled={sending !== null || active} class="btn-accent">
-					{m.imports.from('Trakt')}
-				</button>
-			</form>
-			<!-- No enhance: the action redirects to trakt.tv -->
-			<form method="post" action="?/traktConnect" class="mt-auto flex flex-col gap-2">
-				<p class="text-sm text-muted">{m.imports.traktPrivate}</p>
-				<button disabled={sending !== null || active} class="btn">{m.imports.traktConnect}</button>
-			</form>
-		{:else}
+{#if !source}
+	<h2 class="mt-7 h2">{m.imports.whereFrom}</h2>
+	<ul class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+		{#each SOURCES as s (s)}
+			<li>
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- sourceHref uses resolve() -->
+				<a
+					href={sourceHref(s)}
+					class="flex h-full min-h-24 flex-col justify-between gap-3 card p-4 no-underline transition hover:border-accent"
+				>
+					<span class="font-display text-lg font-bold text-ink">{sourceLabel[s]}</span>
+					<span class="text-[13px] text-muted">{m.imports.holds[s]}</span>
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			</li>
+		{/each}
+	</ul>
+{:else}
+	<section class="mt-6 flex max-w-xl flex-col gap-4 card p-5 max-sm:p-4">
+		<div class="flex items-baseline justify-between gap-3">
+			<h2 class="h2">{sourceLabel[source]}</h2>
+			<a href={resolve('import')} class="text-sm">{m.imports.otherSource}</a>
+		</div>
+		{#if source === 'trakt' && !data.traktEnabled}
 			<p class="text-sm text-accent-ink">{m.imports.notHere}</p>
+		{:else}
+			<ol class="flex flex-col gap-2.5 text-sm">
+				{#each m.imports.steps[source] as step, i (i)}
+					<li class="flex gap-3">
+						<span
+							class="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-[13px] font-semibold tabular-nums"
+							aria-hidden="true">{i + 1}</span
+						>
+						<span class="pt-0.5">{step}</span>
+					</li>
+				{/each}
+			</ol>
+			{#if source === 'anilist' || source === 'trakt'}
+				<form
+					method="post"
+					action={actionUrl(source)}
+					use:enhance={submit(source)}
+					class="flex flex-col gap-3"
+				>
+					<label class="flex flex-col gap-1.5 text-[13px] text-muted">
+						{source === 'trakt' ? m.imports.traktUser : m.imports.anilistUser}
+						<input
+							name="userName"
+							required
+							autocomplete="off"
+							autocapitalize="none"
+							spellcheck="false"
+							class="field"
+						/>
+					</label>
+					<button disabled={sending !== null || active} class="btn-accent">
+						{m.imports.from(sourceLabel[source])}
+					</button>
+				</form>
+				{#if source === 'trakt'}
+					<!-- No enhance: the action redirects to trakt.tv -->
+					<form
+						method="post"
+						action={actionUrl('traktConnect')}
+						class="flex flex-col gap-2 border-t border-line pt-4"
+					>
+						<p class="text-sm text-muted">{m.imports.traktPrivate}</p>
+						<button disabled={sending !== null || active} class="btn"
+							>{m.imports.traktConnect}</button
+						>
+					</form>
+				{/if}
+			{:else}
+				<form
+					method="post"
+					action={actionUrl(source)}
+					enctype="multipart/form-data"
+					use:enhance={submit(source)}
+					class="flex flex-col gap-3"
+				>
+					<label class="flex flex-col gap-1.5 text-[13px] text-muted">
+						{source === 'goodreads' ? m.imports.csvFile : m.imports.exportFile}
+						<input
+							name="file"
+							type="file"
+							accept={accept[source]}
+							multiple={source === 'letterboxd' || source === 'tvtime'}
+							required
+							class="w-full min-w-0 text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface-2 file:px-3 file:py-2 file:text-ink"
+						/>
+					</label>
+					<button disabled={sending !== null || active} class="btn-accent">
+						{m.imports.from(sourceLabel[source])}
+					</button>
+				</form>
+			{/if}
 		{/if}
-	</div>
-</div>
+	</section>
+{/if}
 
 {#if data.jobs.length}
 	<h2 class="mt-10 h2">{m.imports.recent}</h2>
@@ -226,58 +181,42 @@
 					<span class="font-medium">{sourceLabel[job.source] ?? job.source}</span>
 					· {dateFormat.format(new Date(job.createdAt))} · {statusText[job.status] ?? job.status}
 				</p>
-				{#if job.status === 'running' && job.stats.anime && !job.stats.total}
-					<div class="mt-2 flex max-w-md items-center gap-3">
-						<div class="flex-1">
-							<Progress
-								value={job.stats.anime.done}
-								max={job.stats.anime.total}
-								label={m.imports.animeMatched}
-							/>
-						</div>
-						<span class="text-[13px] text-muted tabular-nums">
-							{m.imports.animeCount(job.stats.anime.done, job.stats.anime.total)}
-						</span>
-					</div>
-				{:else if job.status === 'running' && job.stats.total}
-					{@const done =
-						(job.stats.imported ?? 0) + (job.stats.kept ?? 0) + (job.stats.unmatched ?? 0)}
-					<div class="mt-2 flex max-w-md items-center gap-3">
-						<div class="flex-1">
-							<Progress value={done} max={job.stats.total} label={m.imports.progress} />
-						</div>
-						<span class="text-[13px] text-muted tabular-nums">{done} / {job.stats.total}</span>
-					</div>
-				{:else if job.status === 'done'}
-					<p class="text-muted">
-						{m.imports.summary(
-							job.stats.imported ?? 0,
-							job.stats.kept ?? 0,
-							job.stats.unmatched ?? 0,
-							job.stats.total ?? 0
-						)}
-					</p>
-				{:else if job.status === 'failed'}
-					<p class="text-danger">
-						{errorText[job.error ?? ''] ?? m.imports.failed}
-					</p>
-				{/if}
+				<ImportStatus {job} />
 				{#if job.unmatched.length}
-					<details class="mt-1">
-						<summary class="cursor-pointer text-muted">
+					{@const rows = job.unmatched.filter((u) => u.id)}
+					{@const old = job.unmatched.filter((u) => !u.id)}
+					<details class="mt-1" open={job === data.jobs[0]}>
+						<summary class="cursor-pointer py-1.5 text-muted">
 							{m.imports.unmatched(job.unmatched.length)}
 						</summary>
-						<ul class="mt-1 ml-4 list-disc">
-							{#each job.unmatched as u, i (i)}
-								<li>
-									{u.label} ({m.type[u.type]}) ·
-									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref uses resolve() -->
-									<a href={searchHref(u.label, u.type)} class="cursor-pointer text-ink underline"
-										>{m.imports.search}</a
-									>
-								</li>
-							{/each}
-						</ul>
+						{#if rows.length}
+							<ul class="mt-2 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+								{#each rows.slice(0, shownRows[job.id] ?? 10) as row (row.id)}
+									<UnmatchedRow job={job.id} row={{ ...row, id: row.id! }} />
+								{/each}
+							</ul>
+							{#if rows.length > (shownRows[job.id] ?? 10)}
+								<button
+									type="button"
+									class="mt-3 btn-ghost"
+									onclick={() => (shownRows[job.id] = (shownRows[job.id] ?? 10) + 10)}
+									>{m.imports.more(rows.length - (shownRows[job.id] ?? 10))}</button
+								>
+							{/if}
+						{/if}
+						{#if old.length}
+							<ul class="mt-1 ml-4 list-disc">
+								{#each old as u, i (i)}
+									<li>
+										{u.label} ({m.type[u.type]}) ·
+										<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- searchHref uses resolve() -->
+										<a href={searchHref(u.label, u.type)} class="cursor-pointer text-ink underline"
+											>{m.imports.search}</a
+										>
+									</li>
+								{/each}
+							</ul>
+						{/if}
 					</details>
 				{/if}
 			</li>
