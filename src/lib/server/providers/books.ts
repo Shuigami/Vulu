@@ -33,7 +33,7 @@ import {
 } from './types';
 
 /** Bumped when stored books miss something this client gathers (`staleCredits`). */
-export const BOOKS_VERSION = 1;
+export const BOOKS_VERSION = 2;
 
 /** ISO 639-2 codes of the interface's languages. */
 const LANGUAGES = { fr: 'fre', en: 'eng' } as const;
