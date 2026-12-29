@@ -396,7 +396,10 @@ CREATE TABLE integrations (
 CREATE TABLE notification_settings (
   user_id           uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
   release_email     boolean NOT NULL DEFAULT false,
-  last_release_day  date                      -- jour (Paris) de la dernière notification, envoyée une fois
+  release_timing    text NOT NULL DEFAULT 'morning'     -- push : tout le matin, ou à l'heure de sortie connue
+                    CHECK (release_timing IN ('morning', 'release')),
+  last_release_day  date,                     -- jour (Paris) de la dernière notification, envoyée une fois
+  last_release_at   timestamptz               -- épisodes déjà annoncés à leur sortie jusqu'à cet instant
 );
 
 -- Défi annuel (#81) : un objectif d'œuvres terminées par type de média et par année

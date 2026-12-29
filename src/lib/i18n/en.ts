@@ -941,6 +941,8 @@ export default {
 		}
 	},
 	notify: {
+		seen: 'Seen',
+		justOut: (episode: string) => `${episode} is out`,
 		at: (time: string) => `, at ${time}`,
 		two: (a: string, b: string) => `${a} and ${b}`,
 		more: (first: string, n: number) => `${first} and ${n} ${n === 1 ? 'other' : 'others'}`,
@@ -1120,6 +1122,10 @@ export default {
 		none: (q: string) => `No results for “${q}”.`
 	},
 	settings: {
+		timing: 'When to notify',
+		timingHelp:
+			'Without a known time, a release is announced in the morning. E-mails always come in the morning.',
+		timings: { morning: 'In the morning, at 8:00 (Paris)', release: 'As soon as it is out' },
 		widget: 'Now watching / reading widget',
 		widgetHelp:
 			'An image of what you are watching and reading, kept up to date: paste it in a Discord bio, a GitHub README or a forum signature. Works marked private are left out.',

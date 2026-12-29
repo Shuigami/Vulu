@@ -3,7 +3,7 @@ import { db, getBoss } from '#lib/server/app.ts';
 import { dateFormat } from '#lib/server/calendar.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { QUEUES, type PushTestJob } from '#lib/server/jobs.ts';
-import { setReleaseEmail } from '#lib/server/notifications.ts';
+import { RELEASE_TIMINGS, setReleaseEmail, setReleaseTiming } from '#lib/server/notifications.ts';
 import { pushDevices, removePushDevice } from '#lib/server/settings.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -19,6 +19,13 @@ export const actions: Actions = {
 	email: async ({ request, locals, url }) => {
 		const form = await request.formData();
 		await setReleaseEmail(db, requireUser(locals, url).id, form.get('releaseEmail') === 'on');
+		return { saved: true };
+	},
+	timing: async ({ request, locals, url }) => {
+		const asked = (await request.formData()).get('releaseTiming');
+		const timing = RELEASE_TIMINGS.find((t) => t === asked);
+		if (!timing) return fail(400);
+		await setReleaseTiming(db, requireUser(locals, url).id, timing);
 		return { saved: true };
 	},
 	testPush: async ({ locals, url }) => {

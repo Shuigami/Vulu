@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
-import { episodes, libraryEntries, media, pushSubscriptions, users } from './db/schema';
+import {
+	episodes,
+	libraryEntries,
+	media,
+	notificationSettings,
+	pushSubscriptions,
+	users
+} from './db/schema';
 import type { Mail } from './mail';
 import {
 	getNotificationSettings,
@@ -12,7 +19,10 @@ import {
 	removePushSubscription,
 	savePushSubscription,
 	sendReleaseNotifications,
+	sendReleasesOut,
 	setReleaseEmail,
+	setReleaseTiming,
+	type PushMessage,
 	type Release
 } from './notifications';
 import type { PushSubscriptionKeys } from './webpush';
@@ -112,9 +122,12 @@ describe('release notifications in the database', () => {
 
 	it('stores the settings and the devices', async () => {
 		const userId = await newUser('settings');
-		expect(await getNotificationSettings(db, userId)).toEqual({ releaseEmail: false });
+		expect(await getNotificationSettings(db, userId)).toEqual({
+			releaseEmail: false,
+			releaseTiming: 'morning'
+		});
 		await setReleaseEmail(db, userId, true);
-		expect(await getNotificationSettings(db, userId)).toEqual({ releaseEmail: true });
+		expect(await getNotificationSettings(db, userId)).toMatchObject({ releaseEmail: true });
 
 		await savePushSubscription(db, userId, sub('settings'));
 		await savePushSubscription(db, userId, { ...sub('settings'), auth: 'b' });
@@ -205,5 +218,59 @@ describe('release notifications in the database', () => {
 		expect(mails.filter((m) => ours(m.to)).map((m) => m.subject)).toEqual([
 			`Sorties du jour : Tomorrow ${run}`
 		]);
+	});
+
+	it('announces timed episodes as they come out, with "Seen" when up to date', async () => {
+		const userId = await newUser('timed');
+		await savePushSubscription(db, userId, sub('timed'));
+		await setReleaseTiming(db, userId, 'release');
+		await db
+			.update(notificationSettings)
+			.set({ lastReleaseAt: null })
+			.where(eq(notificationSettings.userId, userId));
+		const show = await newShow('Timed', ['2031-05-10T00:00:00Z', '2031-05-10T16:00:00Z']);
+		await db
+			.update(episodes)
+			.set({ absoluteNumber: sql`${episodes.number}` })
+			.where(eq(episodes.mediaId, show));
+		const [entry] = await db
+			.insert(libraryEntries)
+			.values({ userId, mediaId: show, status: 'in_progress', progress: 1 })
+			.returning();
+		const payloads: PushMessage[] = [];
+		const sendPush = async (s: PushSubscriptionKeys, payload: object) => {
+			if (s.endpoint === sub('timed').endpoint) payloads.push(payload as PushMessage);
+			return 'sent' as const;
+		};
+		const sendMail = async () => {};
+		const morning = new Date('2031-05-10T06:00:00Z');
+		await sendReleaseNotifications(db, { sendMail, sendPush, origin: '', now: morning });
+		// The untimed one only; already seen, so nothing to mark
+		expect(payloads.map((p) => [p.body, p.seen])).toEqual([[`Timed ${run}, Ép. 1`, undefined]]);
+
+		payloads.length = 0;
+		await sendReleasesOut(db, { sendPush, now: new Date('2031-05-10T15:59:00Z') });
+		expect(payloads).toEqual([]);
+		const out = new Date('2031-05-10T16:03:00Z');
+		await sendReleasesOut(db, { sendPush, now: out });
+		await sendReleasesOut(db, { sendPush, now: new Date('2031-05-10T16:08:00Z') });
+		expect(payloads).toMatchObject([
+			{
+				title: `Timed ${run}`,
+				url: `media/${show}`,
+				seen: { label: 'Vu', entryId: entry.id, to: 2, count: 1 }
+			}
+		]);
+
+		// Behind by one episode: marking would cover more than what is announced
+		await db.update(libraryEntries).set({ progress: 0 }).where(eq(libraryEntries.id, entry.id));
+		await db
+			.update(notificationSettings)
+			.set({ lastReleaseAt: morning })
+			.where(eq(notificationSettings.userId, userId));
+		payloads.length = 0;
+		await sendReleasesOut(db, { sendPush, now: out });
+		expect(payloads).toHaveLength(1);
+		expect(payloads[0].seen).toBeUndefined();
 	});
 });

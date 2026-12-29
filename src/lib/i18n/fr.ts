@@ -909,6 +909,8 @@ const fr: Messages = {
 		}
 	},
 	notify: {
+		seen: 'Vu',
+		justOut: (episode) => `${episode} vient de sortir`,
 		at: (time) => `, à ${time}`,
 		two: (a, b) => `${a} et ${b}`,
 		more: (first, n) => `${first} et ${n} ${s(n, 'autre', 'autres')}`,
@@ -1080,6 +1082,10 @@ const fr: Messages = {
 		none: (q) => `Aucun résultat pour « ${q} ».`
 	},
 	settings: {
+		timing: 'Quand prévenir',
+		timingHelp:
+			'Sans heure connue, une sortie est annoncée le matin. Les e-mails arrivent toujours le matin.',
+		timings: { morning: 'Le matin, à 8 h (Paris)', release: 'Dès la sortie' },
 		// Sections (#186)
 		sections: {
 			profile: 'Profil',

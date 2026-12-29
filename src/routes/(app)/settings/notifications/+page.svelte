@@ -6,6 +6,7 @@
 	import { done } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { autosave } from '../autosave';
+	import ChoiceGroup from '../ChoiceGroup.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -115,6 +116,19 @@
 		<noscript><button class="mt-3 btn-ink">{m.common.save}</button></noscript>
 	</form>
 	{#if data.notifications.vapidPublicKey}
+		<div class="border-t border-line pt-4">
+			<ChoiceGroup
+				name="releaseTiming"
+				action="?/timing"
+				legend={m.settings.timing}
+				value={data.notifications.releaseTiming}
+				options={(['morning', 'release'] as const).map((t) => ({
+					value: t,
+					label: m.settings.timings[t]
+				}))}
+				note={m.settings.timingHelp}
+			/>
+		</div>
 		<div class="flex flex-col gap-3 border-t border-line pt-4">
 			<div class="text-sm">
 				<strong>{m.settings.device}</strong><br />

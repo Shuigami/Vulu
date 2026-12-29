@@ -1295,3 +1295,28 @@ test('the media page keeps its sections at hand while scrolling', async ({ page 
 	await expect(nav).toBeInViewport();
 	await expect(page).toHaveURL(`/media/${id}`);
 });
+
+test('"Seen" on a release notification marks what it announced, no more', async ({ page }) => {
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `E2E Push ${unique()}`, 10);
+	await seedEpisodes(id, 10);
+	const entryId = await seedInProgress(user.id, id);
+	// What the service worker posts when the button is tapped
+	const seen = (to: number) =>
+		page.evaluate(
+			async (body) => {
+				const res = await fetch('/entry/seen', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify(body)
+				});
+				return res.status;
+			},
+			{ entryId, to, count: 1 }
+		);
+	expect(await seen(1)).toBe(200);
+	expect(await seen(5)).toBe(409);
+	expect(await seen(2)).toBe(200);
+	await page.goto('/library');
+	await expect(page.locator(`a[href="/media/${id}"]`).first()).toContainText('2');
+});

@@ -609,11 +609,20 @@ export const integrations = pgTable(
 
 // Release notifications (episodes of followed media airing today, sent by the worker each morning).
 // A row exists once the user touched the setting or got a notification.
-export const notificationSettings = pgTable('notification_settings', {
-	userId: userRef().primaryKey(),
-	releaseEmail: boolean().notNull().default(false),
-	lastReleaseDay: date() // Paris day of the last release notification, so a day is sent once
-});
+export const notificationSettings = pgTable(
+	'notification_settings',
+	{
+		userId: userRef().primaryKey(),
+		releaseEmail: boolean().notNull().default(false),
+		// Push: every release in the morning, or episodes whose time is known when they come out
+		releaseTiming: text().$type<'morning' | 'release'>().notNull().default('morning'),
+		lastReleaseDay: date(), // Paris day of the last release notification, so a day is sent once
+		lastReleaseAt: timestamptz() // Up to when episodes were announced as they came out
+	},
+	(t) => [
+		check('notification_settings_timing_check', sql`${t.releaseTiming} IN ('morning', 'release')`)
+	]
+);
 
 // Yearly challenge (#81): a goal of completed works per media type and year
 export const challenges = pgTable(

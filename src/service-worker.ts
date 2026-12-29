@@ -49,16 +49,29 @@ self.addEventListener('push', (event) => {
 		body?: string;
 		url?: string;
 		tag?: string;
+		seen?: { label: string; entryId: number; to: number | null; count: number };
 	};
-	event.waitUntil(
-		self.registration.showNotification(message.title ?? 'Vulu', {
-			body: message.body,
-			tag: message.tag,
-			icon: url('icons/icon-192.png'),
-			data: { url: url(message.url ?? '') }
-		})
-	);
+	// `actions` is missing from TypeScript's NotificationOptions
+	const actions = message.seen ? [{ action: 'seen', title: message.seen.label }] : [];
+	const options: NotificationOptions & { actions: typeof actions } = {
+		body: message.body,
+		tag: message.tag,
+		icon: url('icons/icon-192.png'),
+		data: { url: url(message.url ?? ''), seen: message.seen },
+		actions
+	};
+	event.waitUntil(self.registration.showNotification(message.title ?? 'Vulu', options));
 });
+
+// "Seen" marks it without opening anything; when it cannot (signed out, behind), the page opens
+async function markSeen(seen: object) {
+	const res = await fetch(url('entry/seen'), {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(seen)
+	}).catch(() => null);
+	return !!res?.ok;
+}
 
 // Opens the page in an open Vulu window if there is one, otherwise in a new one
 self.addEventListener('notificationclick', (event) => {
@@ -66,6 +79,8 @@ self.addEventListener('notificationclick', (event) => {
 	const target: string = event.notification.data?.url ?? url('');
 	event.waitUntil(
 		(async () => {
+			const seen = event.notification.data?.seen;
+			if (event.action === 'seen' && seen && (await markSeen(seen))) return;
 			const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 			const open = windows.find((w) => w.url.startsWith(self.registration.scope));
 			if (open) {
