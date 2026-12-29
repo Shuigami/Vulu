@@ -4,6 +4,14 @@
 	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
 	import Poster from '#lib/components/Poster.svelte';
+	import { deserialize } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import type { PlaceUndo } from '#lib/book-progress.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
+	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
+	import type { EpisodeToRate } from '#lib/server/episodes.ts';
+	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
+	import { remember, undoable, undoLast } from '#lib/undo.svelte.ts';
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import type { MediaType } from '#lib/labels.ts';
@@ -13,6 +21,58 @@
 	const m = $derived(i18n.m);
 
 	let { data }: PageProps = $props();
+
+	// "Seen" on a release out: shown at once, undone from the same place for a few seconds
+	type Item = PageProps['data']['days'] extends infer D
+		? NonNullable<D> extends { items: (infer I)[] }[]
+			? I
+			: never
+		: never;
+	let pending = $state<number | null>(null);
+	async function markSeen(item: Item) {
+		const { entryId, to, progress } = item.mark!;
+		const when = await askSeenWhen(item.type, to === null ? null : to - progress);
+		if (!when) return;
+		pending = entryId;
+		try {
+			const res = await postAction('?/seen', { entryId, to: to ?? 0, ...when });
+			const result = deserialize(await res.text());
+			if (result.type !== 'success') throw new Error('seen');
+			const change = result.data as {
+				completed: boolean;
+				score: number | null;
+				episode: EpisodeToRate | null;
+				undo?: PlaceUndo;
+			};
+			const target = {
+				mediaId: item.mediaId,
+				title: item.mediaTitle,
+				type: item.type,
+				posterUrl: item.posterUrl
+			};
+			if (change.completed) askRating(target, change.score);
+			else if (change.episode) askRating({ ...target, episode: change.episode }, null);
+			remember({ id: entryId, mediaId: item.mediaId }, change.undo);
+			done();
+			await invalidateAll();
+		} catch {
+			toastError(m.home.progressFailed);
+		}
+		pending = null;
+	}
+	// Late releases: one just marked keeps its row while it can be undone, so nothing jumps
+	let lateBefore: Item[] = [];
+	const late = $derived.by(() => {
+		const now = data.view === 'list' ? (data.late as Item[]) : [];
+		const rows = [
+			...now,
+			...lateBefore.filter(
+				(b) => undoable(b.mark!.entryId) && !now.some((n) => n.mediaId === b.mediaId)
+			)
+		].sort((a, b) => a.dayKey.localeCompare(b.dayKey) || a.mediaId - b.mediaId);
+		lateBefore = rows;
+		return rows;
+	});
 
 	const base = resolve('calendar');
 	const monthHref = (month?: string) => `${base}?view=month${month ? `&month=${month}` : ''}`;
@@ -25,6 +85,12 @@
 		manga: 'bg-manga',
 		book: 'bg-book'
 	};
+
+	/** " · Title", unless the member hides the titles of episodes not seen (#125). */
+	const title = (item: Item) =>
+		item.episodeTitle && (data.spoilers !== 'titles' || item.mark?.seen)
+			? ` · ${item.episodeTitle}`
+			: '';
 
 	// Month view: the selected day defaults to today, else the first day with episodes.
 	let picked = $state<string | null>(null);
@@ -95,6 +161,32 @@
 	{/if}
 
 	{#if data.view === 'list'}
+		{#if late.length}
+			<section aria-labelledby="late" class="flex max-w-3xl flex-col gap-1">
+				<h2 id="late" class="h2">{m.calendar.late}</h2>
+				<ul class="flex flex-col divide-y divide-line">
+					{#each late as item (item.mediaId)}
+						<li
+							class="flex items-center gap-3 py-2.5"
+							use:workmenu={{ work: workOf({ ...item, title: item.mediaTitle }) }}
+						>
+							<Poster src={item.posterUrl} title={item.mediaTitle} class="w-11 rounded-lg" />
+							<div class="min-w-0 flex-1">
+								<a
+									href={resolve('/(app)/media/[id]', { id: String(item.mediaId) })}
+									class="text-base font-semibold text-ink no-underline hover:underline"
+									>{item.mediaTitle}</a
+								>
+								<p class="text-[13px] text-muted">
+									{item.episode}{title(item)} · {item.day}
+								</p>
+							</div>
+							{@render seenButton(item)}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 		{#if data.days.length}
 			<!-- The days ahead with releases at a glance, a dot per type; a tap jumps to the day -->
 			<nav aria-label={m.calendar.days} class="scroll-row max-w-3xl" use:edgefade>
@@ -165,10 +257,10 @@
 												>{item.mediaTitle}</a
 											>
 											<p class="text-[13px] text-muted">
-												{item.episode}{item.episodeTitle ? ` · ${item.episodeTitle}` : ''} · {m
-													.type[item.type]}
+												{item.episode}{title(item)} · {m.type[item.type]}
 											</p>
 										</div>
+										{@render seenButton(item)}
 									</div>
 								</li>
 							{/each}
@@ -178,6 +270,8 @@
 			</ol>
 		{:else if data.signedOut}
 			<p class="text-muted">{m.calendar.publicEmpty}</p>
+		{:else if late.length}
+			<p class="max-w-3xl text-muted">{m.calendar.nothingAhead(data.horizon)}</p>
 		{:else}
 			<EmptyState
 				kind="calendar"
@@ -315,7 +409,9 @@
 											{item.episode} · {m.type[item.type]}
 										</p>
 									</div>
-									{#if item.time}<span class="font-semibold tabular-nums">{item.time}</span>{/if}
+									{#if item.mark}{@render seenButton(item)}{:else if item.time}<span
+											class="font-semibold tabular-nums">{item.time}</span
+										>{/if}
 								</li>
 							{/each}
 						</ul>
@@ -328,3 +424,27 @@
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/if}
 </div>
+
+{#snippet seenButton(item: Item)}
+	{#if item.mark}
+		{#if undoable(item.mark.entryId)}
+			<button
+				type="button"
+				class="btn-ghost shrink-0 text-sm"
+				aria-label={m.home.undoLabel(item.mediaTitle)}
+				onclick={() => undoLast()}>{m.common.undo}</button
+			>
+		{:else if item.mark.seen}
+			<span class="shrink-0 text-[13px] font-semibold text-success">✓ {m.calendar.seen}</span>
+		{:else}
+			<button
+				type="button"
+				class="btn-accent shrink-0 text-sm"
+				disabled={pending === item.mark.entryId}
+				aria-busy={pending === item.mark.entryId}
+				aria-label={m.calendar.markSeen(item.mediaTitle, item.episode)}
+				onclick={() => markSeen(item)}>{m.calendar.seen}</button
+			>
+		{/if}
+	{/if}
+{/snippet}

@@ -670,6 +670,10 @@ const fr: Messages = {
 			'Rien ici pour l’instant. Cherche des membres depuis la barre de recherche et abonne-toi pour voir ce qu’ils regardent et lisent.'
 	},
 	calendar: {
+		late: 'Sortis cette semaine, pas encore vus',
+		seen: 'Vu',
+		markSeen: (title, episode) => `Marquer ${title} ${episode} comme vu`,
+		nothingAhead: (days) => `Rien de prévu dans les ${days} prochains jours.`,
 		days: 'Jours avec des sorties',
 		intro: 'Prochains épisodes et films que tu suis · heure de Paris',
 		view: 'Affichage',

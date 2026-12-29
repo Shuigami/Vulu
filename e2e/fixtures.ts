@@ -83,13 +83,13 @@ export async function seedProgress(userId: string, entryId: number, progress: nu
 	await updateEntry(db, userId, entryId, { progress });
 }
 
-/** Season 1 of a series, `count` episodes aired last month (titled "Episode N"); their ids. */
-export async function seedEpisodes(mediaId: number, count: number) {
+/** Season 1 of a series, `count` episodes aired `daysAgo` (titled "Episode N"); their ids. */
+export async function seedEpisodes(mediaId: number, count: number, daysAgo = 30) {
 	const [season] = await db
 		.insert(seasons)
 		.values({ mediaId, number: 1, episodeCount: count })
 		.returning({ id: seasons.id });
-	const aired = new Date(Date.now() - 30 * 86_400_000);
+	const aired = new Date(Date.now() - daysAgo * 86_400_000);
 	const rows = await db
 		.insert(episodes)
 		.values(

@@ -701,6 +701,10 @@ export default {
 			'Nothing here yet. Find members from the search bar and follow them to see what they watch and read.'
 	},
 	calendar: {
+		late: 'Out this week, not seen yet',
+		seen: 'Seen',
+		markSeen: (title: string, episode: string) => `Mark ${title} ${episode} as seen`,
+		nothingAhead: (days: number) => `Nothing planned in the next ${days} days.`,
 		days: 'Days with releases',
 		intro: 'Next episodes and movies you follow · Paris time',
 		view: 'View',

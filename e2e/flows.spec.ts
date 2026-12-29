@@ -1133,3 +1133,21 @@ test('a slow list slips into its home shelf without moving the cards on screen',
 		await queues.stop();
 	}
 });
+
+test('the calendar lists what came out this week, marked seen and undone in place', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `E2E Late ${unique()}`;
+	const id = await seedMedia('tv', title, 4);
+	await seedEpisodes(id, 1, 2);
+	await seedInProgress(user.id, id);
+	await page.goto('/calendar');
+	await expect(page.getByRole('heading', { name: 'Out this week, not seen yet' })).toBeVisible();
+	await page.getByRole('button', { name: `Mark ${title} S1E1 as seen` }).click();
+	await page.getByRole('button', { name: `Undo the last +1 on ${title}` }).click();
+	await page.getByRole('button', { name: `Mark ${title} S1E1 as seen` }).click();
+	await expect(page.getByRole('button', { name: `Undo the last +1 on ${title}` })).toBeVisible();
+	await page.reload();
+	await expect(page.getByText(title)).toHaveCount(0);
+});
