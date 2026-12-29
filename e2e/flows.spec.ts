@@ -173,8 +173,11 @@ test('a book jumps to the page reached from the home card, then is finished and 
 	await expect(pill).toHaveText(/^\s*187 \/ 300/);
 
 	// Undone for a few seconds
+	// Shown at once, sent once the change it takes back is saved
+	const undone = page.waitForResponse((r) => r.url().includes('?/unplace'));
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(pill).toHaveText(/^\s*0 \/ 300/);
+	await undone;
 	await page.reload();
 	await expect(pill).toHaveText(/^\s*0 \/ 300/);
 
