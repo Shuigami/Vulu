@@ -430,6 +430,10 @@ export default {
 		types: 'Search in'
 	},
 	entryMenu: {
+		lists: 'Add to a list',
+		listsLoading: 'Loading your lists…',
+		newList: 'New list',
+		createList: 'Create',
 		label: (title: string) => `Status of ${title}`,
 		confirm: 'Mark as completed?',
 		back: 'Back',

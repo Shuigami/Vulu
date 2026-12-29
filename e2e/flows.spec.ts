@@ -796,7 +796,21 @@ test('a long press on any work opens its status menu, or adds it (#151)', async 
 	await expect(add).toContainText('Add to the library as');
 	await add.getByRole('button', { name: 'Plan to read' }).click();
 	await expect(add).toBeHidden();
-	await expect(page.getByText('In your library')).toBeVisible();
+	await expect(page.getByRole('button', { name: `Change the status of ${book}` })).toHaveText(
+		/Plan to read/
+	);
+
+	// "Add to a list" creates one with the work in it, and takes it out again
+	await page.locator(`a[href="/media/${bookId}"]`).click({ button: 'right' });
+	await add.getByRole('button', { name: 'Add to a list' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Add to a list' });
+	await sheet.getByRole('textbox', { name: 'New list' }).fill('E2E holidays');
+	await sheet.getByRole('button', { name: 'Create' }).click();
+	await expect(sheet.getByRole('checkbox', { name: 'E2E holidays' })).toBeChecked();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await page.goto('/lists');
+	await page.getByRole('link', { name: /E2E holidays/ }).click();
+	await expect(page.getByText(book).first()).toBeVisible();
 });
 
 test('signed out, the work menu offers to sign in (#151)', async ({ page }) => {

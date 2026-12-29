@@ -408,6 +408,10 @@ const fr: Messages = {
 		types: 'Chercher dans'
 	},
 	entryMenu: {
+		lists: 'Ajouter à une liste',
+		listsLoading: 'Chargement de tes listes…',
+		newList: 'Nouvelle liste',
+		createList: 'Créer',
 		label: (title) => `Statut de ${title}`,
 		confirm: 'Marquer comme terminé ?',
 		back: 'Retour',

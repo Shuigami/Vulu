@@ -14,6 +14,7 @@ import {
 	listsOf,
 	moveInList,
 	popularLists,
+	recentListsFor,
 	parseListInput,
 	removeFromList,
 	updateList
@@ -92,6 +93,8 @@ describe('lists in the database', () => {
 		expect((await getList(db, id, owner, 'recent'))?.items.map((i) => i.mediaId)).toEqual([a, b]);
 		expect(list?.isOwner).toBe(true);
 		expect(await listsForMedia(db, owner, a)).toMatchObject([{ id, has: true }]);
+		expect(await recentListsFor(db, owner, a)).toMatchObject([{ id, has: true }]);
+		expect(await recentListsFor(db, owner, null)).toMatchObject([{ id, has: false }]);
 
 		// Private: hidden from others until made public
 		expect(await getList(db, id, other)).toBeNull();

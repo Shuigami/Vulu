@@ -28,7 +28,7 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { longpress, scrolltap, type PressPoint } from '#lib/longpress.ts';
 	import { edgefade } from '#lib/edgefade.ts';
-	import { dismissedHere, workmenu } from '#lib/work-menu.svelte.ts';
+	import { dismissedHere, workMenu, workmenu, workOf } from '#lib/work-menu.svelte.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { seasonPosition } from '#lib/seasons.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
@@ -650,6 +650,7 @@
 				confirmComplete={completeJump(e)}
 				onselect={(s) => setStatus(e, s)}
 				onmute={e.type === 'tv' || e.type === 'anime' ? () => mute(e) : undefined}
+				onlists={() => (workMenu.lists = workOf(e))}
 				onclose={closeMenu}
 			/>
 		{/if}

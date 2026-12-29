@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import EntryMenu from './EntryMenu.svelte';
+	import ListSheet from './ListSheet.svelte';
 	import type { EntryStatus } from '#lib/labels.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
@@ -148,7 +149,14 @@
 					: undefined}
 			muted={o.entry ? o.entry.notInterested : o.dismissed}
 			muteLabels={o.entry ? undefined : [m.entryMenu.notForMe, m.entryMenu.forSuggestions]}
+			onlists={signedIn ? () => (workMenu.lists = o.work) : undefined}
 			onclose={close}
 		/>
+	{/key}
+{/if}
+
+{#if workMenu.lists}
+	{#key workMenu.lists}
+		<ListSheet work={workMenu.lists} onclose={() => (workMenu.lists = null)} />
 	{/key}
 {/if}

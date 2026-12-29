@@ -49,8 +49,14 @@ export type OpenMenu = {
 /** What a choice in the menu did: the work, imported meanwhile perhaps, and its new status. */
 export type WorkChange = { mediaId: number; status: EntryStatus };
 
-export const workMenu = $state<{ open: OpenMenu | null; signedIn: boolean }>({
+export const workMenu = $state<{
+	open: OpenMenu | null;
+	/** The work whose lists are shown (ListSheet.svelte). */
+	lists: MenuWork | null;
+	signedIn: boolean;
+}>({
 	open: null,
+	lists: null,
 	signedIn: false
 });
 

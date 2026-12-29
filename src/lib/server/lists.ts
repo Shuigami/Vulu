@@ -325,3 +325,18 @@ export function listsForMedia(db: Db, userId: string, mediaId: number) {
 		.where(eq(lists.userId, userId))
 		.orderBy(asc(lists.name));
 }
+
+/** The member's lists, last changed first, and whether each has the work (none without one). */
+export function recentListsFor(db: Db, userId: string, mediaId: number | null) {
+	return db
+		.select({
+			id: lists.id,
+			name: lists.name,
+			has: mediaId
+				? sql<boolean>`exists (select 1 from ${listItems} where ${listItems.listId} = ${lists.id} and ${listItems.mediaId} = ${mediaId})`
+				: sql<boolean>`false`
+		})
+		.from(lists)
+		.where(eq(lists.userId, userId))
+		.orderBy(desc(lists.updatedAt), desc(lists.id));
+}

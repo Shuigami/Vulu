@@ -27,6 +27,8 @@
 		muted?: boolean;
 		/** The mute item's words, off then on ("Not for me" on a work not in the library, #176). */
 		muteLabels?: [string, string];
+		/** "Add to a list", offered when given. */
+		onlists?: () => void;
 		/** Signed out (#151): only this sign-in link and "Open". */
 		signIn?: string;
 		onclose: () => void;
@@ -43,6 +45,7 @@
 		muted = false,
 		muteLabels,
 		signIn,
+		onlists,
 		onclose
 	}: Props = $props();
 
@@ -78,7 +81,8 @@
 	/** Below the card if it fits, else above, else wherever it stays on screen. */
 	function place() {
 		if (!panel) return;
-		const { width, height } = panel.getBoundingClientRect();
+		// Its own size: the box is still scaled down before it grows
+		const { offsetWidth: width, offsetHeight: height } = panel;
 		const below = anchor.bottom + GAP;
 		const above = anchor.top - GAP - height;
 		const fitsBelow = below + height <= innerHeight - MARGIN;
@@ -256,13 +260,39 @@
 					{statusName(m, s, type)}
 				</button>
 			{/each}
-			{#if onmute}
-				<div class="mx-3 my-1.5 h-px bg-line"></div>
+			{#if onlists || onmute}<div class="mx-3 my-1.5 h-px bg-line"></div>{/if}
+			{#if onlists}
 				<button
 					type="button"
 					data-item
 					class="{item} text-ink"
 					style:--i={choices.length}
+					onclick={() => {
+						dismiss();
+						onlists();
+					}}
+				>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="text-muted"><path d="M4 6h12M4 12h8M4 18h8M18 12v8M14 16h8" /></svg
+					>
+					{m.entryMenu.lists}
+				</button>
+			{/if}
+			{#if onmute}
+				<button
+					type="button"
+					data-item
+					class="{item} text-ink"
+					style:--i={choices.length + (onlists ? 1 : 0)}
 					onclick={() => {
 						dismiss();
 						onmute();
@@ -294,7 +324,9 @@
 					{href}
 					data-item
 					class="{item} font-normal text-muted"
-					style:--i={Math.max(choices.length, signIn ? 1 : 0) + (onmute ? 1 : 0)}
+					style:--i={Math.max(choices.length, signIn ? 1 : 0) +
+						(onmute ? 1 : 0) +
+						(onlists ? 1 : 0)}
 					onclick={() => dialog?.close()}
 				>
 					<svg
