@@ -54,7 +54,7 @@
 						? 'border-accent/60'
 						: ''}"
 				>
-					<span class="flex shrink-0 -space-x-4">
+					<span class="flex shrink-0 -space-x-3">
 						{#each g.actors.slice(0, 2) as a (a.username)}
 							<Avatar
 								src={a.avatarUrl}
@@ -77,8 +77,9 @@
 								{g.kind === 'comment' ? m.search.quoted(g.text) : g.text}
 							</p>{/if}
 						<p class="mt-0.5 text-[13px] text-muted">
-							{g.when}{#if fresh.has(g.key)}
-								· <span class="font-semibold text-accent-ink">{m.bell.fresh}</span>{/if}
+							{g.when}
+							{#if fresh.has(g.key)}·
+								<span class="font-semibold text-accent-ink">{m.bell.fresh}</span>{/if}
 						</p>
 					</div>
 				</li>

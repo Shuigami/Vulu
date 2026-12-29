@@ -1252,7 +1252,7 @@ const fr: Messages = {
 		badBookUnit: 'Unité de lecture inconnue.',
 		notifications: 'Notifications de sorties',
 		notificationsHelp:
-			'Chaque matin, les épisodes du jour des séries et anime que tu suis (à voir, en cours ou en pause).',
+			'Les épisodes et films qui sortent parmi les œuvres que tu suis (à voir, en cours ou en pause).',
 		byEmail: 'Par e-mail',
 		emailHelp: (email) => `Un e-mail à ${email} les jours où quelque chose sort.`,
 		device: 'Sur cet appareil',

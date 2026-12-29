@@ -1223,7 +1223,7 @@ export default {
 		badBookUnit: 'Unknown book unit.',
 		notifications: 'Release notifications',
 		notificationsHelp:
-			'Every morning, the day’s episodes of the shows and anime you follow (planned, in progress or paused).',
+			'Episodes and movies coming out among the works you follow (planned, in progress or paused).',
 		byEmail: 'By e-mail',
 		emailHelp: (email: string) => `An e-mail to ${email} on days when something comes out.`,
 		device: 'On this device',
