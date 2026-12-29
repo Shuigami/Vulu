@@ -218,6 +218,13 @@
       "when": 1798551614665,
       "tag": "0030_release_timing",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798551745967,
+      "tag": "0031_social_notifications",
+      "breakpoints": true
     }
   ]
 }

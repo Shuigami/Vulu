@@ -6,12 +6,14 @@
 	import { done } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { autosave } from '../autosave';
+	import { SOCIAL_KINDS } from '#lib/social-kinds.ts';
 	import ChoiceGroup from '../ChoiceGroup.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const m = $derived(i18n.m);
 	let releaseEmail = $derived(data.notifications.releaseEmail);
+	let off = $derived(data.socialOff);
 
 	// Web push on this device. iOS only offers it to the app added to the home screen.
 	type PushState = 'loading' | 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on' | 'busy';
@@ -165,6 +167,36 @@
 			</div>
 		</div>
 	{/if}
+</section>
+
+<section class="flex flex-col gap-2 card p-5 max-sm:p-4" aria-labelledby="social-title">
+	<h2 id="social-title" class="h2">{m.bell.settings}</h2>
+	<p class="text-sm text-muted">{m.bell.settingsHelp}</p>
+	<form
+		method="post"
+		action="?/social"
+		use:enhance={autosave(
+			() => (off = data.socialOff),
+			() => m.settings.notSaved
+		)}
+	>
+		{#each SOCIAL_KINDS as kind (kind)}
+			<label class="flex min-h-11 items-center gap-3 text-sm font-semibold">
+				<input
+					type="checkbox"
+					name="kind"
+					value={kind}
+					checked={!off.includes(kind)}
+					onchange={(e) => {
+						off = e.currentTarget.checked ? off.filter((k) => k !== kind) : [...off, kind];
+						e.currentTarget.form?.requestSubmit();
+					}}
+					class="size-4 shrink-0 accent-accent"
+				/>{m.bell.kinds[kind]}
+			</label>
+		{/each}
+		<noscript><button class="mt-3 btn-ink">{m.common.save}</button></noscript>
+	</form>
 </section>
 
 {#if data.devices.length}

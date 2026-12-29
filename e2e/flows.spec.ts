@@ -1314,9 +1314,32 @@ test('"Seen" on a release notification marks what it announced, no more', async 
 			},
 			{ entryId, to, count: 1 }
 		);
+	await page.goto('/lists');
 	expect(await seen(1)).toBe(200);
 	expect(await seen(5)).toBe(409);
 	expect(await seen(2)).toBe(200);
 	await page.goto('/library');
 	await expect(page.locator(`a[href="/media/${id}"]`).first()).toContainText('2');
+});
+
+test('the bell tells about a new follower until it is opened', async ({ page, browser }) => {
+	const me = await signUp(page);
+	const other = await (await browser.newContext()).newPage();
+	const fan = await signUp(other);
+	await other.goto(`/u/${me.username}`);
+	await other.getByRole('button', { name: 'Follow', exact: true }).click();
+	await expect(other.getByRole('button', { name: 'Following' })).toBeVisible();
+	await other.context().close();
+
+	await page.goto('/library');
+	await page.getByRole('link', { name: 'Notifications, 1 new' }).click();
+	await expect(page.getByRole('link', { name: `${fan.username} follows you` })).toBeVisible();
+	await expect(page.getByText('New', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible();
+	await page.goto('/settings/notifications');
+	const saved = page.waitForResponse((r) => r.url().includes('?/social') && r.ok());
+	await page.getByRole('checkbox', { name: 'New followers' }).uncheck();
+	await saved;
+	await page.goto('/notifications');
+	await expect(page.getByText('Nothing yet.')).toBeVisible();
 });

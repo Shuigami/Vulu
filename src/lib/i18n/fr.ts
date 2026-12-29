@@ -908,6 +908,31 @@ const fr: Messages = {
 			all: { title: 'Touche-à-tout', text: 'Tu ne choisis pas : tu prends tout.' }
 		}
 	},
+	bell: {
+		title: 'Notifications',
+		count: (n) => `Notifications, ${n} ${s(n, 'nouvelle', 'nouvelles')}`,
+		fresh: 'Nouveau',
+		empty:
+			'Rien pour l’instant. Les nouveaux abonnés, commentaires, réactions et j’aime apparaîtront ici.',
+		find: 'Voir le fil d’activité',
+		did: (kind, n) =>
+			({
+				follow: n === 1 ? 'te suit' : 'te suivent',
+				comment: n === 1 ? 'a commenté ton activité sur' : 'ont commenté ton activité sur',
+				reaction: n === 1 ? 'a réagi à ton activité sur' : 'ont réagi à ton activité sur',
+				list_like: n === 1 ? 'aime ta liste' : 'aiment ta liste',
+				review_like: n === 1 ? 'aime ton avis sur' : 'aiment ton avis sur'
+			})[kind],
+		settings: 'Ce que font les autres',
+		settingsHelp: 'Affiché sous la cloche, jamais envoyé par e-mail.',
+		kinds: {
+			follow: 'Nouveaux abonnés',
+			comment: 'Commentaires sur mon activité',
+			reaction: 'Réactions à mon activité',
+			list_like: 'J’aime sur mes listes',
+			review_like: 'J’aime sur mes avis'
+		}
+	},
 	notify: {
 		seen: 'Vu',
 		justOut: (episode) => `${episode} vient de sortir`,

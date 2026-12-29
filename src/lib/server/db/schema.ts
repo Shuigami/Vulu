@@ -1,6 +1,7 @@
 // Drizzle translation of docs/schema.sql (source of truth).
 // Extensions, f_unaccent() and updated_at triggers live in custom SQL migrations (see drizzle/).
 // Column names are camelCase here and snake_case in the database (casing: 'snake_case').
+import type { SocialKind } from '../../social-kinds';
 import { sql } from 'drizzle-orm';
 import {
 	bigint,
@@ -111,6 +112,8 @@ export const users = pgTable(
 			.notNull()
 			.default(sql`'{}'`),
 		// Library filters saved under a name, shown first on the library page (library-views.ts)
+		// The bell (social-notifications.ts): what others did after this is new
+		socialSeenAt: timestamptz().notNull().defaultNow(),
 		libraryViews: jsonb().$type<{ name: string; query: string }[]>().notNull().default([]),
 		plan: text().notNull().default('free'),
 		createdAt: createdAt(),
@@ -617,6 +620,12 @@ export const notificationSettings = pgTable(
 		// Push: every release in the morning, or episodes whose time is known when they come out
 		releaseTiming: text().$type<'morning' | 'release'>().notNull().default('morning'),
 		lastReleaseDay: date(), // Paris day of the last release notification, so a day is sent once
+		// Kinds of social notifications turned off (SOCIAL_KINDS)
+		socialOff: text()
+			.array()
+			.$type<SocialKind[]>()
+			.notNull()
+			.default(sql`'{}'`),
 		lastReleaseAt: timestamptz() // Up to when episodes were announced as they came out
 	},
 	(t) => [

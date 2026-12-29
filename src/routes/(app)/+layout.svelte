@@ -261,6 +261,31 @@
 				></button
 			>
 			{#if data.user}
+				<a
+					href={resolve('notifications')}
+					aria-label={data.socialCount ? m.bell.count(data.socialCount) : m.bell.title}
+					title={m.bell.title}
+					aria-current={isCurrent(resolve('notifications')) ? 'page' : undefined}
+					class="relative flex size-10 items-center justify-center rounded-full text-ink hover:bg-surface-2"
+					><svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						><path
+							d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"
+						/></svg
+					>{#if data.socialCount}<span
+							aria-hidden="true"
+							class="absolute top-0.5 right-0 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-on-accent tabular-nums"
+							>{data.socialCount > 9 ? '9+' : data.socialCount}</span
+						>{/if}</a
+				>
 				<details bind:this={menu} class="relative">
 					<summary
 						aria-label={m.nav.account}

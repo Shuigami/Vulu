@@ -1,3 +1,4 @@
+import type { SocialKind } from '../social-kinds';
 // English messages: the reference dictionary (fr.ts must have the same shape).
 const s = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
@@ -938,6 +939,31 @@ export default {
 			book: { title: 'Bookworm', text: 'Your to-read pile does not scare you.' },
 			night: { title: 'Night owl', text: 'You live while others sleep.' },
 			all: { title: 'Jack of all trades', text: 'You do not choose: you take it all.' }
+		}
+	},
+	bell: {
+		title: 'Notifications',
+		count: (n: number) => (n === 1 ? 'Notifications, 1 new' : `Notifications, ${n} new`),
+		fresh: 'New',
+		empty: 'Nothing yet. New followers, comments, reactions and likes will show here.',
+		find: 'See the activity feed',
+		// Followed by the work or the list; `n`: how many people
+		did: (kind: SocialKind, n: number): string =>
+			({
+				follow: n === 1 ? 'follows you' : 'follow you',
+				comment: 'commented on your activity about',
+				reaction: 'reacted to your activity about',
+				list_like: 'liked your list',
+				review_like: 'liked your review of'
+			})[kind],
+		settings: 'What others do',
+		settingsHelp: 'Shown under the bell, never sent by e-mail.',
+		kinds: {
+			follow: 'New followers',
+			comment: 'Comments on my activity',
+			reaction: 'Reactions to my activity',
+			list_like: 'Likes on my lists',
+			review_like: 'Likes on my reviews'
 		}
 	},
 	notify: {
