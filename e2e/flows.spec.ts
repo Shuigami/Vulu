@@ -1261,7 +1261,8 @@ test('a ranked list is reordered by its grip, or by typing a rank', async ({ pag
 		);
 	expect(await ranks()).toEqual(['A', 'B', 'C']);
 	const grip = (n: number) => page.locator('[data-grip]').nth(n);
-	const saved = () => page.waitForResponse((r) => r.url().includes('?/move') && r.ok());
+	const saved = () =>
+		page.waitForResponse((r) => r.url().includes('?/move') && r.ok(), { timeout: 3000 });
 	await expect(async () => {
 		// The page is hydrated once a drag takes
 		const [from, to] = [await grip(0).boundingBox(), await grip(2).boundingBox()];
