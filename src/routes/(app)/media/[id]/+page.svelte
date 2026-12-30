@@ -1767,13 +1767,15 @@
 									type="button"
 									aria-pressed={whenChoice === choice}
 									disabled={viewBusy}
-									class="{whenChoice === choice ? 'chip-on' : 'chip'} cursor-pointer max-sm:px-3"
+									class="{whenChoice === choice
+										? 'chip-on'
+										: 'chip'} min-h-9 cursor-pointer rounded-lg px-3 text-[13px]"
 									onclick={() => setWhen(choice)}>{label}</button
 								>
 							{/each}
 							<button
 								type="button"
-								class="chip cursor-pointer max-sm:px-3"
+								class="chip min-h-9 cursor-pointer rounded-lg px-3 text-[13px]"
 								disabled={viewBusy}
 								onclick={() => editCompletion(dateTarget)}>{m.completion.more}</button
 							>
