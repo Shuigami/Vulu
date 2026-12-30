@@ -1,3 +1,4 @@
+import { LOCAL_ENOUGH } from '../search-waves';
 import { titleSql } from './titles';
 import type { PgBoss } from 'pg-boss';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
@@ -12,7 +13,7 @@ import type { Provider, SearchResult } from './providers/types';
 const LATIN = /\p{Script=Latin}/u;
 
 /** Below this many local results, providers are queried too (docs/v1-spec.md). */
-export const LOCAL_ENOUGH = 5;
+export { LOCAL_ENOUGH };
 
 /**
  * The types to ask providers for: all of them when the catalogue has little, and books whatever

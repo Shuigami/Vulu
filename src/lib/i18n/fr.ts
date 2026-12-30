@@ -415,7 +415,10 @@ const fr: Messages = {
 		placeholder: 'Film, série, anime, manga, livre…',
 		shortcut: 'Raccourci : /',
 		suggestions: 'Suggestions',
-		all: (q) => `Tous les résultats pour « ${q} »`,
+		everywhere: (q, type) =>
+			type ? `Chercher « ${q} » dans ${type}` : `Chercher « ${q} » partout`,
+		looking: 'Recherche…',
+		coming: 'Livres et anime arrivent…',
 		recent: 'Recherches récentes',
 		forget: (q) => `Retirer « ${q} » des recherches récentes`,
 		clear: 'Tout effacer',
@@ -1558,6 +1561,10 @@ const fr: Messages = {
 		outOf: (n) => `sur ${n}`,
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} de mon édition`,
 		synopsis: 'Synopsis',
+		synopsisNote: {
+			tmdb: 'Synopsis : TMDB',
+			english: 'Synopsis en anglais : AniList n’en a pas en français.'
+		},
 		trailer: 'Bande-annonce',
 		trailerOf: (title) => `Bande-annonce : ${title}`,
 		watchOn: (site) => `Regarder sur ${site}`,

@@ -1898,3 +1898,54 @@ test('stats open on everything while finished works have no date, which can be g
 	);
 	await expect(page.getByRole('link', { name: 'Add dates' })).toHaveCount(0);
 });
+
+test('the search box offers the full search at once, then what the providers know', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Breaking test ${unique()}`;
+	const id = await seedMedia('tv', title, 5);
+	// No worker here: the provider's answer is played, a work of the catalogue under its own id
+	await page.route(/\/search\/suggest\?.*from=/, (route) => {
+		const from = new URL(route.request().url()).searchParams.get('from');
+		return route.fulfill({
+			json:
+				from === 'movie'
+					? [
+							{
+								id: null,
+								provider: 'tmdb',
+								externalId: '1',
+								type: 'movie',
+								title: `${title}: the movie`,
+								posterUrl: null,
+								year: 2019,
+								status: null
+							}
+						]
+					: []
+		});
+	});
+	await page.goto('/');
+	const box = page.getByRole('combobox', { name: 'Search' });
+	const everywhere = page.getByRole('link', { name: `Search “${title}” everywhere` });
+	await expect(async () => {
+		// Typed before the page is hydrated, it would show nothing
+		await box.fill('');
+		await box.fill(title);
+		await expect(everywhere).toBeVisible({ timeout: 500 });
+	}).toPass();
+	const options = page.getByRole('option');
+	await expect(options).toHaveCount(2);
+	await expect(options.nth(1)).toContainText('the movie');
+	// Seen, from its row, without leaving the box
+	await options
+		.nth(0)
+		.getByRole('button', { name: /^Add .* as “Completed”/ })
+		.click();
+	await expect(options.nth(0)).toContainText('Completed');
+	await expect.poll(async () => (await entryOf(user.id, id))?.status).toBe('completed');
+	await expect(everywhere).toBeVisible();
+	await box.press('Enter');
+	await expect(page).toHaveURL(/\/search\?q=Breaking/);
+});

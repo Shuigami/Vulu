@@ -440,7 +440,10 @@ export default {
 		placeholder: 'Movie, TV show, anime, manga, book…',
 		shortcut: 'Shortcut: /',
 		suggestions: 'Suggestions',
-		all: (q: string) => `All results for “${q}”`,
+		everywhere: (q: string, type: string | null) =>
+			type ? `Search “${q}” in ${type}` : `Search “${q}” everywhere`,
+		looking: 'Searching…',
+		coming: 'Books and anime are on their way…',
 		recent: 'Recent searches',
 		forget: (q: string) => `Remove “${q}” from recent searches`,
 		clear: 'Clear all',
@@ -1593,6 +1596,7 @@ export default {
 		outOf: (n: number) => `of ${n}`,
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} in my edition`,
 		synopsis: 'Synopsis',
+		synopsisNote: { tmdb: 'Synopsis: TMDB', english: 'Synopsis: AniList' },
 		/** Trailer (#184) and where to watch (#183) */
 		trailer: 'Trailer',
 		trailerOf: (title: string) => `Trailer: ${title}`,

@@ -113,3 +113,19 @@ function inOrder<T extends { posterUrl?: string | null }>(group: { item: T; numb
 	}
 	return [...byNumber.entries()].sort((a, b) => a[0] - b[0]).map(([, item]) => item);
 }
+
+/**
+ * The few provider results worth suggesting while typing: those whose title answers the query or
+ * that many people know, best first; when none does, the provider's first ones.
+ */
+export function bestOf<
+	T extends {
+		title: string;
+		posterUrl?: string | null;
+		provider?: string | null;
+		votes?: number;
+	}
+>(query: string, items: T[], n: number) {
+	const good = items.filter((r) => relevance(query, r.title) > 0 || isWellKnown(r));
+	return byRelevance(query, good.length ? good : items).slice(0, n);
+}
