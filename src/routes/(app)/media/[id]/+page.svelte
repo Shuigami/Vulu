@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { slide } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
 	import { tick, untrack } from 'svelte';
@@ -763,8 +763,8 @@
 		else toastError(failed);
 	}
 	const setWhen = (choice: 'unknown' | 'today') =>
-		choice !== whenChoice && viewAction('?/completedDate', { choice }, m.completion.failed);
-	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+		!viewBusy && viewAction('?/completedDate', { choice }, m.completion.failed);
+	const motion = (ms: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
 	const removeView = (eventId: number) => viewAction('?/removeView', { eventId });
 	const rewatchNow = () => viewAction('?/rewatch', {});
 	/** Logging a work as finished: its rating is asked on the next page (#123). */
@@ -1750,85 +1750,86 @@
 				{/if}
 
 				<!-- The details on one quiet line, each part a click away from its editor -->
-				{#if whenChoice}
-					<div
-						bind:this={whenGroup}
-						role="group"
-						aria-labelledby="when-title"
-						class="flex flex-col gap-1.5"
-						out:slide={{ duration: reducedMotion() ? 0 : 200 }}
-					>
-						<span id="when-title" class="text-[13px] font-semibold text-muted"
-							>{m.completion.title(read)}</span
-						>
-						<div class="flex flex-wrap gap-1.5">
-							{#each [['unknown', m.completion.noDate], ['today', m.completion.today]] as const as [choice, label] (choice)}
+				{#if whenChoice || completionLabel || runsLabel || editionLabel}
+					<!-- One cell for both lines: one fades out, then the other in, and the card keeps its height -->
+					<div class="-mt-2 grid grid-cols-1">
+						{#if whenChoice}
+							<!-- What was assumed, and only what it could be instead: as high as the line that follows -->
+							{@const other = whenChoice === 'unknown' ? 'today' : 'unknown'}
+							<div
+								bind:this={whenGroup}
+								role="group"
+								aria-label={m.completion.title(read)}
+								out:fade={{ duration: motion(150) }}
+								class="col-start-1 row-start-1 flex flex-wrap items-center gap-1.5 text-[13px] sm:text-sm"
+							>
+								<span aria-live="polite" class="mr-auto font-semibold"
+									>{m.completion.assumed(whenChoice, read)}</span
+								>
+								<!-- One button for both choices: it keeps the focus when they swap -->
 								<button
 									type="button"
-									aria-pressed={whenChoice === choice}
-									disabled={viewBusy}
-									class="{whenChoice === choice
-										? 'chip-on'
-										: 'chip'} min-h-9 cursor-pointer rounded-lg px-3 text-[13px]"
-									onclick={() => setWhen(choice)}>{label}</button
+									class="btn-ghost min-h-9 rounded-lg px-3 text-[13px]"
+									onclick={() => setWhen(other)}
+									>{other === 'today' ? m.completion.today : m.completion.noDate}</button
 								>
-							{/each}
-							<button
-								type="button"
-								class="chip min-h-9 cursor-pointer rounded-lg px-3 text-[13px]"
-								disabled={viewBusy}
-								onclick={() => editCompletion(dateTarget)}>{m.completion.more}</button
+								<button
+									type="button"
+									class="btn-ghost min-h-9 rounded-lg px-3 text-[13px]"
+									onclick={() => editCompletion(dateTarget)}>{m.completion.more}</button
+								>
+							</div>
+						{:else if completionLabel || runsLabel || editionLabel}
+							<div
+								in:fade={{ delay: motion(150), duration: motion(250) }}
+								class="col-start-1 row-start-1 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:text-sm"
 							>
-						</div>
-					</div>
-				{:else if completionLabel || runsLabel || editionLabel}
-					<div
-						class="-mt-2 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:text-sm"
-					>
-						{#if completionLabel}
-							<button
-								type="button"
-								class="min-h-9 cursor-pointer font-semibold text-ink hover:underline"
-								onclick={() => editCompletion(dateTarget)}>{completionLabel}</button
-							>
-						{/if}
-						{#if runsLabel}
-							<span aria-hidden="true">·</span>
-							<a
-								href="#views-title"
-								class="inline-flex min-h-9 items-center font-semibold text-ink no-underline hover:underline"
-								>{runsLabel}&nbsp;›</a
-							>
-						{/if}
-						{#if editionLabel}
-							<span aria-hidden="true">·</span>
-							<button
-								type="button"
-								class="min-h-9 cursor-pointer hover:text-ink"
-								onclick={() => (editingTotal = true)}>{editionLabel}</button
-							>
-						{/if}
-						{#if entry.status === 'completed'}
-							<!-- "I rewatched it" at the end of the line it adds to -->
-							<button
-								type="button"
-								class="ml-auto btn-accent min-h-9 rounded-lg px-3 text-[13px]"
-								onclick={() => editCompletion({ ...dateTarget, add: true })}
-								><svg
-									aria-hidden="true"
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5"></path><path
-										d="M21 12a9 9 0 0 1-15.5 6.2L3 16"
-									></path><path d="M3 21v-5h5"></path></svg
-								>{m.views.add(read)}</button
-							>
+								{#if completionLabel}
+									<button
+										type="button"
+										class="min-h-9 cursor-pointer font-semibold text-ink hover:underline"
+										onclick={() => editCompletion(dateTarget)}>{completionLabel}</button
+									>
+								{/if}
+								{#if runsLabel}
+									<span aria-hidden="true">·</span>
+									<a
+										href="#views-title"
+										class="inline-flex min-h-9 items-center font-semibold text-ink no-underline hover:underline"
+										>{runsLabel}&nbsp;›</a
+									>
+								{/if}
+								{#if editionLabel}
+									<span aria-hidden="true">·</span>
+									<button
+										type="button"
+										class="min-h-9 cursor-pointer hover:text-ink"
+										onclick={() => (editingTotal = true)}>{editionLabel}</button
+									>
+								{/if}
+								{#if entry.status === 'completed'}
+									<!-- "I rewatched it" at the end of the line it adds to -->
+									<button
+										type="button"
+										class="ml-auto btn-accent min-h-9 rounded-lg px-3 text-[13px]"
+										onclick={() => editCompletion({ ...dateTarget, add: true })}
+										><svg
+											aria-hidden="true"
+											width="14"
+											height="14"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5"
+											></path><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"></path><path d="M3 21v-5h5"
+											></path></svg
+										>{m.views.add(read)}</button
+									>
+								{/if}
+							</div>
 						{/if}
 					</div>
 				{/if}

@@ -269,6 +269,8 @@ export default {
 		other: 'Or another date',
 		noDate: 'No date',
 		more: 'Other…',
+		assumed: (choice: 'unknown' | 'today', read: boolean): string =>
+			`${read ? 'Read' : 'Watched'}${choice === 'today' ? ' today' : ', no date'}`,
 		precision: 'Precision',
 		precisions: { day: 'Day', month: 'Month', year: 'Year' },
 		unknownDate: 'date unknown',

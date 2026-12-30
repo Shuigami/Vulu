@@ -249,6 +249,8 @@ const fr: Messages = {
 		other: 'Ou une autre date',
 		noDate: 'Sans date',
 		more: 'Autre…',
+		assumed: (choice, read) =>
+			`${read ? 'Lu' : 'Vu'} ${choice === 'today' ? 'aujourd’hui' : 'sans date'}`,
 		precision: 'Précision',
 		precisions: { day: 'Jour', month: 'Mois', year: 'Année' },
 		unknownDate: 'date inconnue',

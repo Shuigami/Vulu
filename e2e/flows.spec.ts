@@ -1618,9 +1618,36 @@ test('a movie added as already seen asks when for a moment, an old one is undate
 
 	// Out for years: seen on an unknown day, so nothing counts for today
 	await add('2010-07-21');
-	await expect(choice('No date')).toHaveAttribute('aria-pressed', 'true');
-	// The question leaves on its own; the date stays a tap away
+	await expect(when).toContainText('Watched, no date');
+	// Only what it could be instead
+	await expect(when.getByRole('button')).toHaveText(['Today', 'Other…']);
+	const card = page.locator('form#entry');
+	const height = (await card.boundingBox())!.height;
+	// How the card looks on every frame while it leaves
+	await card.evaluate((el) => {
+		const seen: { faded: boolean; heights: number[] } = { faded: false, heights: [] };
+		Object.assign(window, { seen });
+		const look = () => {
+			const button = [...el.querySelectorAll('button')].find((b) =>
+				b.textContent.includes('rewatched')
+			);
+			const opacity = button ? Number(getComputedStyle(button.parentElement!).opacity) : 1;
+			if (opacity > 0 && opacity < 1) seen.faded = true;
+			seen.heights.push(el.getBoundingClientRect().height);
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+	// It leaves on its own, moving nothing; the date stays a tap away
 	await expect(when).toBeHidden({ timeout: 8000 });
+	await expect(page.getByRole('button', { name: 'I rewatched it' })).toBeVisible();
+	await page.waitForTimeout(500);
+	const { faded, heights } = await page.evaluate(
+		() => (window as unknown as { seen: { faded: boolean; heights: number[] } }).seen
+	);
+	expect(faded).toBe(true);
+	expect(Math.max(...heights)).toBe(height);
+	expect(Math.min(...heights)).toBe(height);
 	await expect(page.getByRole('button', { name: 'Watched (date unknown)' })).toBeVisible();
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Watched (date unknown)' })).toBeVisible();
@@ -1628,9 +1655,9 @@ test('a movie added as already seen asks when for a moment, an old one is undate
 
 	// Just out: today, corrected on the spot
 	await add(day(20));
-	await expect(choice('Today')).toHaveAttribute('aria-pressed', 'true');
+	await expect(when).toContainText('Watched today');
 	await choice('No date').click();
-	await expect(choice('No date')).toHaveAttribute('aria-pressed', 'true');
+	await expect(when).toContainText('Watched, no date');
 	// Another date: the question waits behind the sheet, then has its answer
 	await choice('Other…').click();
 	const sheet = page.getByRole('dialog', { name: 'When did you watch it?' });
