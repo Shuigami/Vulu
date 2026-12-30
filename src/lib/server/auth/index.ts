@@ -8,7 +8,8 @@ import type { Db } from '../db';
 import { accounts, sessions, users, verifications } from '../db/schema';
 import { acceptedLocale, DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, messages } from '../../i18n';
 import { createMailer, resetPasswordMail, type SendMail } from '../mail';
-import { availableUsername, USERNAME_RE, usernameBase } from './username';
+import { USERNAME_RE } from '../../username';
+import { availableUsername, usernameBase } from './username';
 
 type OAuthCredentials = { clientId: string; clientSecret: string };
 

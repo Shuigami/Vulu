@@ -556,9 +556,13 @@ export default {
 	signup: {
 		title: 'Sign up',
 		username: 'Username',
-		usernameHint: 'Letters, digits or underscore (_)',
-		displayName: 'Display name (optional)',
-		password: 'Password (at least 8 characters)',
+		usernameHint: 'Letters, digits and _ only, at least 3.',
+		usernameFree: 'Available.',
+		usernameTaken: 'This username is taken.',
+		password: 'Password',
+		passwordHint: 'At least 8 characters',
+		showPassword: 'Show the password',
+		hidePassword: 'Hide the password',
 		submit: 'Create my account',
 		already: 'Already have an account?'
 	},

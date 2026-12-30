@@ -524,9 +524,13 @@ const fr: Messages = {
 	signup: {
 		title: 'Inscription',
 		username: 'Pseudo',
-		usernameHint: 'Lettres, chiffres ou tiret bas (_)',
-		displayName: 'Nom affiché (facultatif)',
-		password: 'Mot de passe (8 caractères minimum)',
+		usernameHint: 'Lettres, chiffres et _ seulement, 3 au minimum.',
+		usernameFree: 'Disponible.',
+		usernameTaken: 'Ce pseudo est déjà pris.',
+		password: 'Mot de passe',
+		passwordHint: '8 caractères minimum',
+		showPassword: 'Afficher le mot de passe',
+		hidePassword: 'Masquer le mot de passe',
 		submit: 'Créer mon compte',
 		already: 'Déjà inscrit ?'
 	},

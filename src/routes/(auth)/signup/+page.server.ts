@@ -9,16 +9,15 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const email = field(form, 'email');
 		const username = field(form, 'username');
-		const displayName = field(form, 'displayName').trim();
 		try {
 			const { headers } = await auth.api.signUpEmail({
-				body: { email, password: field(form, 'password'), name: displayName || username, username },
+				body: { email, password: field(form, 'password'), name: username, username },
 				headers: request.headers,
 				returnHeaders: true
 			});
 			applyAuthCookies(cookies, headers);
 		} catch (err) {
-			return fail(400, { error: authErrorCode(err), email, username, displayName });
+			return fail(400, { error: authErrorCode(err), email, username });
 		}
 		// A new library starts with the quick start (#130), unless a page sent here
 		const to = safeRedirect(url);
