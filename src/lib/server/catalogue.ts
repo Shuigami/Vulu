@@ -30,6 +30,7 @@ import { setEpisodeMinutes } from './library';
 import { QUEUES, type DiscoverJob, type RefreshListJob } from './jobs';
 import { localWork } from './titles';
 import { mergeBooks } from './book-merge';
+import { splitPrequels, seasonCutOff } from './franchises';
 import { createBnfClient } from './providers/bnf';
 import { BOOKS_VERSION, createBooksClient } from './providers/books';
 import { createOpenLibraryClient } from './providers/openlibrary';
@@ -100,7 +101,7 @@ export async function searchProvider(
 	const q = normalize(query);
 	if (!q) return [];
 	const { name, client } = providers[type];
-	const key = `${cacheName(name, providers.language)}:search${type === 'book' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
+	const key = `${cacheName(name, providers.language)}:search${type === 'book' || type === 'anime' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
 	// Books come from two catalogues: an answer missing one of them is asked again next time
 	// (nor a quick one, though it may be answered by the full one kept)
 	const keep = (r: SearchResult[]) => !opts.quick && !(r as { partial?: boolean }).partial;
@@ -381,12 +382,19 @@ export async function importMedia(
 	const { name, client } = providers[type];
 	const data = await cached(
 		db,
-		`${name}:media${type === 'book' ? (quick ? '2q' : '2') : ''}:${type}:${externalId}`,
+		`${name}:media${type === 'book' ? (quick ? '2q' : '2') : type === 'anime' ? '2' : ''}:${type}:${externalId}`,
 		DAY,
 		() => client.get(externalId, type, { quick }),
 		opts
 	);
 	if (!data) return null;
+	if (type === 'anime' && data.seasons) {
+		// Stored when a later prequel was its first season: the series keeps the work and what
+		// members did with it, the prequel becomes a work of its own
+		const main = await seasonCutOff(db, data);
+		if (main) await importMedia(db, providers, type, main, opts);
+		await splitPrequels(db, data);
+	}
 	const mediaId = await upsertMedia(db, data);
 	// Works stored under another record of the same book join it
 	if (type === 'book' && !quick) await mergeBooks(db, mediaId, data.externalIds);

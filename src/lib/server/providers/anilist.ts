@@ -70,9 +70,16 @@ type AniMedia = {
 	relations?: {
 		edges: {
 			relationType: string;
-			node: { id: number; format: string | null; startDate?: FuzzyDate };
+			node: Related;
 		}[];
 	};
+};
+
+type Related = {
+	id: number;
+	format: string | null;
+	startDate?: FuzzyDate;
+	popularity?: number | null;
 };
 
 type AniPerson = {
@@ -133,7 +140,9 @@ function credits(m: AniMedia): Credits {
 const FIELDS = `id idMal type format status title { romaji english native } synonyms
   startDate { year month day } coverImage { extraLarge large } isAdult popularity`;
 // Search (#179): the relations that say whether a result is a later season or a special
-const SEARCH_FIELDS = `${FIELDS} relations { edges { relationType node { id format } } }`;
+const RELATED_FIELDS =
+	'relations { edges { relationType node { id format popularity startDate { year month day } } } }';
+const SEARCH_FIELDS = `${FIELDS} ${RELATED_FIELDS}`;
 const DETAIL_FIELDS = `${FIELDS} description(asHtml: false) endDate { year month day }
   episodes duration chapters volumes bannerImage genres studios(isMain: true) { nodes { name } }
   averageScore meanScore siteUrl trailer { id site }
@@ -259,6 +268,34 @@ export function relationOf(
 	return kind;
 }
 
+/** Whether a came out after b, as far as both dates are known (year, then month, then day). */
+function isAfter(a: FuzzyDate | undefined, b: FuzzyDate | undefined) {
+	for (const part of ['year', 'month', 'day'] as const) {
+		const [x, y] = [a?.[part], b?.[part]];
+		if (!x || !y) return false;
+		if (x !== y) return x > y;
+	}
+	return false;
+}
+
+/**
+ * The series entries before or after this one, those that can be its previous or next season. A
+ * prequel made after the series and less followed than it is a work of its own, not its first
+ * season: One Piece (1999) has MONSTERS (2024), one episode, as its PREQUEL.
+ */
+function seasonsBeside(m: AniMedia, relation: 'PREQUEL' | 'SEQUEL'): Related[] {
+	return (m.relations?.edges ?? [])
+		.filter((e) => e.relationType === relation && SERIES_FORMATS.includes(e.node.format ?? ''))
+		.map((e) => e.node)
+		.filter((node) => {
+			const [before, after] = relation === 'PREQUEL' ? [node, m] : [m, node];
+			return !(
+				isAfter(before.startDate, after.startDate) &&
+				(before.popularity ?? 0) < (after.popularity ?? 0)
+			);
+		});
+}
+
 /**
  * Where a search result stands in its franchise (#179), from its relations when the query asked
  * for them: the main work of a special or spin-off, else the previous season of a series.
@@ -268,11 +305,9 @@ function placeOf(m: AniMedia): Pick<SearchResult, 'seasonOf' | 'sideOf'> {
 	const parent = edges.find((e) => e.relationType === 'PARENT');
 	if (parent) return { sideOf: String(parent.node.id) };
 	const prequel = SERIES_FORMATS.includes(m.format ?? '')
-		? edges.find(
-				(e) => e.relationType === 'PREQUEL' && SERIES_FORMATS.includes(e.node.format ?? '')
-			)
+		? seasonsBeside(m, 'PREQUEL')[0]
 		: undefined;
-	return prequel ? { seasonOf: String(prequel.node.id) } : {};
+	return prequel ? { seasonOf: String(prequel.id) } : {};
 }
 
 const toSearchResult = (m: AniMedia): SearchResult => ({
@@ -629,7 +664,7 @@ export function createAniListClient(
 		},
 
 		async get(id, type) {
-			const fields = `${DETAIL_FIELDS} ${CREDIT_FIELDS} relations { edges { relationType node { id format startDate { year month day } } } }`;
+			const fields = `${DETAIL_FIELDS} ${CREDIT_FIELDS} ${RELATED_FIELDS}`;
 			const byId = new Map<number, AniMedia | null>();
 			const load = async (id: number) => {
 				if (!byId.has(id)) {
@@ -649,9 +684,8 @@ export function createAniListClient(
 			// Series seasons around it: back through prequels to the first, then sequels in order.
 			// Several series sequels (rare): the earliest is the next season.
 			const next = (s: AniMedia, relation: 'PREQUEL' | 'SEQUEL') =>
-				s.relations?.edges
-					.filter((e) => e.relationType === relation && isSeries(e.node.format))
-					.map((e) => ({ id: e.node.id, date: toDate(e.node.startDate ?? null) ?? '9999' }))
+				seasonsBeside(s, relation)
+					.map((n) => ({ id: n.id, date: toDate(n.startDate ?? null) ?? '9999' }))
 					.sort((a, b) => a.date.localeCompare(b.date))[0]?.id;
 			let root = m;
 			for (const seen = new Set([m.id]); seen.size < MAX_SEASONS;) {
@@ -709,7 +743,7 @@ export function createAniListClient(
 		},
 
 		async animeSeasons(title, year, movie) {
-			const fields = `${DETAIL_FIELDS} relations { edges { relationType node { id format } } }`;
+			const fields = `${DETAIL_FIELDS} ${RELATED_FIELDS}`;
 			const find = async (q: string, formats: string[], keep?: (r: AniMedia) => boolean) => {
 				const data = await query<{ Page: { media: AniMedia[] } }>(
 					`query ($q: String, $formats: [MediaFormat]) {
@@ -751,13 +785,11 @@ export function createAniListClient(
 			while (m && seasons.length < MAX_SEASONS) {
 				seasons.push(toProviderMedia(m));
 				if (movie || !SERIES_FORMATS.includes(m.format ?? '')) break; // films, OVAs: one entry
-				const next = m.relations?.edges.find(
-					(e) => e.relationType === 'SEQUEL' && SERIES_FORMATS.includes(e.node.format ?? '')
-				);
+				const next: Related | undefined = seasonsBeside(m, 'SEQUEL')[0];
 				if (!next) break;
 				const sequel = await query<{ Media: AniMedia | null }>(
 					`query ($id: Int) { Media(id: $id, type: ANIME) { ${fields} } }`,
-					{ id: next.node.id }
+					{ id: next.id }
 				);
 				m = sequel?.Media ?? undefined;
 			}

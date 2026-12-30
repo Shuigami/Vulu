@@ -1,9 +1,11 @@
 // Anime franchises (docs/franchises-anime.md): works that existed per AniList season before
 // franchises are merged into the franchise, with their library entries, journal, lists,
 // episode views and scores. Runs in the worker, after the franchise's episodes are synced.
-import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { Db } from './db';
+import type { ProviderMedia } from './providers/types';
 import {
+	activityEvents,
 	episodes,
 	libraryEntries,
 	listItems,
@@ -250,7 +252,133 @@ export async function mergeSeasons(db: Db, franchiseId: number): Promise<number>
 	});
 }
 
-/** Anime series still stored as one work per AniList season: the first pass after deploying. */
+/** The stored seasons of the franchise an AniList id belongs to, in order. */
+async function storedSeasons(db: Pick<Db, 'select'>, anilistId: string) {
+	const [owner] = await db
+		.select({ mediaId: mediaExternalIds.mediaId })
+		.from(mediaExternalIds)
+		.where(
+			and(eq(mediaExternalIds.provider, 'anilist'), eq(mediaExternalIds.externalId, anilistId))
+		);
+	if (!owner) return [];
+	return db
+		.select()
+		.from(seasons)
+		.where(and(eq(seasons.mediaId, owner.mediaId), isNotNull(seasons.anilistId)))
+		.orderBy(asc(seasons.number));
+}
+
+/**
+ * Importing a prequel stored as the first season of a series it no longer leads (`data` stops
+ * before it): the AniList id of that series, to import first; null otherwise.
+ */
+export async function seasonCutOff(db: Db, data: ProviderMedia): Promise<string | null> {
+	const kept = data.seasons!;
+	const stored = await storedSeasons(db, kept[0].anilistId);
+	const next = stored[kept.length];
+	return next?.airDate &&
+		kept.every((s, i) => stored[i].anilistId === s.anilistId && (s.airDate ?? '') > next.airDate!)
+		? next.anilistId
+		: null;
+}
+
+/**
+ * A franchise stored with prequels made after its real first season (MONSTERS, 2024, before One
+ * Piece, 1999): the work becomes `data`'s, whose first season was a later one. Entries, lists and
+ * journal stay on it, their progress counted from the new first episode; the prequels' seasons
+ * and ids leave. To call before `upsertMedia`, which refreshes the rest. Returns whether it did.
+ */
+export function splitPrequels(db: Db, data: ProviderMedia): Promise<boolean> {
+	const root = data.seasons![0];
+	return db.transaction(async (tx) => {
+		// Serializes with imports of the same work (upsertMedia takes the same lock)
+		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`anilist:${root.anilistId}`}))`);
+		const stored = await storedSeasons(tx, root.anilistId);
+		const at = stored.findIndex((s) => s.anilistId === root.anilistId);
+		const dropped = stored.slice(0, Math.max(at, 0));
+		if (!dropped.length || !dropped.every((s) => (s.airDate ?? '') > (root.airDate ?? '9999')))
+			return false;
+		const { mediaId, id: rootSeason } = stored[at];
+
+		// Episodes numbered before the new first one
+		const [{ start }] = await tx
+			.select({ start: sql<number | null>`min(${episodes.absoluteNumber})::int` })
+			.from(episodes)
+			.where(eq(episodes.seasonId, rootSeason));
+		const offset =
+			start !== null ? start - 1 : dropped.reduce((n, s) => n + (s.episodeCount ?? 0), 0);
+
+		// Its episodes leave with it; those of the kept seasons keep their id, views and ratings
+		await tx.delete(seasons).where(
+			inArray(
+				seasons.id,
+				dropped.map((s) => s.id)
+			)
+		);
+		for (const [i, s] of stored.slice(at).entries())
+			await tx
+				.update(seasons)
+				.set({ number: i + 1 })
+				.where(eq(seasons.id, s.id));
+		await tx
+			.update(episodes)
+			.set({ absoluteNumber: sql`${episodes.absoluteNumber} - ${offset}` })
+			.where(and(eq(episodes.mediaId, mediaId), isNotNull(episodes.absoluteNumber)));
+		// Written directly, like a merge: not something the member did
+		await tx
+			.update(libraryEntries)
+			.set({
+				progress: sql`greatest(0, ${libraryEntries.progress} - ${offset})`,
+				progressSecondary: sql`greatest(0, ${libraryEntries.progressSecondary} - ${dropped.length})`
+			})
+			.where(eq(libraryEntries.mediaId, mediaId));
+		await tx
+			.update(activityEvents)
+			.set({
+				progressAfter: sql`case when ${activityEvents.progressAfter} > ${offset} then ${activityEvents.progressAfter} - ${offset} end`
+			})
+			.where(and(eq(activityEvents.mediaId, mediaId), isNotNull(activityEvents.progressAfter)));
+
+		await tx.delete(mediaExternalIds).where(
+			and(
+				eq(mediaExternalIds.mediaId, mediaId),
+				inArray(mediaExternalIds.provider, ['anilist', 'mal']),
+				notInArray(
+					sql`${mediaExternalIds.provider} || ':' || ${mediaExternalIds.externalId}`,
+					data.externalIds.map((e) => `${e.provider}:${e.externalId}`)
+				)
+			)
+		);
+		await tx
+			.update(mediaExternalIds)
+			.set({ isPrimary: true })
+			.where(
+				and(
+					eq(mediaExternalIds.provider, 'anilist'),
+					eq(mediaExternalIds.externalId, root.anilistId)
+				)
+			);
+		await tx
+			.delete(mediaTitles)
+			.where(
+				and(
+					eq(mediaTitles.mediaId, mediaId),
+					notInArray(mediaTitles.title, [data.media.title, ...data.titles.map((t) => t.title)])
+				)
+			);
+		// Matched and rated as the prequel: asked again
+		await tx
+			.update(media)
+			.set({ extra: sql`${media.extra} - 'tmdbId' - 'moreRatings' - 'moreRatingsAt'` })
+			.where(eq(media.id, mediaId));
+		return true;
+	});
+}
+
+/**
+ * Anime series to import again as franchises: still stored as one work per AniList season, or
+ * with a season older than the one before it (`splitPrequels`).
+ */
 export async function animeToGroup(db: Db): Promise<number[]> {
 	const rows = await db
 		.select({ id: media.id })
@@ -267,8 +395,12 @@ export async function animeToGroup(db: Db): Promise<number[]> {
 			and(
 				eq(media.type, 'anime'),
 				sql`${media.extra}->>'format' in ('TV', 'TV_SHORT', 'ONA')`,
-				sql`not exists (select 1 from ${seasons} where ${seasons.mediaId} = ${media.id}
-					and ${seasons.anilistId} is not null)`
+				sql`(not exists (select 1 from ${seasons} where ${seasons.mediaId} = ${media.id}
+					and ${seasons.anilistId} is not null)
+					or exists (select 1 from seasons a join seasons b
+						on b.media_id = a.media_id and b.number = a.number + 1
+						where a.media_id = ${media.id} and a.anilist_id is not null
+							and b.anilist_id is not null and a.air_date > b.air_date))`
 			)
 		);
 	return rows.map((r) => r.id);

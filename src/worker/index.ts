@@ -250,11 +250,13 @@ await boss.work<FranchiseJob>(QUEUES.animeFranchises, async ([job]) => {
 	});
 	if (!franchiseId) return;
 	await syncEpisodes(db, providers, franchiseId);
+	// A prequel that became a work of its own: the series kept `mediaId`
+	if (franchiseId !== mediaId) await syncEpisodes(db, providers, mediaId);
 	const merged = await mergeSeasons(db, franchiseId);
 	console.log(`[worker] franchise of media ${mediaId} -> ${franchiseId}, merged ${merged}`);
 });
 // shortcut: queued at every start; once done only anime that cannot form a franchise (side
-// branches, works AniList dropped) are tried again. Stop it if those become many.
+// branches, works AniList dropped, seasons out of order) are tried again. Stop it if those become many.
 await boss.send(QUEUES.animeFranchises, {}, { singletonKey: 'franchises:all' });
 
 // Ambient colour of a work from its poster (#132): one small thumbnail per work. Without a

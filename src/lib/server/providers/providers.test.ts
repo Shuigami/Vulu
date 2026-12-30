@@ -338,6 +338,60 @@ describe('AniList client', () => {
 		expect(side.seasons).toBeUndefined();
 		expect(side.media.title).toBe('Show 5');
 	});
+
+	it('a prequel released after a series is not its first season', async () => {
+		// One Piece (1999) has MONSTERS (2024) as its PREQUEL
+		const day = (year: number, month: number | null = null) => ({ year, month, day: null });
+		const season = (
+			id: number,
+			startDate: unknown,
+			popularity: number,
+			relationType?: string,
+			to?: number,
+			toDate?: unknown,
+			toPopularity?: number
+		) => ({
+			...frieren,
+			id,
+			idMal: id + 100,
+			format: 'TV',
+			title: { romaji: null, english: `Show ${id}`, native: null },
+			synonyms: [],
+			startDate,
+			popularity,
+			relations: {
+				edges: relationType
+					? [
+							{
+								relationType,
+								node: { id: to, format: 'ONA', startDate: toDate, popularity: toPopularity }
+							}
+						]
+					: []
+			}
+		});
+		const byId: Record<number, unknown> = {
+			1: season(1, day(2024, 1), 27, 'SEQUEL', 2, day(1999, 10), 781),
+			2: season(2, day(1999, 10), 781, 'PREQUEL', 1, day(2024, 1), 27),
+			// Announced for the year of its first season, without a month yet
+			3: season(3, day(2027), 9, 'PREQUEL', 4, day(2027, 4), 5),
+			4: season(4, day(2027, 4), 5, 'SEQUEL', 3, day(2027), 9),
+			// The later prequel is the one people follow: Owarimonogatari, then Tsukimonogatari
+			5: season(5, day(2015, 10), 133, 'SEQUEL', 6, day(2014, 12), 124),
+			6: season(6, day(2014, 12), 124, 'PREQUEL', 5, day(2015, 10), 133)
+		};
+		const fetch: Fetch = async (_url, init) =>
+			json({ data: { Media: byId[JSON.parse(String(init?.body)).variables.id] } });
+		const client = createAniListClient({ fetch, limiter: noWait });
+		const chain = async (id: string) =>
+			(await client.get(id, 'anime'))!.seasons!.map((s) => s.anilistId);
+
+		expect(await chain('2')).toEqual(['2']);
+		expect((await client.get('2', 'anime'))!.media.title).toBe('Show 2');
+		expect(await chain('1')).toEqual(['1']);
+		expect(await chain('3')).toEqual(['4', '3']);
+		expect(await chain('6')).toEqual(['5', '6']);
+	});
 });
 
 describe('Open Library client', () => {
@@ -731,18 +785,19 @@ describe('trending and recommendations', () => {
 	});
 
 	it('AniList: search results say which season or special they are (#179)', async () => {
-		const m = (id: number, format: string, edges: [string, number, string][] = []) => ({
+		const m = (id: number, format: string, edges: [string, number, string, number?][] = []) => ({
 			id,
 			type: 'ANIME',
 			format,
 			title: { romaji: `R${id}`, english: null, native: null },
 			startDate: { year: 2023 },
+			popularity: 9,
 			coverImage: { large: null },
 			isAdult: false,
 			relations: {
-				edges: edges.map(([relationType, nid, f]) => ({
+				edges: edges.map(([relationType, nid, f, year = 2022]) => ({
 					relationType,
-					node: { id: nid, format: f }
+					node: { id: nid, format: f, startDate: { year }, popularity: 1 }
 				}))
 			}
 		});
@@ -758,7 +813,9 @@ describe('trending and recommendations', () => {
 									m(2, 'TV', [['PREQUEL', 1, 'TV']]),
 									// A movie before it is not a previous season
 									m(3, 'TV', [['PREQUEL', 9, 'MOVIE']]),
-									m(4, 'ONA', [['PARENT', 1, 'TV']])
+									m(4, 'ONA', [['PARENT', 1, 'TV']]),
+									// Nor is one released after it
+									m(5, 'TV', [['PREQUEL', 6, 'ONA', 2024]])
 								]
 							},
 							manga: { media: [] }
@@ -771,7 +828,8 @@ describe('trending and recommendations', () => {
 			['1', undefined, undefined],
 			['2', '1', undefined],
 			['3', undefined, undefined],
-			['4', undefined, '1']
+			['4', undefined, '1'],
+			['5', undefined, undefined]
 		]);
 	});
 
