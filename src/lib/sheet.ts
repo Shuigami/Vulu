@@ -24,7 +24,8 @@ function tintPage(color: string) {
 		style.backgroundColor = color;
 	}
 }
-function lockPage() {
+/** Also for the quick add: sheets opened over it count on the same lock. */
+export function lockPage() {
 	if (locks++ > 0) return;
 	lockedAt = scrollY;
 	const body = document.body.style;
@@ -33,7 +34,7 @@ function lockPage() {
 	body.left = body.right = '0';
 	body.overflow = 'hidden';
 }
-function unlockPage() {
+export function unlockPage() {
 	if (--locks > 0) return;
 	locks = 0;
 	const body = document.body.style;

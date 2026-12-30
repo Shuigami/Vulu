@@ -47,7 +47,8 @@ export async function seedMedia(
 ) {
 	const [row] = await db
 		.insert(media)
-		.values({ type, title, totalUnits, runtimeMinutes })
+		// The search leaves Japanese animation to AniList: it must know a movie is not
+		.values({ type, title, totalUnits, runtimeMinutes, extra: { originalLanguage: 'en' } })
 		.returning({ id: media.id });
 	await db.insert(mediaTitles).values({ mediaId: row.id, title, locale: 'en' });
 	return row.id;

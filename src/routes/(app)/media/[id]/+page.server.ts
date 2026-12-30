@@ -336,7 +336,7 @@ export const actions: Actions = {
 		// Added straight as "in progress" or "completed": the usual rules fill in dates and progress
 		if (isEntryStatus(status) && status !== 'planned') {
 			const patch: EntryPatch = { status, seenBefore: form.has('before') };
-			// "Already seen" on the page, where the date shows and can be changed at once
+			// "Already seen" on the page or in the quick add, where the date shows and can be changed at once
 			if (status === 'completed' && form.has('guessWhen')) {
 				const [work] = await db
 					.select({ release: media.startDate })
@@ -350,6 +350,16 @@ export const actions: Actions = {
 				patch.progress = Math.min(progress, 1_000_000);
 			if (Number.isInteger(score) && score > 0 && score <= 100) patch.score = score;
 			await updateEntry(db, requireUser(locals, url).id, entryId, patch);
+			// What was assumed, for the quick add's "Watched, no date"
+			if (status === 'completed' && form.has('guessWhen'))
+				return {
+					completed: completionDate(
+						patch.seenBefore ? 'unknown' : 'today',
+						'',
+						new Date().toISOString().slice(0, 10),
+						null
+					)
+				};
 		}
 	},
 
@@ -369,7 +379,7 @@ export const actions: Actions = {
 		return { saved: true };
 	},
 
-	// Found by media, so the quick add menu can call it without knowing the entry id
+	// Found by media: the entry id is not needed
 	rewatch: async ({ params, locals, url }) => {
 		const userId = requireUser(locals, url).id;
 		const [entry] = await db
@@ -394,7 +404,8 @@ export const actions: Actions = {
 		const review = String(form.get('review') ?? '')
 			.trim()
 			.slice(0, 5000);
-		if (!Number.isInteger(halves) || halves < 1 || halves > 10)
+		// 0 clears the score (the quick add's stars)
+		if (!form.has('halves') || !Number.isInteger(halves) || halves < 0 || halves > 10)
 			return fail(400, { error: messages(locals.locale).media.scoreRange(5) });
 		const [entry] = await db
 			.select({ id: libraryEntries.id })
@@ -409,11 +420,11 @@ export const actions: Actions = {
 		// from the notice after a completion, only a review typed there
 		const patch: EntryPatch = form.has('edit')
 			? {
-					score: halves * 10,
+					score: halves * 10 || null,
 					review: review || null,
 					reviewSpoiler: form.get('reviewSpoiler') === 'on'
 				}
-			: { score: halves * 10, ...(review && { review }) };
+			: { score: halves * 10 || null, ...(review && { review }) };
 		if (!entry || !(await updateEntry(db, userId, entry.id, patch)))
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},
@@ -473,6 +484,7 @@ export const actions: Actions = {
 		else
 			ok = row.status === 'completed' && (await updateEntry(db, userId, row.id, patch, { today }));
 		if (!ok) notFound();
+		return { completed: patch };
 	},
 
 	// A past viewing logged by mistake (#102); the current run's completion stays

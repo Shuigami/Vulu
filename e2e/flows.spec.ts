@@ -1667,3 +1667,55 @@ test('a movie added as already seen asks when for a moment, an old one is undate
 	await expect(when).toBeHidden();
 	await expect(page.getByRole('button', { name: /^Watched at release/ })).toBeVisible();
 });
+
+test('a movie added from the quick add is rated and dated there, without leaving it', async ({
+	page
+}) => {
+	await signUp(page);
+	const title = `E2E Movie ${unique()}`;
+	const mediaId = await seedMedia('movie', title, 1, 100);
+	await seedRelease(mediaId, '2010-07-21');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/library');
+	await page.getByRole('button', { name: 'Add a work' }).click();
+	const panel = page.getByRole('dialog', { name: 'Add a work' });
+	await panel.getByRole('searchbox').fill(title);
+	await panel.getByRole('button', { name: title }).click();
+	const stars = panel.getByRole('group', { name: 'Star rating' });
+	const place = await stars.boundingBox();
+	await panel.getByRole('button', { name: 'Completed', exact: true }).click();
+
+	// Seen long ago, so not today; the stars have not moved, and rate the work just added
+	const when = panel.getByRole('group', { name: 'When did you watch it?' });
+	await expect(when).toContainText('Watched, no date');
+	expect(await stars.boundingBox()).toEqual(place);
+	await expect(panel.getByRole('button', { name: 'Rewatch' })).toBeHidden();
+	const score = () => page.request.get(`/entry?media=${mediaId}`).then((r) => r.text());
+	const star = (n: number) => stars.getByRole('button', { name: `${n} stars out of 5` });
+	await star(3).click();
+	await expect.poll(score).toMatch(/"score":60/);
+	// The same star again clears it, as everywhere
+	await star(3).click();
+	await expect.poll(score).toMatch(/"score":null/);
+	await star(4).click();
+	await expect.poll(score).toMatch(/"score":80/);
+	await when.getByRole('button', { name: 'Today' }).click();
+	await expect(when).toContainText('Watched today');
+	// A date given in the sheet, over the panel, answers the question
+	await when.getByRole('button', { name: 'Other…' }).click();
+	await page
+		.getByRole('dialog', { name: 'When did you watch it?' })
+		.getByRole('button', { name: 'At release' })
+		.click();
+	await expect(when).toBeHidden();
+	await expect(panel).toContainText('Watched at release');
+
+	// Kept, and nothing left to ask on the next page
+	await panel.getByRole('link', { name: 'Open the page' }).click();
+	await expect(page).toHaveURL(`/media/${mediaId}`);
+	await expect(page.getByRole('button', { name: /^Watched at release/ })).toBeVisible();
+	await expect(page.locator('form#entry input[name="score"]')).toHaveValue('4');
+	await page.getByRole('link', { name: 'Library' }).first().click();
+	await expect(page).toHaveURL('/library');
+	await expect(page.getByRole('status').filter({ hasText: 'Rate it' })).toBeHidden();
+});

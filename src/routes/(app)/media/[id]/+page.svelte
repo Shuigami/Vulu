@@ -26,6 +26,8 @@
 	import StoryButton from '#lib/components/StoryButton.svelte';
 	import SectionNav from '#lib/components/SectionNav.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
+	import WatchedWhen from '#lib/components/WatchedWhen.svelte';
+	import { motion } from '#lib/motion.ts';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { BELL_OFF, ENTRY_STATUSES, entryTotal, toScale, unitType } from '#lib/labels.ts';
@@ -39,7 +41,7 @@
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
-	import { completion, editCompletion } from '#lib/completion.svelte.ts';
+	import { completionText, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askSeenWhen, asksSeenWhen } from '#lib/seen-when.svelte.ts';
@@ -705,23 +707,9 @@
 	// When it was watched or read, with the precision chosen (#102)
 	const read = $derived(work.type === 'manga' || work.type === 'book');
 	const dateTarget = $derived({ mediaId: work.id, type: work.type, release: work.startDate });
-	const completionLabel = $derived.by(() => {
-		if (entry?.status !== 'completed') return null;
-		const { completedOn: on, completedPrecision: precision, completedAtRelease } = entry;
-		if (!on || precision === 'unknown') return m.completion.label('unknown', '', read);
-		const date = new Date(on);
-		const formatted =
-			precision === 'year'
-				? on.slice(0, 4)
-				: precision === 'month'
-					? new Intl.DateTimeFormat(intlLocale[i18n.locale], {
-							month: 'long',
-							year: 'numeric',
-							timeZone: 'UTC'
-						}).format(date)
-					: dayFormat.format(date);
-		return m.completion.label(completedAtRelease ? 'release' : precision, formatted, read);
-	});
+	const completionLabel = $derived(
+		entry?.status === 'completed' ? completionText(entry, read, i18n.locale) : null
+	);
 	// Finished runs: the current one if completed, plus every rewatch counted before it
 	const runs = $derived(entry ? entry.repeatCount + (entry.status === 'completed' ? 1 : 0) : 0);
 	const rewatching = $derived(
@@ -735,18 +723,6 @@
 		if (entry.completedPrecision === 'unknown') return 'unknown';
 		const today = new Date().toISOString().slice(0, 10);
 		return entry.completedPrecision === 'day' && entry.completedOn === today ? 'today' : null;
-	});
-	let whenGroup = $state<HTMLElement>();
-	$effect(() => {
-		// Counted again after each change (a new entry), and once the sheet is closed
-		if (!entry || !whenChoice || completion.target || viewBusy) return;
-		const leave = () => {
-			// Not under a keyboard user's focus
-			if (whenGroup?.querySelector(':focus-visible')) timer = setTimeout(leave, UNDO_MS);
-			else whenAsked = null;
-		};
-		let timer = setTimeout(leave, UNDO_MS);
-		return () => clearTimeout(timer);
 	});
 	let viewBusy = $state(false);
 	async function viewAction(
@@ -763,8 +739,7 @@
 		else toastError(failed);
 	}
 	const setWhen = (choice: 'unknown' | 'today') =>
-		!viewBusy && viewAction('?/completedDate', { choice }, m.completion.failed);
-	const motion = (ms: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
+		viewAction('?/completedDate', { choice }, m.completion.failed);
 	const removeView = (eventId: number) => viewAction('?/removeView', { eventId });
 	const rewatchNow = () => viewAction('?/rewatch', {});
 	/** Logging a work as finished: its rating is asked on the next page (#123). */
@@ -1754,31 +1729,16 @@
 					<!-- One cell for both lines: one fades out, then the other in, and the card keeps its height -->
 					<div class="-mt-2 grid grid-cols-1">
 						{#if whenChoice}
-							<!-- What was assumed, and only what it could be instead: as high as the line that follows -->
-							{@const other = whenChoice === 'unknown' ? 'today' : 'unknown'}
-							<div
-								bind:this={whenGroup}
-								role="group"
-								aria-label={m.completion.title(read)}
-								out:fade={{ duration: motion(150) }}
-								class="col-start-1 row-start-1 flex flex-wrap items-center gap-1.5 text-[13px] sm:text-sm"
-							>
-								<span aria-live="polite" class="mr-auto font-semibold"
-									>{m.completion.assumed(whenChoice, read)}</span
-								>
-								<!-- One button for both choices: it keeps the focus when they swap -->
-								<button
-									type="button"
-									class="btn-ghost min-h-9 rounded-lg px-3 text-[13px]"
-									onclick={() => setWhen(other)}
-									>{other === 'today' ? m.completion.today : m.completion.noDate}</button
-								>
-								<button
-									type="button"
-									class="btn-ghost min-h-9 rounded-lg px-3 text-[13px]"
-									onclick={() => editCompletion(dateTarget)}>{m.completion.more}</button
-								>
-							</div>
+							<WatchedWhen
+								type={work.type}
+								choice={whenChoice}
+								busy={viewBusy}
+								restart={entry}
+								onpick={setWhen}
+								onother={() => editCompletion(dateTarget)}
+								onleave={() => (whenAsked = null)}
+								class="col-start-1 row-start-1"
+							/>
 						{:else if completionLabel || runsLabel || editionLabel}
 							<div
 								in:fade={{ delay: motion(150), duration: motion(250) }}
