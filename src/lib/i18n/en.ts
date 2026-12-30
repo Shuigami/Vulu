@@ -761,6 +761,13 @@ export default {
 		more: 'Next works',
 		failed: 'The rating could not be saved, try again'
 	},
+	dateAll: {
+		title: 'Date your finished works',
+		intro: 'A month or a year is enough: they then count in your stats of the period.',
+		choose: 'Pick a date',
+		more: 'Next works',
+		nothing: 'Every finished work has a date.'
+	},
 	library: {
 		views: 'Saved views',
 		saveView: 'Save this filter',
@@ -1113,6 +1120,11 @@ export default {
 		emptyPeriod: 'Nothing in this period.',
 		filters: 'Filters',
 		allTypes: 'All',
+		undated: (n: number) =>
+			n === 1 ? '1 finished work without a date' : `${n} finished works without a date`,
+		undatedHere: 'Counted here, but not in “12 months” nor in the charts by month.',
+		undatedOut: 'Not counted over this period, only in “All time”.',
+		addDates: 'Add dates',
 		periods: { '4w': '4 weeks', '12m': '12 months', all: 'All time' } as Record<string, string>,
 		longest: 'longest streak',
 		current: 'current streak',
@@ -1485,6 +1497,7 @@ export default {
 		regenerate: 'Generate a new URL'
 	},
 	media: {
+		goOn: 'What’s next?',
 		sections: 'Sections of the page',
 		firstList: 'Put it in a list of yours',
 		scoreRange: (scale: number) => `The rating must be between 0 and ${scale}.`,

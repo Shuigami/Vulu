@@ -17,6 +17,7 @@ import {
 	seedRankedList,
 	seedRelease,
 	seedStill,
+	seedUndated,
 	signUp,
 	startQueues,
 	unique
@@ -1837,4 +1838,63 @@ test('a star gives a whole star wherever it is tapped, a small slide gives halve
 	await star(3).focus();
 	await page.keyboard.press('ArrowRight');
 	await saved(60);
+});
+
+test('a browser in French gets the app in French, until another language is picked', async ({
+	browser
+}) => {
+	const page = await (await browser.newContext({ locale: 'fr-FR' })).newPage();
+	await page.goto('/');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+	const header = page.locator('header');
+	await expect(header.getByRole('link', { name: 'Se connecter' })).toBeVisible();
+	await header.getByRole('button', { name: 'English' }).click();
+	await expect(header.getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await page.reload();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('a finished show speaks of its rating, not of one more episode', async ({ page }) => {
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `Finished show ${unique()}`, 12);
+	await seedInProgress(user.id, id);
+	await page.goto(`/media/${id}`);
+	const card = page.locator('form', { has: page.locator('select[name=status]') });
+	await expect(card.getByRole('button', { name: /^\+1/ })).toBeVisible();
+	await card.locator('select[name=status]').selectOption('completed');
+	await page.getByRole('button', { name: /^Before today/ }).click();
+	await expect(card.getByText('12 episodes', { exact: true })).toBeVisible();
+	await expect(card.getByRole('button', { name: /^\+1/ })).toHaveCount(0);
+	await expect(card.getByRole('button', { name: 'I rewatched it' })).toBeVisible();
+	// Taken back from the same menu, its progress kept
+	await card.locator('select[name=status]').selectOption('in_progress');
+	await expect(card.getByRole('button', { name: /^\+1/ })).toBeVisible();
+	expect((await entryOf(user.id, id))?.progress).toBe(12);
+});
+
+test('stats open on everything while finished works have no date, which can be given', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Undated movie ${unique()}`;
+	const id = await seedMedia('movie', title, 1, 100);
+	await seedRelease(id, '1994-10-14');
+	await seedUndated(user.id, id);
+
+	await page.goto('/stats');
+	await expect(page.getByRole('link', { name: 'All time' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+	await page.getByRole('link', { name: 'Add dates' }).click();
+	const row = page.getByRole('listitem').filter({ hasText: title });
+	await row.getByRole('button', { name: /At release/ }).click();
+	await expect(row.getByText(/14 Oct 1994/)).toBeVisible();
+	// Nothing left without a date: the last 12 months again
+	await page.goto('/stats');
+	await expect(page.getByRole('link', { name: '12 months' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+	await expect(page.getByRole('link', { name: 'Add dates' })).toHaveCount(0);
 });

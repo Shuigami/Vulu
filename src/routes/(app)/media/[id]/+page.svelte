@@ -60,6 +60,8 @@
 	import type { RelatedWork } from '#lib/server/related.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { openResult } from '#lib/open-work.ts';
+	import { whatsNext } from '#lib/whats-next.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { longpress } from '#lib/longpress.ts';
 	import { bottombar } from '#lib/bottombar.ts';
@@ -130,6 +132,20 @@
 					: null
 			};
 	});
+	// Once finished, the tracking card names what to go on with: the sequels and later parts, else
+	// what the provider recommends
+	const NEXT_SHOWN = 2;
+	const goOn = $derived(
+		entry?.status === 'completed' && shelves
+			? shelves.related.then(async (list): Promise<DiscoverItem[]> => {
+					const next = whatsNext(
+						list ?? [],
+						untrack(() => work.startDate)
+					);
+					return (next.length ? next : ((await shelves?.similar) ?? [])).slice(0, NEXT_SHOWN);
+				})
+			: null
+	);
 	const relatedNote = (r: Related) =>
 		[
 			r.position ? m.media.part(r.position) : m.media.relation[r.relation],
@@ -601,6 +617,11 @@
 		return null;
 	});
 	// "Everything seen": the last aired numbered episode, which covers all those before it
+	// Finished, nothing out left to watch: the card speaks of the rating and of what is next, not
+	// of progress. Taken back from the status menu, or episode by episode below.
+	const finished = $derived(
+		entry?.status === 'completed' && !!unit && !readable && !nextUp && (!total || progress >= total)
+	);
 	const lastAired = $derived(
 		data.seasons.flatMap((s) => s.episodes).findLast((e) => e.absolute !== null && e.aired)
 	);
@@ -1345,7 +1366,8 @@
 			<h2 class="sr-only">{m.media.tracking}</h2>
 			<input type="hidden" name="entryId" value={entry.id} />
 			{#if !unit && !readable}<input type="hidden" name="progress" value={entry.progress} />{/if}
-			{#if !typedSecondary && !readable}<input
+			{#if finished}<input type="hidden" name="progress" value={progress} />{/if}
+			{#if (!typedSecondary && !readable) || finished}<input
 					type="hidden"
 					name="progressSecondary"
 					value={entry.progressSecondary}
@@ -1393,6 +1415,11 @@
 							><path d="m6 9 6 6 6-6"></path></svg
 						>
 					</label>
+					{#if finished && progress && unit}
+						<span class="min-w-0 truncate pl-1.5 text-[13px] text-muted tabular-nums"
+							>{progress} {progress === 1 ? singular(unit) : unit}</span
+						>
+					{/if}
 					<label
 						for="entry-favorite"
 						title={m.library.favorite}
@@ -1496,7 +1523,7 @@
 							onundone={() => forgetRating(work.id)}
 						/>
 					{/key}
-				{:else if unit}
+				{:else if unit && !finished}
 					<div class="flex flex-col gap-2">
 						{#if nextUp}
 							<div class="flex items-center gap-3">
@@ -1771,7 +1798,7 @@
 									<!-- "I rewatched it" at the end of the line it adds to -->
 									<button
 										type="button"
-										class="ml-auto btn-accent min-h-9 rounded-lg px-3 text-[13px]"
+										class="ml-auto btn-ghost min-h-9 rounded-lg px-3 text-[13px]"
 										onclick={() => editCompletion({ ...dateTarget, add: true })}
 										><svg
 											aria-hidden="true"
@@ -1792,6 +1819,44 @@
 							</div>
 						{/if}
 					</div>
+				{/if}
+
+				{#if goOn}
+					{#await goOn}
+						<!-- Room for the line: the card keeps its height once it comes -->
+						<div class="border-t border-line pt-3" aria-hidden="true">
+							<div class="h-5 w-3/5 shimmer rounded-md"></div>
+						</div>
+					{:then next}
+						{#if next.length || data.nextSeason}
+							<div
+								class="flex flex-wrap items-baseline gap-x-2 border-t border-line pt-3 text-sm leading-5"
+								data-go-on
+							>
+								<span class="text-muted">{m.media.goOn}</span>
+								{#if data.nextSeason}<span class="font-semibold"
+										>{m.home.nextSeason(data.nextSeason.number, data.nextSeason.date)}</span
+									>{/if}
+								{#each next as w, i (`${w.provider}:${w.externalId}`)}
+									{#if i || data.nextSeason}<span aria-hidden="true" class="text-muted">·</span
+										>{/if}
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, plus a query -->
+									<a
+										href={w.mediaId !== null
+											? resolve('/(app)/media/[id]', { id: String(w.mediaId) })
+											: `${resolve('search')}?q=${encodeURIComponent(w.title)}`}
+										class="max-w-full truncate font-semibold text-ink no-underline hover:underline"
+										onclick={(e) => {
+											if (w.mediaId !== null) return;
+											e.preventDefault();
+											void openResult(w);
+										}}>{w.title}</a
+									>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{/each}
+							</div>
+						{/if}
+					{/await}
 				{/if}
 
 				{#if muted}
@@ -2689,7 +2754,7 @@
 	{/if}
 </div>
 
-{#if entry && unit && !trackingVisible && (!total || progress < total) && !(readable && readable.status === 'completed')}
+{#if entry && unit && !finished && !trackingVisible && (!total || progress < total) && !(readable && readable.status === 'completed')}
 	<div
 		use:bottombar
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"

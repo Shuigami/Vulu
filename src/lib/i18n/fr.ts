@@ -725,6 +725,14 @@ const fr: Messages = {
 		more: 'Œuvres suivantes',
 		failed: 'La note n’a pas pu être enregistrée, réessaie'
 	},
+	dateAll: {
+		title: 'Dater tes œuvres terminées',
+		intro:
+			'Un mois ou une année suffit : elles comptent alors dans les statistiques de la période.',
+		choose: 'Choisir une date',
+		more: 'Œuvres suivantes',
+		nothing: 'Toutes tes œuvres terminées ont une date.'
+	},
 	library: {
 		views: 'Vues enregistrées',
 		saveView: 'Enregistrer ce filtre',
@@ -1070,6 +1078,10 @@ const fr: Messages = {
 		emptyPeriod: 'Rien sur cette période.',
 		filters: 'Filtres',
 		allTypes: 'Tous',
+		undated: (n) => `${n} ${s(n, 'œuvre terminée', 'œuvres terminées')} sans date`,
+		undatedHere: 'Comptées ici, mais pas dans « 12 mois » ni dans les graphiques par mois.',
+		undatedOut: 'Pas comptées sur cette période, seulement dans « Depuis le début ».',
+		addDates: 'Ajouter des dates',
 		periods: { '4w': '4 semaines', '12m': '12 mois', all: 'Depuis le début' },
 		longest: 'plus longue série',
 		current: 'série en cours',
@@ -1452,6 +1464,7 @@ const fr: Messages = {
 		regenerate: 'Générer une nouvelle URL'
 	},
 	media: {
+		goOn: 'Et après ?',
 		sections: 'Sections de la fiche',
 		firstList: 'La mettre dans une liste à toi',
 		scoreRange: (scale) => `La note doit être comprise entre 0 et ${scale}.`,

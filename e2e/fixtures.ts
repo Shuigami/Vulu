@@ -162,6 +162,12 @@ export const cacheAuthor = (id: string, title: string, count: number) =>
 		expiresAt: new Date(Date.now() + 3600_000)
 	});
 
+/** Finished some day, the date unknown. */
+export async function seedUndated(userId: string, mediaId: number) {
+	const entryId = await addToLibrary(db, userId, mediaId);
+	await updateEntry(db, userId, entryId, { status: 'completed', completedPrecision: 'unknown' });
+}
+
 /** The member's entry for a work, undefined when it is not in their library. */
 export const entryOf = async (userId: string, mediaId: number) =>
 	(await menuEntry(db, userId, mediaId)) ?? undefined;
