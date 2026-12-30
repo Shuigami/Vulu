@@ -1120,7 +1120,7 @@ const fr: Messages = {
 		quoted: (q) => `« ${q} »`,
 		members: 'Membres',
 		works: 'Œuvres',
-		add: (title) => `Ajouter ${title} à ma bibliothèque`,
+		addAs: (title, status) => `Ajouter ${title} : « ${status} »`,
 		providers: 'Recherche chez les fournisseurs…',
 		failed: 'Certains fournisseurs n’ont pas répondu : des résultats peuvent manquer.',
 		retry: 'Réessayer',

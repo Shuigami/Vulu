@@ -1,12 +1,9 @@
 /** The completion date picker (#102), opened from the media page (CompletionDate.svelte). */
 import { intlLocale, messages, type Locale } from './i18n';
+import type { CompletedOn } from './completed-on';
 import type { MediaType } from './labels';
 
-export type CompletedOn = {
-	completedOn: string | null;
-	completedPrecision: 'day' | 'month' | 'year' | 'unknown';
-	completedAtRelease: boolean;
-};
+export type { CompletedOn };
 
 export type CompletionTarget = {
 	mediaId: number;

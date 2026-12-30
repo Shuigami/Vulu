@@ -92,6 +92,32 @@ describe('long press menu on any work (#151)', () => {
 		expect(await setWorkStatus(db, userId, 999_999_999, 'planned')).toBeNull();
 	});
 
+	it('assumes when a work marked seen from the search was: long ago, or today', async () => {
+		const { userId, show, book } = await setup();
+		const today = new Date().toISOString().slice(0, 10);
+		// Several episodes at once were not all seen today, whenever the show came out
+		await db.update(media).set({ startDate: today }).where(eq(media.id, show));
+		expect(await setWorkStatus(db, userId, show, 'completed', 'guess')).toMatchObject({
+			progress: 10,
+			date: { completedOn: null, completedPrecision: 'unknown' }
+		});
+		const events = await db
+			.select({ precision: activityEvents.precision })
+			.from(activityEvents)
+			.where(and(eq(activityEvents.userId, userId), eq(activityEvents.mediaId, show)));
+		expect(events.every((e) => e.precision === 'unknown')).toBe(true);
+
+		await db.update(media).set({ startDate: today }).where(eq(media.id, book));
+		expect(await setWorkStatus(db, userId, book, 'completed', 'guess')).toMatchObject({
+			date: { completedOn: today, completedPrecision: 'day' }
+		});
+		const old = await setup();
+		await db.update(media).set({ startDate: '2010-07-21' }).where(eq(media.id, old.book));
+		expect(await setWorkStatus(db, old.userId, old.book, 'completed', 'guess')).toMatchObject({
+			date: { completedOn: null, completedPrecision: 'unknown' }
+		});
+	});
+
 	it('mutes and unmutes a work in the library only', async () => {
 		const { userId, show, book } = await setup();
 		await setWorkStatus(db, userId, show, 'planned');

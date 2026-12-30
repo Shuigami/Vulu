@@ -48,8 +48,8 @@ test('a work found by the search is added to the library', async ({ page }) => {
 	const title = `E2E Book ${unique()}`;
 	const id = await seedMedia('book', title, 300);
 	await page.goto(`/search?q=${encodeURIComponent(title)}`);
-	await page.getByRole('button', { name: `Add ${title} to my library` }).click();
-	// The results stay: "+" becomes the status, which a tap changes
+	await page.getByRole('button', { name: `Add ${title} as “Plan to read”` }).click();
+	// The results stay: the buttons become the status, which a tap changes
 	const status = page.getByRole('button', { name: `Change the status of ${title}` });
 	await expect(status).toHaveText(/Plan to read/);
 	await status.click();

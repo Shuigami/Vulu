@@ -1161,7 +1161,8 @@ export default {
 		quoted: (q: string) => `“${q}”`,
 		members: 'Members',
 		works: 'Works',
-		add: (title: string) => `Add ${title} to my library`,
+		/** The two buttons of a result: `status` is the status name ("Plan to watch", "Completed"). */
+		addAs: (title: string, status: string) => `Add ${title} as “${status}”`,
 		providers: 'Searching the providers…',
 		failed: 'Some providers did not answer: results may be missing.',
 		retry: 'Try again',

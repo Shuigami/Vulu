@@ -7,7 +7,7 @@
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import WatchedWhen from '#lib/components/WatchedWhen.svelte';
-	import { completionText, editCompletion, type CompletedOn } from '#lib/completion.svelte.ts';
+	import { completionText, type CompletedOn } from '#lib/completion.svelte.ts';
 	import { motion } from '#lib/motion.ts';
 	import { lockPage, unlockPage } from '#lib/sheet.ts';
 	import { MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
@@ -15,7 +15,8 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askSeenWhen, asksSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
-	import { askRating, forgetRating } from '#lib/rating.svelte.ts';
+	import { JustAdded } from '#lib/just-added.svelte.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
 	import { rememberSearch } from '#lib/recent-searches.svelte.ts';
 
 	const m = $derived(i18n.m);
@@ -34,7 +35,7 @@
 		totalUnits: number | null;
 		entry: Entry | null;
 		/** Added from here: still rated and dated here. `completed`: the date assumed, or given. */
-		added?: { rated: number; completed: CompletedOn | null; asking: boolean };
+		added?: JustAdded;
 	};
 
 	const statuses: EntryStatus[] = ['planned', 'in_progress', 'completed'];
@@ -194,10 +195,10 @@
 		if (result?.type === 'success') {
 			r.entry = { status: as, progress: as === 'completed' ? (r.totalUnits ?? 0) : n };
 			const completed = (result.data?.completed ?? null) as CompletedOn | null;
-			r.added = { rated: rating, completed, asking: !!completed };
-			const id = r.id;
+			const id = r.id!;
+			r.added = new JustAdded({ mediaId: id, type: r.type }, completed, rating);
 			// Finished without stars: asked on the next page (#123)
-			if (as === 'completed' && id !== null)
+			if (as === 'completed')
 				askRating(
 					{ mediaId: id, title: r.title, type: r.type, posterUrl: r.posterUrl },
 					rating ? rating * 10 : null,
@@ -214,40 +215,6 @@
 			toastError(m.quickAdd.addFailed);
 		}
 	}
-
-	/** The stars, before adding (sent with it) or after (saved at once). */
-	async function rateCurrent(star: number) {
-		const r = current;
-		const added = r?.added;
-		if (!added) return rate(star);
-		const before = added.rated;
-		const h = star === before ? 0 : star;
-		added.rated = h;
-		const res = await postAction(`${mediaHref(r)}?/rate`, { halves: h }).catch(() => null);
-		const result = res?.ok ? await res.json() : null;
-		if (result?.type !== 'success') {
-			added.rated = before;
-			return toastError(m.quickAdd.failed);
-		}
-		forgetRating(r.id!);
-		done();
-	}
-
-	async function setWhen(r: Result, choice: 'unknown' | 'today') {
-		pending = true;
-		const res = await postAction(`${mediaHref(r)}?/completedDate`, { choice }).catch(() => null);
-		const result = res?.ok ? deserialize(await res.text()) : null;
-		pending = false;
-		if (result?.type !== 'success') return toastError(m.completion.failed);
-		r.added!.completed = result.data!.completed as CompletedOn;
-		done();
-	}
-	const otherWhen = (r: Result) =>
-		editCompletion({
-			mediaId: r.id!,
-			type: r.type,
-			onset: (date) => Object.assign(r.added!, { completed: date, asking: false })
-		});
 
 	/** Imports a provider result through the search page's `open` action; returns its catalogue id. */
 	async function importResult(r: Result) {
@@ -357,10 +324,10 @@
 			<WatchedWhen
 				type={r.type}
 				choice={date.completedOn ? 'today' : 'unknown'}
-				busy={pending}
+				busy={r.added.busy}
 				restart={r.added.rated}
-				onpick={(choice) => setWhen(r, choice)}
-				onother={() => otherWhen(r)}
+				onpick={r.added.setWhen}
+				onother={r.added.otherWhen}
 				onleave={() => r.added && (r.added.asking = false)}
 				class="col-start-1 row-start-1"
 			/>
@@ -519,7 +486,11 @@
 						>
 					</span>
 					{#if rateable}
-						<StarRating rated={current.added?.rated ?? rating} onrate={rateCurrent} size={28} />
+						<StarRating
+							rated={current.added?.rated ?? rating}
+							onrate={current.added?.rate ?? rate}
+							size={28}
+						/>
 					{/if}
 				</div>
 				{#if current.entry}
@@ -643,7 +614,10 @@
 							{#if rateable}
 								<div class="flex items-center justify-between gap-4">
 									<span class="text-sm text-muted">{m.quickAdd.myRating}</span>
-									<StarRating rated={current.added?.rated ?? 0} onrate={rateCurrent} />
+									<StarRating
+										rated={current.added?.rated ?? 0}
+										onrate={current.added?.rate ?? rate}
+									/>
 								</div>
 							{/if}
 							{@render inLibrary(current)}

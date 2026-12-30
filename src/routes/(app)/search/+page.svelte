@@ -15,9 +15,16 @@
 		type MenuWork,
 		type WorkChange
 	} from '#lib/work-menu.svelte.ts';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { statusName } from '#lib/i18n/index.ts';
 	import { done, toastError } from '#lib/toast.svelte.ts';
+	import { fade, slide } from 'svelte/transition';
+	import StarRating from '#lib/components/StarRating.svelte';
+	import WatchedWhen from '#lib/components/WatchedWhen.svelte';
+	import { completionText, type CompletedOn } from '#lib/completion.svelte.ts';
+	import { JustAdded } from '#lib/just-added.svelte.ts';
+	import { motion } from '#lib/motion.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { MEDIA_TYPES } from '#lib/labels.ts';
 	import { opening, startOpening } from '#lib/opening.svelte.ts';
@@ -29,24 +36,43 @@
 	const m = $derived(i18n.m);
 
 	let { data, form }: PageProps = $props();
-	const adding = new SvelteSet<string>();
-	// "+" adds without leaving the results: what was added or changed here, by result
+	/** The results being added, with the status asked. */
+	const adding = new SvelteMap<string, 'planned' | 'completed'>();
+	// Added without leaving the results: what was added or changed here, by result
 	let mine = $state<Record<string, WorkChange>>({});
+	/** Marked as seen here: rated and dated under their row. */
+	let seen = $state<Record<string, JustAdded>>({});
 	const stateOf = (r: { key: string; id: number | null }) =>
 		mine[r.key] ??
 		(r.id && data.statuses[r.id] ? { mediaId: r.id, status: data.statuses[r.id] } : null);
-	async function add(key: string, work: MenuWork) {
-		adding.add(key);
+	async function add(key: string, work: MenuWork, status: 'planned' | 'completed') {
+		adding.set(key, status);
 		try {
 			const res = await fetch(resolve('entry'), {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ ...work, status: 'planned' })
+				// Nothing is asked on the way: the date assumed shows, to be corrected
+				body: JSON.stringify({ ...work, status, guessWhen: status === 'completed' })
 			});
 			if (!res.ok) throw new Error(`entry: ${res.status}`);
-			const { mediaId } = (await res.json()) as { mediaId: number };
+			const { mediaId, score, date } = (await res.json()) as {
+				mediaId: number;
+				score: number | null;
+				date?: CompletedOn;
+			};
 			forgetEntries();
-			mine[key] = { mediaId, status: 'planned' };
+			mine[key] = { mediaId, status };
+			if (status === 'completed') {
+				seen[key] = new JustAdded({ mediaId, type: work.type }, date ?? null);
+				// The stars are right here: asked on the next page, if still not rated by then
+				askRating(
+					{ mediaId, title: work.title, type: work.type, posterUrl: work.posterUrl },
+					score,
+					{
+						later: true
+					}
+				);
+			}
 			done();
 		} catch {
 			toastError(m.search.importFailed);
@@ -207,6 +233,7 @@
 				<ul class="flex flex-col gap-2">
 					{#each results as r, index (r.key)}
 						{@const state = stateOf(r)}
+						{@const just = state?.status === 'completed' ? seen[r.key] : undefined}
 						{@const work = {
 							mediaId: state?.mediaId ?? r.id,
 							type: r.type,
@@ -220,11 +247,11 @@
 							aria-busy={adding.has(r.key)}
 							class="{adding.has(r.key)
 								? 'animate-pulse border-accent'
-								: ''} relative flex items-center gap-4 card rounded-[14px] py-2.5 pr-3.5 pl-2.5 hover:border-muted"
+								: ''} relative flex flex-wrap items-center gap-x-3 card rounded-[14px] py-2.5 pr-3.5 pl-2.5 hover:border-muted sm:gap-x-4"
 							use:workmenu={{
 								work,
 								onchange: (c) => (mine[r.key] = c),
-								// The stretched title is a button for provider results: only "+" keeps its press
+								// The stretched title is a button for provider results: only the buttons keep their press
 								ignore: '[data-no-longpress]'
 							}}
 						>
@@ -295,14 +322,15 @@
 							{:else}
 								<form
 									method="post"
-									class="relative z-20"
+									class="relative z-20 flex gap-1.5"
 									data-no-longpress
 									action={actionUrl(r.id ? 'add' : 'import')}
-									use:enhance={({ cancel }) => {
+									use:enhance={({ cancel, submitter }) => {
 										// Signed out: the action sends to the sign-in page
 										if (!data.user) return;
 										cancel();
-										void add(r.key, work);
+										const seen = (submitter as HTMLButtonElement | null)?.value === 'completed';
+										void add(r.key, work, seen ? 'completed' : 'planned');
 									}}
 								>
 									{#if r.id}
@@ -312,33 +340,78 @@
 										<input type="hidden" name="provider" value={r.provider} />
 										<input type="hidden" name="externalId" value={r.externalId} />
 									{/if}
-									<button
-										disabled={adding.has(r.key)}
-										aria-label={m.search.add(r.title)}
-										title={m.quickAdd.addToLibrary}
-										class="btn-ghost size-11 rounded-full px-0"
-										>{#if adding.has(r.key)}<svg
+									{#each ['planned', 'completed'] as const as status (status)}
+										{@const name = statusName(m, status, r.type)}
+										<button
+											name="status"
+											value={status}
+											disabled={adding.has(r.key)}
+											aria-label={m.search.addAs(r.title, name)}
+											title={name}
+											class="btn-ghost size-11 rounded-full px-0"
+											><svg
 												aria-hidden="true"
-												class="animate-spin"
+												class={adding.get(r.key) === status ? 'animate-spin' : ''}
 												width="20"
 												height="20"
 												viewBox="0 0 24 24"
 												fill="none"
 												stroke="currentColor"
 												stroke-width="2.2"
-												stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"></path></svg
-											><span class="sr-only">{m.quickAdd.adding}</span>{:else}<svg
-												aria-hidden="true"
-												width="20"
-												height="20"
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="2.2"
-												stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg
-											>{/if}</button
-									>
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												><path
+													d={adding.get(r.key) === status
+														? 'M12 3a9 9 0 1 0 9 9'
+														: status === 'planned'
+															? 'M7 4h10v16l-5-4-5 4z'
+															: 'm5 12.5 4.5 4.5L19 7.5'}
+												></path></svg
+											>{#if adding.get(r.key) === status}<span class="sr-only"
+													>{m.quickAdd.adding}</span
+												>{/if}</button
+										>
+									{/each}
 								</form>
+							{/if}
+							{#if just}
+								<!-- Just marked as seen: its rating, and the date assumed for a moment -->
+								<div
+									class="relative z-20 mt-2.5 flex w-full cursor-default flex-col gap-1 border-t border-line pt-2 pl-1.5"
+									data-no-longpress
+									transition:slide={{ duration: motion(200) }}
+								>
+									<div class="flex min-h-11 items-center justify-between gap-3">
+										<span class="text-sm text-muted">{m.quickAdd.myRating}</span>
+										<StarRating rated={just.rated} onrate={just.rate} size={28} />
+									</div>
+									<div class="grid min-h-11 grid-cols-1 items-center">
+										{#if just.asking && just.completed}
+											<WatchedWhen
+												type={r.type}
+												choice={just.completed.completedOn ? 'today' : 'unknown'}
+												busy={just.busy}
+												restart={just.rated}
+												onpick={just.setWhen}
+												onother={just.otherWhen}
+												onleave={() => (just.asking = false)}
+												class="col-start-1 row-start-1"
+											/>
+										{:else if just.completed}
+											<button
+												type="button"
+												class="col-start-1 row-start-1 min-h-11 cursor-pointer text-left text-sm text-muted hover:text-ink"
+												in:fade={{ delay: motion(150), duration: motion(250) }}
+												onclick={just.otherWhen}
+												>{completionText(
+													just.completed,
+													r.type === 'manga' || r.type === 'book',
+													i18n.locale
+												)}</button
+											>
+										{/if}
+									</div>
+								</div>
 							{/if}
 						</li>
 					{/each}

@@ -2,12 +2,15 @@
 // addition made from it, through the usual library rules.
 import { and, eq } from 'drizzle-orm';
 import { type EntryStatus, type MediaType } from '../labels';
+import type { CompletedOn } from '../completed-on';
 import type { Db } from './db';
 import { libraryEntries, media, mediaExternalIds, provider } from './db/schema';
 import {
 	addToLibrary,
 	changeEntry,
+	completionDate,
 	entryTotalSql,
+	seenLongAgo,
 	setNotInterested,
 	type EntryChange
 } from './library';
@@ -64,21 +67,39 @@ export async function menuEntry(db: Db, userId: string, mediaId: number) {
 /**
  * Sets the status of the user's entry for `mediaId`, adding the work first when it is not in the
  * library (planned, then the status through the usual rules: dates, progress filled when
- * completed). Null when the work does not exist.
+ * completed). Null when the work does not exist. `seenBefore`: 'guess' when nothing was asked: several
+ * episodes at once, or a work out for long, were seen on unknown days, anything else today; `date`
+ * says which.
  */
 export async function setWorkStatus(
 	db: Db,
 	userId: string,
 	mediaId: number,
 	status: EntryStatus,
-	seenBefore = false
-): Promise<(EntryChange & { added: boolean }) | null> {
-	const [work] = await db.select({ id: media.id }).from(media).where(eq(media.id, mediaId));
+	seenBefore: boolean | 'guess' = false
+): Promise<(EntryChange & { added: boolean; date?: CompletedOn }) | null> {
+	const [work] = await db
+		.select({ type: media.type, release: media.startDate })
+		.from(media)
+		.where(eq(media.id, mediaId));
 	if (!work) return null;
 	const existing = await menuEntry(db, userId, mediaId);
 	const entryId = existing?.id ?? (await addToLibrary(db, userId, mediaId));
-	const change = await changeEntry(db, userId, entryId, { status, seenBefore });
-	return change && { ...change, added: !existing };
+	const today = new Date().toISOString().slice(0, 10);
+	const before =
+		seenBefore === 'guess'
+			? work.type === 'tv' || work.type === 'anime' || seenLongAgo(work.release, today)
+			: seenBefore;
+	const change = await changeEntry(db, userId, entryId, { status, seenBefore: before });
+	return (
+		change && {
+			...change,
+			added: !existing,
+			...(seenBefore === 'guess' && {
+				date: completionDate(before ? 'unknown' : 'today', '', today, null)!
+			})
+		}
+	);
 }
 
 /** "Not interested any more" (#140) on the user's entry for `mediaId`, or back; false if none. */
