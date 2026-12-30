@@ -1876,6 +1876,8 @@ test('a browser in French gets the app in French, until another language is pick
 	browser
 }) => {
 	const page = await (await browser.newContext({ locale: 'fr-FR' })).newPage();
+	// Compressed, the preview server would hold the home page back until its last list (no worker here)
+	await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 	const header = page.locator('header');
