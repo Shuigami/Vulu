@@ -348,6 +348,8 @@
 					</div>
 				</details>
 			{:else}
+				<!-- A visitor's language at hand; signed in, it is in the settings -->
+				<div class="text-[13px]"><LocalePicker /></div>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus a query string -->
 				<a
 					href="{resolve('login')}?redirectTo={encodeURIComponent(
@@ -380,7 +382,8 @@
 			{m.nav.data}
 			<a href="{resolve('privacy')}#sources">{m.nav.sources}</a>
 		</p>
-		<LocalePicker />
+		<!-- Signed out, it is in the header -->
+		{#if data.user}<LocalePicker />{/if}
 	</div>
 </footer>
 

@@ -6,7 +6,7 @@ import { APIError, getSessionFromCtx } from 'better-auth/api';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db';
 import { accounts, sessions, users, verifications } from '../db/schema';
-import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, messages } from '../../i18n';
+import { acceptedLocale, DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, messages } from '../../i18n';
 import { createMailer, resetPasswordMail, type SendMail } from '../mail';
 import { availableUsername, USERNAME_RE, usernameBase } from './username';
 
@@ -127,9 +127,11 @@ export function createAuth(db: Db, config: AuthConfig) {
 								usernameBase(user.email.toLowerCase().split('@')[0])
 							);
 						}
-						// The language the visitor was browsing in (cookie set by the picker), else the default
+						// The language the visitor was browsing in (cookie set by the picker), else the browser's
 						const cookie = ctx?.getCookie(LOCALE_COOKIE);
-						const locale = isLocale(cookie) ? cookie : DEFAULT_LOCALE;
+						const locale = isLocale(cookie)
+							? cookie
+							: acceptedLocale(ctx?.headers?.get('accept-language'));
 						return { data: { ...user, username, locale } };
 					}
 				}

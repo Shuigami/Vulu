@@ -9,6 +9,22 @@ export const LOCALE_COOKIE = 'locale';
 
 export const isLocale = (v: unknown): v is Locale => LOCALES.includes(v as Locale);
 
+/**
+ * The language of a first visit, from the browser's Accept-Language: the interface language it
+ * prefers ("fr-CA" is French), else English.
+ */
+export function acceptedLocale(header: string | null | undefined): Locale {
+	let best = { locale: DEFAULT_LOCALE, weight: 0 };
+	for (const part of (header ?? '').split(',')) {
+		const [tag, ...params] = part.split(';').map((s) => s.trim().toLowerCase());
+		const locale = tag.split('-')[0];
+		const q = params.find((p) => p.startsWith('q='));
+		const weight = q ? Number(q.slice(2)) : 1;
+		if (isLocale(locale) && weight > best.weight) best = { locale, weight };
+	}
+	return best.locale;
+}
+
 /** `en.ts` is the reference: every other language must match its shape. */
 export type Messages = typeof en;
 

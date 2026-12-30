@@ -5,7 +5,7 @@
 	import { LOCALES, localeName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
-	// "EN / FR" (footer, sign-in pages) or chips with the names (`names`, settings). A plain form
+	// "EN / FR" (header signed out, footer, sign-in pages) or chips with the names (`names`, settings). A plain form
 	// that works without JavaScript, sent in the background when it can be.
 	let { names = false }: { names?: boolean } = $props();
 
@@ -48,7 +48,7 @@
 				lang={l}
 				aria-pressed={current}
 				aria-label={localeName[l]}
-				class="cursor-pointer px-1 uppercase {current
+				class="min-h-9 cursor-pointer px-1 uppercase {current
 					? 'font-bold text-ink'
 					: 'text-muted hover:text-ink'}">{l}</button
 			>
