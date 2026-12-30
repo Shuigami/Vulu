@@ -13,6 +13,7 @@ import {
 } from '../src/lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
+import { menuEntry } from '../src/lib/server/work-menu.ts';
 import { addToList, createList } from '../src/lib/server/lists.ts';
 
 const db = createDb(process.env.DATABASE_URL!);
@@ -160,6 +161,38 @@ export const cacheAuthor = (id: string, title: string, count: number) =>
 		value: person('openlibrary', title, count),
 		expiresAt: new Date(Date.now() + 3600_000)
 	});
+
+/** The member's entry for a work, undefined when it is not in their library. */
+export const entryOf = async (userId: string, mediaId: number) =>
+	(await menuEntry(db, userId, mediaId)) ?? undefined;
+
+/** The classics the quick start offers for movies: these catalogue works, on an English page. */
+export async function cacheClassics(works: { id: number; title: string }[]) {
+	const externalId = (id: number) => `e2e-classic-${id}`;
+	await db.insert(mediaExternalIds).values(
+		works.map((w) => ({
+			mediaId: w.id,
+			provider: 'tmdb' as const,
+			externalId: externalId(w.id),
+			isPrimary: true
+		}))
+	);
+	const value = works.map((w) => ({
+		provider: 'tmdb',
+		externalId: externalId(w.id),
+		type: 'movie',
+		title: w.title,
+		originalTitle: null,
+		year: 2010,
+		posterUrl: null,
+		isAdult: false
+	}));
+	const expiresAt = new Date(Date.now() + 3600_000);
+	await db
+		.insert(providerCache)
+		.values({ key: 'tmdb:en-US:classics:movie', value, expiresAt })
+		.onConflictDoUpdate({ target: providerCache.key, set: { value, expiresAt } });
+}
 
 /** Stands in for the worker: jobs of the home page can be sent, none is answered by itself. */
 export async function startQueues() {

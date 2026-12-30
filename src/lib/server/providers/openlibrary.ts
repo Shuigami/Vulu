@@ -207,6 +207,8 @@ function toDoc(d: SearchDoc): OpenLibraryDoc {
 }
 const DOC_FIELDS =
 	'key,title,author_name,author_key,edition_count,first_publish_year,cover_i,ratings_count';
+/** Open Library's stand-ins for translations: "No, original English-language work". */
+const isPlaceholder = (d: SearchDoc) => /original English-language work/i.test(d.title);
 /** A search result's cover. */
 export const openLibraryCover = (id: number | null) => cover(id, 'M');
 
@@ -298,6 +300,19 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 		async searchWorks(q: string, language: string, timeoutMs?: number) {
 			const fields = `${DOC_FIELDS},${EDITION_FIELDS}`;
 			return (await searchDocs(q, 20, timeoutMs, undefined, fields, language, true)).map(toDoc);
+		},
+
+		/** The books most marked as read, among those with an edition in `language` ("fre"). */
+		async mostRead(language: string, lang: string) {
+			const fields = `${DOC_FIELDS},${EDITION_FIELDS}`;
+			const q = `language:${language}`;
+			return (
+				(await searchDocs(q, 40, 20_000, 'already_read', fields, lang))
+					.filter((d) => !isPlaceholder(d))
+					.map(toDoc)
+					// A learner's bilingual edition does not name the book
+					.map((d) => (d.edition && d.edition.languages.length > 1 ? { ...d, edition: null } : d))
+			);
 		},
 
 		/** An author's works, those with the most editions first: duplicates are looked for in them. */
@@ -428,7 +443,7 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 
 		async trending() {
 			const res = await get<{ works: SearchDoc[] }>('/trending/weekly.json?limit=20');
-			return (res?.works ?? []).map(toResult);
+			return (res?.works ?? []).filter((d) => !isPlaceholder(d)).map(toResult);
 		},
 
 		// `quick`: the cover is not checked (a missing one shows the title's tile until it is)

@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { MEDIA_TYPES } from '#lib/labels.ts';
-	import QuickCards from './QuickCards.svelte';
+	import QuickStart from './QuickStart.svelte';
 	import type { PageProps } from './$types';
 
 	const m = $derived(i18n.m);
@@ -21,7 +21,7 @@
 
 {#if data.types}
 	{#key data.types.join()}
-		<QuickCards {data} />
+		<QuickStart {data} />
 	{/key}
 {:else}
 	<!-- What the member follows, before any card: a plain GET form, works without JavaScript -->

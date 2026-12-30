@@ -466,6 +466,8 @@ export function createBooksClient(
 	return {
 		types: ['book'],
 		trending: ol.trending,
+		classics: async () =>
+			mergeResults('', await ol.mostRead(LANGUAGES[language], language), [], language),
 		person: ol.person,
 
 		// Both catalogues side by side; a failure of one leaves the other's answer, marked so it is

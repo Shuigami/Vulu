@@ -418,6 +418,20 @@ export function createTmdbClient(opts: {
 			return toResults(res?.results, type);
 		},
 
+		async classics(type) {
+			const page = (n: number) =>
+				get<{ results: SearchItem[] }>(`/discover/${kind(type)}`, {
+					include_adult: 'false',
+					sort_by: 'vote_count.desc',
+					page: String(n)
+				});
+			const pages = await Promise.all([page(1), page(2)]);
+			return toResults(
+				pages.flatMap((p) => p?.results ?? []),
+				type
+			);
+		},
+
 		async upcoming(type) {
 			const k = kind(type);
 			const today = new Date().toISOString().slice(0, 10);

@@ -624,7 +624,7 @@ export function createAniListClient(
 		async trending(type) {
 			const data = await query<{ Page: { media: AniMedia[] } }>(
 				`query ($type: MediaType) {
-					Page(perPage: 20) { media(type: $type, sort: TRENDING_DESC, isAdult: false) { ${FIELDS} } }
+					Page(perPage: 20) { media(type: $type, sort: TRENDING_DESC, isAdult: false) { ${SEARCH_FIELDS} } }
 				}`,
 				{ type: aniType(type) }
 			);
@@ -637,6 +637,17 @@ export function createAniListClient(
 				.map((n) => n.mediaRecommendation)
 				.filter((m): m is AniMedia => !!m)
 				.map(toSearchResult);
+		},
+
+		// A franchise is one work: its later seasons are left out
+		async classics(type) {
+			const data = await query<{ Page: { media: AniMedia[] } }>(
+				`query ($type: MediaType) {
+					Page(perPage: 50) { media(type: $type, sort: POPULARITY_DESC, isAdult: false) { ${SEARCH_FIELDS} } }
+				}`,
+				{ type: aniType(type) }
+			);
+			return (data?.Page.media ?? []).map(toSearchResult).filter((r) => !r.seasonOf);
 		},
 
 		async upcoming(type) {

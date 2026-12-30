@@ -745,6 +745,52 @@ describe('episodes', () => {
 	});
 });
 
+describe('classics: what most people have seen (quick start)', () => {
+	it('TMDB: the most voted works, two pages, without Japanese animation', async () => {
+		const page = (n: number) => () =>
+			json({
+				results: [
+					{ id: n, title: `Film ${n}`, release_date: '2010-07-21', vote_count: 9 },
+					{ id: n + 10, title: 'Chihiro', original_language: 'ja', genre_ids: [16] }
+				]
+			});
+		const { fetch, calls } = fakeFetch([
+			['page=1', page(1)],
+			['page=2', page(2)]
+		]);
+		const tmdb = createTmdbClient({ apiKey: 'k', fetch, limiter: noWait });
+		expect((await tmdb.classics!('movie')).map((r) => r.title)).toEqual(['Film 1', 'Film 2']);
+		expect(calls[0].url).toContain('sort_by=vote_count.desc');
+	});
+
+	it('AniList: the most followed works, later seasons left out', async () => {
+		const work = (id: number, prequel?: number) => ({
+			id,
+			type: 'ANIME',
+			format: 'TV',
+			title: { romaji: `Anime ${id}`, english: null, native: null },
+			startDate: { year: 2010 + id, month: 1, day: 1 },
+			isAdult: false,
+			popularity: 100,
+			relations: {
+				edges: prequel
+					? [
+							{
+								relationType: 'PREQUEL',
+								node: { id: prequel, format: 'TV', popularity: 200, startDate: { year: 2010 } }
+							}
+						]
+					: []
+			}
+		});
+		const { fetch } = fakeFetch([
+			['anilist', () => json({ data: { Page: { media: [work(1), work(2, 1), work(3)] } } })]
+		]);
+		const client = createAniListClient({ fetch, limiter: noWait });
+		expect((await client.classics!('anime')).map((r) => r.externalId)).toEqual(['1', '3']);
+	});
+});
+
 describe('trending and recommendations', () => {
 	it('TMDB: trending and recommendations without Japanese animation', async () => {
 		const items = [

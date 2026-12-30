@@ -75,7 +75,14 @@ export const discover = (db: Db, boss: PgBoss, job: DiscoverJob) =>
 		boss,
 		{ queue: QUEUES.discover, data: job },
 		listKeys.discover(job, tmdbLanguage(requestLocale.getStore())),
-		() => requestJob<SearchOutput>(boss, QUEUES.discover, job).then((o) => o.results)
+		() =>
+			requestJob<SearchOutput>(
+				boss,
+				QUEUES.discover,
+				job,
+				// Open Library takes 10 s to sort its books; they arrive after the page
+				job.kind === 'classics' ? 20_000 : undefined
+			).then((o) => o.results)
 	);
 
 const person = (db: Db, boss: PgBoss, job: { provider: PersonProvider; id: string }) =>
@@ -88,8 +95,14 @@ const person = (db: Db, boss: PgBoss, job: { provider: PersonProvider; id: strin
 	);
 
 /** Trending works of one type. */
-export async function trending(db: Db, boss: PgBoss, type: MediaType) {
-	const list = (await discover(db, boss, { type })).filter((r) => !r.isAdult).slice(0, 18);
+export const trending = (db: Db, boss: PgBoss, type: MediaType) => shown(db, boss, { type }, 18);
+
+/** The works of one type that most people have seen or read, whatever their year (quick start). */
+export const classics = (db: Db, boss: PgBoss, type: MediaType) =>
+	shown(db, boss, { type, kind: 'classics' }, 50);
+
+async function shown(db: Db, boss: PgBoss, job: DiscoverJob, limit: number) {
+	const list = (await discover(db, boss, job)).filter((r) => !r.isAdult).slice(0, limit);
 	const known = await knownIds(db, list);
 	return oncePerWork(
 		list.map((r): DiscoverItem => ({ ...r, mediaId: known.get(keyOf(r)) ?? null }))

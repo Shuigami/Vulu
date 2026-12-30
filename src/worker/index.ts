@@ -32,6 +32,7 @@ import {
 	QUEUES,
 	type DiscoverJob,
 	type ColorJob,
+	type ClassicsJob,
 	type CreditsJob,
 	type EpisodeCreditsJob,
 	type EpisodesJob,
@@ -56,6 +57,9 @@ import {
 } from '../lib/server/jobs';
 import { and, eq } from 'drizzle-orm';
 import { importJobs, mediaExternalIds } from '../lib/server/db/schema';
+import { MEDIA_TYPES } from '../lib/labels';
+import { knownIds } from '../lib/server/discover';
+import { nextClassic } from '../lib/server/quickstart';
 import { animeToGroup, mergeSeasons } from '../lib/server/franchises';
 import { resolveMal } from '../lib/server/imports/mal';
 import { resolveTraktAnime } from '../lib/server/imports/trakt';
@@ -294,6 +298,31 @@ await boss.work<CreditsJob>(QUEUES.mediaCredits, async ([job]) => {
 });
 // shortcut: walked again at every start; works no provider knows any more are re-tried each time
 await boss.send(QUEUES.mediaCredits, { after: 0 }, { singletonKey: 'credits:all' });
+
+// The quick start's classics, imported ahead of the members who will tap them: one every 15 s, so
+// the providers stay free for people (some 250 works the first time, then a few now and then)
+await boss.work<ClassicsJob>(QUEUES.classics, async ([job]) => {
+	const lists = await Promise.all(
+		MEDIA_TYPES.map((type) =>
+			discoverProvider(db, providers, { type, kind: 'classics' }).catch((err) => {
+				console.warn(`[worker] ${type} classics unavailable`, err);
+				return [];
+			})
+		)
+	);
+	const next = nextClassic(lists, await knownIds(db, lists.flat()), job.data?.at ?? 0);
+	if (!next) return;
+	const { type, provider, externalId } = next.work;
+	await boss.send(QUEUES.importMedia, { type, provider, externalId });
+	// One chain at a time, also after a restart
+	await boss.send(
+		QUEUES.classics,
+		{ at: next.at + 1 },
+		{ startAfter: 15, singletonKey: 'classics', singletonSeconds: 10 }
+	);
+});
+await boss.send(QUEUES.classics, { at: 0 }, { singletonKey: 'classics', singletonSeconds: 10 });
+await boss.schedule(QUEUES.classics, '30 5 * * *'); // daily, 05:30 UTC
 
 // Other sites' ratings (#172): one work after its import; without one, works never asked, 20 at
 // a time, one every 3 s (Google Books allows 1000 requests a day without a key).

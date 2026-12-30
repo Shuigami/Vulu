@@ -282,6 +282,8 @@ export interface ProviderClient {
 	episodes?(externalId: string, type: MediaType): Promise<ProviderEpisodes | null>;
 	/** What is popular this week. */
 	trending?(type: MediaType): Promise<SearchResult[]>;
+	/** The works most of the provider's users have seen, of any year (quick start). */
+	classics?(type: MediaType): Promise<SearchResult[]>;
 	/** Works the provider's users liked along with this one. */
 	recommendations?(externalId: string, type: MediaType): Promise<SearchResult[]>;
 	/** Works not released yet, most popular first (#166). */

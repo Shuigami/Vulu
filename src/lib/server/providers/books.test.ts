@@ -328,3 +328,40 @@ it('keeps apart the French volumes a book was cut into', async () => {
 	expect(whole?.media.extra?.series).toBeNull();
 	expect(whole?.externalIds).toEqual([{ provider: 'openlibrary', externalId: 'OL1W' }]);
 });
+
+describe('classics (quick start)', () => {
+	it('the most read books, by their title in the language, without empty records', async () => {
+		const urls: string[] = [];
+		const doc = (n: number, title: string, french: string) => ({
+			key: `/works/OL${n}W`,
+			title,
+			author_name: [`Author ${n}`],
+			edition_count: 5,
+			cover_i: n,
+			editions: { docs: [{ title: french, language: ['fre'], cover_i: n * 10 }] }
+		});
+		const fetch = async (input: unknown) => {
+			urls.push(String(input));
+			const docs = [
+				doc(1, "Harry Potter and the Philosopher's Stone", "Harry Potter à l'école des sorciers"),
+				doc(2, 'No, original English-language work', 'No, original English-language work'),
+				doc(3, 'Animal Farm', 'La ferme des animaux'),
+				doc(4, 'The Trial', 'The Trial - bilingual edition')
+			];
+			docs[3].editions.docs[0].language.push('eng');
+			return new Response(JSON.stringify({ docs }));
+		};
+		const limiter = async () => {};
+		const books = createBooksClient(
+			createOpenLibraryClient({ fetch, limiter }),
+			createBnfClient({ fetch, limiter })
+		);
+		expect((await books.classics!('book')).map((b) => b.title)).toEqual([
+			"Harry Potter à l'école des sorciers",
+			'La ferme des animaux',
+			'The Trial'
+		]);
+		expect(urls).toHaveLength(1);
+		expect(urls[0]).toContain('sort=already_read');
+	});
+});

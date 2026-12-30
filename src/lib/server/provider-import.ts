@@ -14,7 +14,7 @@ const PROVIDERS = ['tmdb', 'anilist', 'openlibrary', 'isbn13'] as const;
  * The catalogue id of the work named by the form's `type`, `provider` and `externalId`,
  * imported if needed; a `fail` (503 worker unavailable, 404 gone at the provider) otherwise.
  */
-export async function importResult(form: FormData, locale: Locale) {
+export async function importResult(form: FormData, locale: Locale, timeoutMs = 20_000) {
 	const m = messages(locale);
 	const type = form.get('type');
 	const provider = form.get('provider');
@@ -46,7 +46,7 @@ export async function importResult(form: FormData, locale: Locale) {
 			QUEUES.importMedia,
 			{ type, provider, externalId },
 			// A book is looked for in two catalogues, under every record it has
-			type === 'book' ? 45_000 : 20_000
+			type === 'book' ? Math.max(timeoutMs, 45_000) : timeoutMs
 		));
 	} catch {
 		return fail(503, { importError: m.search.importFailed });

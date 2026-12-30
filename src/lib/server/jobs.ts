@@ -31,6 +31,7 @@ export const QUEUES = {
 	releaseNotifications: 'release-notifications',
 	releasesOut: 'releases-out',
 	pushTest: 'push-test',
+	classics: 'classics',
 	mediaColor: 'media-color',
 	mediaCredits: 'media-credits',
 	person: 'provider-person',
@@ -48,12 +49,12 @@ export type SearchJob = { type: MediaType; query: string; quick?: boolean };
 export type SearchOutput = { results: SearchResult[] };
 /**
  * Trending works of `type`, or recommendations for the work `externalId`; `upcoming`: works not
- * out yet, `sequels`: works that follow `externalId` (#166).
+ * out yet, `classics`: the works most people have seen (quick start), `sequels`: works that follow `externalId` (#166).
  */
 export type DiscoverJob = {
 	type: MediaType;
 	externalId?: string;
-	kind?: 'upcoming' | 'sequels';
+	kind?: 'upcoming' | 'sequels' | 'classics';
 };
 /** `refresh` bypasses the provider cache (daily refresh). */
 export type ImportJob = {
@@ -86,6 +87,8 @@ export type RefreshListJob =
 	| { queue: typeof QUEUES.related; data: RelatedJob & { locale?: Locale } };
 /** One work's ratings from the other sites (#172); without `mediaId`, a batch past the id `after`. */
 export type RatingsJob = { mediaId?: number; after?: number };
+/** Imports the next classic of the quick start the catalogue does not have, from this rank on. */
+export type ClassicsJob = { at: number };
 /** Re-imports a batch of works stored without credits (#156), past the id `after`. */
 export type CreditsJob = { after: number };
 /** One anime work to turn into its franchise; without `mediaId`, queues every one left. */

@@ -123,11 +123,13 @@ export async function discoverProvider(
 	const compute =
 		kind === 'upcoming'
 			? client.upcoming && (() => client.upcoming!(type))
-			: kind === 'sequels'
-				? client.sequels && (() => client.sequels!(id, type))
-				: externalId
-					? client.recommendations && (() => client.recommendations!(id, type))
-					: client.trending && (() => client.trending!(type));
+			: kind === 'classics'
+				? client.classics && (() => client.classics!(type))
+				: kind === 'sequels'
+					? client.sequels && (() => client.sequels!(id, type))
+					: externalId
+						? client.recommendations && (() => client.recommendations!(id, type))
+						: client.trending && (() => client.trending!(type));
 	if (!compute) return [];
 	return (await cached(db, listKeys.discover(job, providers.language), DAY, compute)) ?? [];
 }
