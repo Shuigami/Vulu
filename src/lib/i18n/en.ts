@@ -365,9 +365,8 @@ export default {
 	empty: {
 		calendarTitle: 'Nothing coming up',
 		addAiring: 'Add a show that is airing',
-		listsTitle: 'No list yet',
+		listsTitle: 'Make your first list',
 		listsText: 'Gather works by theme, mood or ranking, then share them.',
-		createList: 'Create a list',
 		activityTitle: 'Your feed is quiet',
 		activityText: 'Follow members to see what they start, finish and rate.',
 		findMembers: 'Find members',
@@ -897,6 +896,8 @@ export default {
 		notInCatalogue: 'Nothing in the Vulu catalogue yet.',
 		searchProviders: 'Search TMDB, AniList and Open Library',
 		thenAdd: ', then add the work from its page.',
+		starters: 'From your library',
+		startersFailed: 'The list could not be saved, try again',
 		sort: 'Sort',
 		sorts: {
 			position: 'List order',

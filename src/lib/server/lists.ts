@@ -1,7 +1,7 @@
 // Custom lists (lists, list_items). A list is seen by its owner, or by anyone when it is
 // public and its owner's profile is not private. Every change checks ownership.
 import { titleSql } from './titles';
-import { and, asc, desc, eq, gt, lt, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, lt, max, ne, or, sql } from 'drizzle-orm';
 import { messages, type Locale } from '../i18n';
 import type { Db } from './db';
 import { libraryEntries, listItems, listLikes, lists, media, users } from './db/schema';
@@ -366,4 +366,33 @@ export function recentListsFor(db: Db, userId: string, mediaId: number | null) {
 		.from(lists)
 		.where(eq(lists.userId, userId))
 		.orderBy(desc(lists.updatedAt), desc(lists.id));
+}
+
+/**
+ * Works of the member's library to start an empty list with: the best rated and the last touched,
+ * one of each in turn. Dropped works are left out.
+ */
+export async function listStarters(db: Db, userId: string, limit = 12) {
+	const works = (scored: boolean) =>
+		db
+			.select({
+				mediaId: media.id,
+				title: titleSql(),
+				type: media.type,
+				posterUrl: entryPosterSql
+			})
+			.from(libraryEntries)
+			.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+			.where(
+				and(
+					eq(libraryEntries.userId, userId),
+					ne(libraryEntries.status, 'dropped'),
+					scored ? isNotNull(libraryEntries.score) : undefined
+				)
+			)
+			.orderBy(...(scored ? [desc(libraryEntries.score)] : []), desc(libraryEntries.updatedAt))
+			.limit(limit);
+	const [best, latest] = await Promise.all([works(true), works(false)]);
+	const turns = Array.from({ length: limit }, (_, i) => [best[i], latest[i]]).flat();
+	return [...new Map(turns.filter(Boolean).map((w) => [w.mediaId, w])).values()].slice(0, limit);
 }

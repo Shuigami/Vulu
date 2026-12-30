@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Meta from '#lib/components/Meta.svelte';
 	import { flip } from 'svelte/animate';
+	import { SvelteMap } from 'svelte/reactivity';
+	import PosterToggle from '#lib/components/PosterToggle.svelte';
 	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { sortable } from '#lib/sortable.ts';
@@ -49,6 +51,31 @@
 			toastError(m.lists.moveFailed);
 		}
 		await invalidateAll();
+	}
+	// An empty list opens on works of the library: they stay while it fills up, until the next visit
+	let kept: { list: number; works: typeof data.starters } | null = null;
+	const starters = $derived.by(() => {
+		if (data.starters.length) kept = { list: list.id, works: data.starters };
+		return kept?.list === list.id ? kept.works : [];
+	});
+	/** Taps on their way: shown at once, until the list says so itself. */
+	const tapped = new SvelteMap<number, boolean>();
+	// One request at a time: each work takes the place after the last one
+	let saving = Promise.resolve();
+	function toggleStarter(mediaId: number, on: boolean) {
+		tapped.set(mediaId, on);
+		saving = saving.then(() => saveStarter(mediaId, on));
+	}
+	async function saveStarter(mediaId: number, on: boolean) {
+		try {
+			const res = await postAction(on ? '?/add' : '?/remove', { mediaId });
+			if (deserialize(await res.text()).type !== 'success') throw new Error('starter');
+			await invalidateAll();
+		} catch {
+			toastError(m.lists.startersFailed);
+		}
+		// Tapped again meanwhile: the later request answers for it
+		if (tapped.get(mediaId) === on) tapped.delete(mediaId);
 	}
 	const presentTypes = $derived(MEDIA_TYPES.filter((t) => list.items.some((i) => i.type === t)));
 	const typeHref = (type: string | null) => {
@@ -264,6 +291,16 @@
 					<a href="{resolve('search')}?q={encodeURIComponent(data.q)}">{m.lists.searchProviders}</a
 					>{m.lists.thenAdd}
 				</p>
+			{:else if starters.length}
+				<h3 class="mt-2 h2">{m.lists.starters}</h3>
+				<ul class="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 md:grid-cols-6">
+					{#each starters as w (w.mediaId)}
+						{@const on = tapped.get(w.mediaId) ?? inListIds.has(w.mediaId)}
+						<li>
+							<PosterToggle work={w} {on} ontoggle={() => toggleStarter(w.mediaId, !on)} />
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</section>
 	{/if}
@@ -431,7 +468,7 @@
 				</li>
 			{/each}
 		</ol>
-	{:else}
+	{:else if !starters.length}
 		<p class="text-muted">
 			{list.isOwner ? m.lists.emptyOwner : m.lists.empty}
 		</p>

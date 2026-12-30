@@ -340,9 +340,8 @@ const fr: Messages = {
 	empty: {
 		calendarTitle: 'Rien à venir',
 		addAiring: 'Ajouter une série en cours',
-		listsTitle: 'Pas encore de liste',
+		listsTitle: 'Crée ta première liste',
 		listsText: 'Rassemble des œuvres par thème, humeur ou classement, puis partage-les.',
-		createList: 'Créer une liste',
 		activityTitle: 'Ton fil est calme',
 		activityText: 'Suis des membres pour voir ce qu’ils commencent, terminent et notent.',
 		findMembers: 'Trouver des membres',
@@ -861,6 +860,8 @@ const fr: Messages = {
 		addWork: (title) => `Ajouter ${title}`,
 		notInCatalogue: 'Rien dans le catalogue Vulu pour l’instant.',
 		searchProviders: 'Chercher chez TMDB, AniList et Open Library',
+		starters: 'Depuis ta bibliothèque',
+		startersFailed: 'La liste n’a pas pu être enregistrée, réessaie',
 		thenAdd: ', puis ajoute l’œuvre depuis sa fiche.',
 		sort: 'Trier',
 		sorts: {

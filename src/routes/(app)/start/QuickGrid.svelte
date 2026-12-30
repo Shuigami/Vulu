@@ -2,9 +2,8 @@
 	import type { Snippet } from 'svelte';
 	import type { SvelteMap } from 'svelte/reactivity';
 	import { bottombar } from '#lib/bottombar.ts';
-	import Poster from '#lib/components/Poster.svelte';
+	import PosterToggle from '#lib/components/PosterToggle.svelte';
 	import { edgefade } from '#lib/edgefade.ts';
-	import { haptic } from '#lib/haptics.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import type { MediaType } from '#lib/labels.ts';
 	import type { QuickCard } from '#lib/server/quickstart.ts';
@@ -58,39 +57,8 @@
 
 	<ul class="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 md:grid-cols-6" aria-busy={!shown}>
 		{#each shown ?? [] as c (c.key)}
-			{@const on = picked.has(c.key)}
 			<li>
-				<button
-					type="button"
-					data-no-haptic
-					aria-pressed={on}
-					aria-label={c.title}
-					title={c.title}
-					class="relative block w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-					onclick={() => {
-						haptic('tap');
-						ontoggle(c);
-					}}
-				>
-					<Poster src={c.posterUrl} title={c.title} {type} class="w-full rounded-xl" />
-					{#if on}
-						<span
-							aria-hidden="true"
-							class="absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 ring-3 ring-accent"
-							><svg
-								class="text-accent"
-								width="44"
-								height="44"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.6"
-								stroke-linecap="round"
-								stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
-							></span
-						>
-					{/if}
-				</button>
+				<PosterToggle work={{ ...c, type }} on={picked.has(c.key)} ontoggle={() => ontoggle(c)} />
 			</li>
 		{:else}
 			{#if !list}
