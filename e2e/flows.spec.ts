@@ -1,6 +1,6 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	seedIsbn,
 	cacheAuthor,
@@ -31,6 +31,16 @@ async function openActions(page: Page, title: string) {
 		await expect(menu).toBeVisible({ timeout: 1000 });
 	}).toPass();
 	return menu;
+}
+
+/** Presses a star and slides by `stars` of its width before letting go. */
+async function slide(page: Page, star: Locator, stars: number) {
+	const box = (await star.boundingBox())!;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + stars * box.width, y, { steps: 6 });
+	await page.mouse.up();
 }
 
 test('signing up lands on the home page, signed in', async ({ page }) => {
@@ -1765,7 +1775,8 @@ test('the quick start opens on classics to tap, rated together', async ({ page }
 	const bar = page.getByRole('button', { name: 'No rating' });
 	const [box, below] = [await card.boundingBox(), await bar.boundingBox()];
 	expect(box!.y + box!.height).toBeLessThanOrEqual(below!.y);
-	await card.getByRole('button', { name: '3.5 stars out of 5' }).click();
+	// Slid a little to the left: half a star less
+	await slide(page, card.getByRole('button', { name: '4 stars out of 5' }), -0.5);
 	await page.getByRole('button', { name: 'Next', exact: true }).click();
 	await expect(card.locator('h2')).toHaveText(works[2].title);
 	// Back to the one before, rating kept
@@ -1801,4 +1812,29 @@ test('a search result is marked as seen, rated and dated in its row', async ({ p
 	await row.getByRole('link', { name: title }).click();
 	await expect(page).toHaveURL(`/media/${id}`);
 	await expect(page.locator('form#entry input[name="score"]')).toHaveValue('4');
+});
+
+test('a star gives a whole star wherever it is tapped, a small slide gives halves', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const id = await seedMedia('movie', `E2E Stars ${unique()}`, 1);
+	await seedInProgress(user.id, id);
+	await page.goto(`/media/${id}`);
+	const star = (n: number) =>
+		page.getByRole('button', { name: `${n} stars out of 5`, exact: true }).first();
+	const saved = (score: number) =>
+		expect.poll(() => entryOf(user.id, id).then((e) => e?.score), { timeout: 5000 }).toBe(score);
+
+	// The left edge of the star too
+	await star(4).click({ position: { x: 2, y: 8 } });
+	await saved(80);
+	await slide(page, star(3), 0.5);
+	await saved(70);
+	await slide(page, star(3), -0.5);
+	await saved(50);
+	// From the keyboard, the arrows go by halves
+	await star(3).focus();
+	await page.keyboard.press('ArrowRight');
+	await saved(60);
 });
