@@ -615,13 +615,14 @@ describe('library entries in the database', () => {
 		const found = async (f: Parameters<typeof listEntries>[2]) =>
 			(await listEntries(db, userId, f)).map((r) => r.mediaId);
 		expect(await found({ genre: 'Crime' })).toEqual([film.id]);
+		expect(await found({ genre: 'drama' })).toEqual([film.id]); // whatever its provider calls it
 		expect(await found({ genre: 'Comédie' })).toEqual([]);
 		expect(await found({ length: 'longer' })).toEqual([film.id]);
 		expect(await found({ length: 'medium' })).toEqual([mediaId]); // 50 min an episode
 		expect(await found({ decade: 1990, length: 'long' })).toEqual([]);
 		expect(await countByStatus(db, userId, { decade: 1990 })).toEqual({ planned: 1 });
 		expect(await libraryFacets(db, userId)).toEqual({
-			genres: ['Crime', 'Drame'],
+			genres: ['crime', 'drama'],
 			decades: [1990]
 		});
 	});

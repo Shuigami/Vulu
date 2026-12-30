@@ -566,7 +566,10 @@ export function createTmdbClient(opts: {
 
 		async episodes(id, type) {
 			if (type !== 'tv') return null;
-			const show = await get<{ seasons?: SeasonSummary[] }>(`/tv/${encodeURIComponent(id)}`, {});
+			const show = await get<{ seasons?: SeasonSummary[]; overview?: string }>(
+				`/tv/${encodeURIComponent(id)}`,
+				{}
+			);
 			if (!show) return null;
 			const summaries = (show.seasons ?? []).sort((a, b) => a.season_number - b.season_number);
 
@@ -602,6 +605,7 @@ export function createTmdbClient(opts: {
 			}
 			return {
 				upcomingOnly: false,
+				overview: plainText(show.overview),
 				seasons: summaries.map((s) => ({
 					number: s.season_number,
 					title: s.name || null,

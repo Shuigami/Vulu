@@ -648,14 +648,25 @@ async function tmdbAnimeShow(
 	const tmdb = providers.tv.client;
 	if (!tmdb.episodes) return null;
 	const tried = new Set<string>();
+	const known = anime.extra.tmdbId;
 	const attempt = async (id: string) => {
 		tried.add(id);
 		const show = await tmdb.episodes!(id, 'tv');
-		return show && matchAnimeEpisodes(show.episodes, anime.startDate, anime.totalUnits)
-			? show.episodes
-			: null;
+		if (!show) return null;
+		const matched = matchAnimeEpisodes(show.episodes, anime.startDate, anime.totalUnits);
+		// The match, with the show's French synopsis: AniList only has English ones
+		if (matched || id === known)
+			await db
+				.update(media)
+				.set({
+					extra: sql`${media.extra} || ${JSON.stringify({
+						tmdbId: id,
+						i18n: { fr: show.overview ? { overview: show.overview } : {} }
+					})}::jsonb`
+				})
+				.where(eq(media.id, mediaId));
+		return matched ? show.episodes : null;
 	};
-	const known = anime.extra.tmdbId;
 	if (typeof known === 'string') return attempt(known);
 
 	const titles = await db
@@ -681,12 +692,7 @@ async function tmdbAnimeShow(
 		for (const id of ids) {
 			if (tried.size >= 3) break;
 			const found = await attempt(id);
-			if (!found) continue;
-			await db
-				.update(media)
-				.set({ extra: sql`${media.extra} || ${JSON.stringify({ tmdbId: id })}::jsonb` })
-				.where(eq(media.id, mediaId));
-			return found;
+			if (found) return found;
 		}
 	}
 	// Tried: pages stop queueing syncs for it; the daily refresh of airing anime still retries

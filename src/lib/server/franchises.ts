@@ -369,7 +369,7 @@ export function splitPrequels(db: Db, data: ProviderMedia): Promise<boolean> {
 		// Matched and rated as the prequel: asked again
 		await tx
 			.update(media)
-			.set({ extra: sql`${media.extra} - 'tmdbId' - 'moreRatings' - 'moreRatingsAt'` })
+			.set({ extra: sql`${media.extra} - 'tmdbId' - 'i18n' - 'moreRatings' - 'moreRatingsAt'` })
 			.where(eq(media.id, mediaId));
 		return true;
 	});

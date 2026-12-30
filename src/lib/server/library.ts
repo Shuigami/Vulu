@@ -1,4 +1,5 @@
 // Library entries: current state in library_entries, history in activity_events (docs/v1-spec.md).
+import { GENRE_KEYS, namesOfGenre } from '../genres';
 import { titleSql } from './titles';
 import { randomUUID } from 'node:crypto';
 import {
@@ -837,6 +838,7 @@ export type WorkFilters = {
 	type?: MediaType;
 	/** Several types (the stats page); none: all. */
 	types?: MediaType[];
+	/** A key of `genres.ts`, or a provider's name for one it does not know. */
 	genre?: string;
 	length?: LibraryLength;
 	/** First year of a decade: 1990 for the 90s. */
@@ -850,7 +852,12 @@ function ofWork({ type, types, genre, length, decade }: WorkFilters) {
 	return and(
 		type ? eq(media.type, type) : undefined,
 		types?.length ? inArray(media.type, types) : undefined,
-		genre ? sql`${media.extra} -> 'genres' ? ${genre}` : undefined,
+		genre
+			? sql`${media.extra} -> 'genres' ?| array[${sql.join(
+					namesOfGenre(genre).map((n) => sql`${n}`),
+					sql`, `
+				)}]::text[]`
+			: undefined,
 		min !== null ? gte(media.runtimeMinutes, min) : undefined,
 		max !== null ? lt(media.runtimeMinutes, max) : undefined,
 		decade !== undefined ? sql`${decadeOf} = ${decade}` : undefined
@@ -956,8 +963,13 @@ export async function countNotInterested(db: Db, userId: string) {
 export const entryPosterSql = sql<string | null>`coalesce(${libraryEntries.coverUrl},
 	${libraryEntries.edition} ->> 'cover', ${media.posterUrl})`;
 
-// Genres come from the provider, kept in media.extra (the genres tables are not filled)
-export const mediaGenreNames = sql`lateral jsonb_array_elements_text(coalesce(${media.extra} -> 'genres', '[]')) as g(name)`;
+// Genres come from the provider, kept in media.extra (the genres tables are not filled). Each
+// provider's names become the keys of `genres.ts`, one row per genre of the work.
+export const mediaGenreNames = sql`lateral (
+	select distinct coalesce(k.key, n.name) as name
+	from jsonb_array_elements_text(coalesce(${media.extra} -> 'genres', '[]')) as n(name)
+	left join lateral jsonb_array_elements_text(${JSON.stringify(GENRE_KEYS)}::jsonb -> n.name) as k(key) on true
+) as g`;
 
 /** The chapters of a book: those of the reader's EPUB, else of its table of contents. */
 export const chapterCountSql = sql<number | null>`coalesce(

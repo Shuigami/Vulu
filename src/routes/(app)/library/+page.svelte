@@ -33,6 +33,7 @@
 	} from '#lib/labels.ts';
 	import { seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import type { PageProps } from './$types';
+	import { genreName } from '#lib/genres.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { remember, undoable, undoLast } from '#lib/undo.svelte.ts';
@@ -446,7 +447,7 @@
 					<select name="genre" aria-label={m.library.genre} class={select} onchange={submitForm}>
 						<option value="">{m.library.anyGenre}</option>
 						{#each data.facets.genres as g (g)}
-							<option value={g} selected={data.genre === g}>{g}</option>
+							<option value={g} selected={data.genre === g}>{genreName(g, i18n.locale)}</option>
 						{/each}
 					</select>
 				{/if}

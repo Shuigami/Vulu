@@ -237,6 +237,8 @@ export type ProviderEpisodes = {
 		/** TMDB: the episode's directors, writers and guest stars (#160). */
 		credits?: Credits | null;
 	}[];
+	/** TMDB: the show's synopsis in the client's language (AniList's are in English). */
+	overview?: string | null;
 	/** True when only upcoming episodes are listed (AniList airing schedule). */
 	upcomingOnly: boolean;
 };

@@ -1,4 +1,4 @@
-import { localWork } from '#lib/server/titles.ts';
+import { localWork, synopsisNote } from '#lib/server/titles.ts';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { volumeSiblings } from '#lib/server/volumes.ts';
 import { and, desc, eq, sum } from 'drizzle-orm';
@@ -163,7 +163,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	// Imports only fetch episodes of airing shows: fetch a finished show's on its first visit.
 	// Anime never matched on TMDB (`tmdbId` absent; null once tried) get their first try.
 	const animeUntried =
-		m.type === 'anime' && m.extra.format !== 'MOVIE' && !!m.startDate && !('tmdbId' in m.extra);
+		m.type === 'anime' &&
+		m.extra.format !== 'MOVIE' &&
+		!!m.startDate &&
+		// Matched before its French synopsis was kept too
+		(!('tmdbId' in m.extra) || (!!m.extra.tmdbId && !('i18n' in m.extra)));
 	if (
 		((m.type === 'tv' || (franchise && m.status !== 'announced')) && !seasons.length) ||
 		animeUntried
@@ -186,6 +190,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	return {
 		// Title and synopsis in the page's language (#180)
 		media: { ...m, ...localWork(m, locals.locale) },
+		synopsisNote: synopsisNote(m, locals.locale),
 		entry: entry ?? null,
 		// A book by chapter without its count (#167): what to suggest
 		// Its other records and languages are being gathered (books.ts): the page reloads for them

@@ -1,5 +1,6 @@
 // Open Library API (books). No key; requests must carry an identifying User-Agent.
 // https://openlibrary.org/developers/api — kept to 1 request/second.
+import { withoutMarkdown } from '../../markdown';
 import { isbn13 } from '../../book-titles';
 import { createRateLimiter, fetchJson, type Fetch, type RateLimiter } from './http';
 import {
@@ -487,7 +488,10 @@ export function createOpenLibraryClient(opts: { fetch?: Fetch; limiter?: RateLim
 					title: work.title,
 					originalTitle: null,
 					overview: plainText(
-						typeof work.description === 'string' ? work.description : work.description?.value
+						withoutMarkdown(
+							(typeof work.description === 'string' ? work.description : work.description?.value) ??
+								''
+						)
 					),
 					status: 'finished',
 					startDate: doc?.first_publish_year ? `${doc.first_publish_year}-01-01` : null,

@@ -43,6 +43,7 @@
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { completionText, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
+	import { genreNames } from '#lib/genres.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askSeenWhen, asksSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating, forgetRating, rating } from '#lib/rating.svelte.ts';
@@ -1100,7 +1101,7 @@
 								aria-label={m.media.genres}
 								use:edgefade
 							>
-								{#each extra.genres as g (g)}
+								{#each genreNames(extra.genres, i18n.locale) as g (g)}
 									<li
 										class="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-[13px] whitespace-nowrap"
 									>
@@ -2054,10 +2055,14 @@
 					<h2 id="synopsis-title" class="h2">{m.media.synopsis}</h2>
 					<p
 						id="synopsis"
+						lang={data.synopsisNote === 'english' ? 'en' : undefined}
 						class="max-w-[64ch] whitespace-pre-line {expanded ? '' : 'line-clamp-5'}"
 					>
 						{work.overview}
 					</p>
+					{#if data.synopsisNote}
+						<p class="-mt-1 text-[13px] text-muted">{m.media.synopsisNote[data.synopsisNote]}</p>
+					{/if}
 					{#if work.overview.length > 400}
 						<button
 							type="button"

@@ -134,7 +134,7 @@ describe('stats and export in the database', () => {
 		expect(stats.streaks).toEqual({ longest: 1, current: 1 });
 		expect(stats.scores).toEqual([]); // the 85 was not rated during the period
 		expect(all.scores).toEqual([{ score: 85, count: 1 }]);
-		expect(all.genres).toEqual([{ name: 'Drame', count: 1 }]);
+		expect(all.genres).toEqual([{ name: 'drama', count: 1 }]);
 		expect(stats.calendar['2026-11-10'].posters.map((p) => p.mediaId).sort()).toEqual(
 			[film, manga].sort()
 		);

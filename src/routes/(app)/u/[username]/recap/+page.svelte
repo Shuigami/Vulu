@@ -10,6 +10,7 @@
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
+	import { genreName } from '#lib/genres.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
 	const m = $derived(i18n.m);
@@ -117,7 +118,7 @@
 					r.favoritesCount
 						? { label: m.recapPage.stubStars, value: fmt(r.favoritesCount) }
 						: { label: m.recapPage.stubDays, value: fmt(r.activeDays) },
-					r.genre ? { label: m.recapPage.stubGenre, value: r.genre } : null
+					r.genre ? { label: m.recapPage.stubGenre, value: genreName(r.genre, i18n.locale) } : null
 				].filter((x) => x !== null)
 			: []
 	);

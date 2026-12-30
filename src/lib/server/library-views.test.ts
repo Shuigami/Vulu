@@ -15,9 +15,9 @@ import {
 
 describe('library filters', () => {
 	it('keeps known values only, in one order', () => {
-		const query = 'sort=title&status=nope&unrated=&type=book&decade=1995&genre=Drama&page=3';
+		const query = 'sort=title&status=nope&unrated=&type=book&decade=1995&genre=Drame&page=3';
 		expect(libraryQuery(readFilters(new URLSearchParams(query)))).toBe(
-			'type=book&unrated=&genre=Drama&sort=title'
+			'type=book&unrated=&genre=drama&sort=title'
 		);
 		expect(libraryQuery(readFilters(new URLSearchParams('sort=updated')))).toBe('');
 	});

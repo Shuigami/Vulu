@@ -13,6 +13,7 @@
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
+	import { genreName } from '#lib/genres.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import Bars from './Bars.svelte';
 
@@ -631,7 +632,7 @@
 					<ol class="flex flex-col gap-2">
 						{#each s.genres as g (g.name)}
 							<li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm">
-								<span class="truncate">{g.name}</span>
+								<span class="truncate">{genreName(g.name, i18n.locale)}</span>
 								<span class="h-2 rounded-full bg-surface-2" aria-hidden="true"
 									><span
 										class="block h-full rounded-full bg-accent"
