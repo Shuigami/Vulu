@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	/** Which page is empty: picks the drawing. */
-	export type EmptyKind = 'library' | 'calendar' | 'lists' | 'activity' | 'stats' | 'history';
+	export type EmptyKind = 'library' | 'calendar' | 'activity' | 'stats' | 'history';
 
 	/**
 	 * An empty page (#131): a small drawing, what is missing, and one or two ways to fill it
@@ -19,7 +19,6 @@
 	const ICONS: Record<EmptyKind, string> = {
 		library: 'M4 19V6a1 1 0 0 1 1-1h3v14M8 19V4h4v15M12 19l3-14 4 1-3 14zM3 19h18',
 		calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h2M13 15h2',
-		lists: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
 		activity:
 			'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6M22 20a6 6 0 0 0-5-5.9',
 		stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',

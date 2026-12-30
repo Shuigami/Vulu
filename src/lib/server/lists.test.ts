@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
-import { media, users } from './db/schema';
+import { libraryEntries, media, users } from './db/schema';
 import {
 	addToList,
 	copyList,
@@ -10,6 +10,7 @@ import {
 	deleteList,
 	getList,
 	likeList,
+	listStarters,
 	listsForMedia,
 	listsOf,
 	moveInList,
@@ -154,6 +155,37 @@ describe('lists in the database', () => {
 		expect(await deleteList(db, other, id)).toBe(false);
 		expect(await deleteList(db, owner, id)).toBe(true);
 		expect(await getList(db, id, owner)).toBeNull();
+	});
+
+	it('offers the best rated and the latest works to start a list, in turn', async () => {
+		const owner = await user('starter');
+		const add = async (title: string, day: number, over = {}) => {
+			const [w] = await db
+				.insert(media)
+				.values({ type: 'movie', title: `${title} ${run}` })
+				.returning({ id: media.id });
+			created.media.push(w.id);
+			await db.insert(libraryEntries).values({
+				userId: owner,
+				mediaId: w.id,
+				status: 'completed',
+				updatedAt: new Date(Date.UTC(2026, 0, day)),
+				...over
+			});
+			return w.id;
+		};
+		const best = await add('Best', 1, { score: 100 });
+		const good = await add('Good', 2, { score: 80 });
+		const latest = await add('Latest', 9);
+		const before = await add('Before', 8, { status: 'planned' });
+		await add('Dropped', 10, { status: 'dropped' });
+		expect((await listStarters(db, owner)).map((w) => w.mediaId)).toEqual([
+			best,
+			latest,
+			good,
+			before
+		]);
+		expect(await listStarters(db, owner, 2)).toHaveLength(2);
 	});
 
 	it('hides public lists of a private profile', async () => {

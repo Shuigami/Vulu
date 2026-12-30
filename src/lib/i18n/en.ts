@@ -6,20 +6,14 @@ export default {
 	type: { movie: 'Movie', tv: 'TV show', anime: 'Anime', manga: 'Manga', book: 'Book' },
 	typePlural: { movie: 'Movies', tv: 'TV shows', anime: 'Anime', manga: 'Manga', book: 'Books' },
 	status: {
-		planned: 'Planned',
+		planned: 'To watch',
 		in_progress: 'In progress',
-		completed: 'Completed',
+		completed: 'Seen',
 		paused: 'Paused',
 		dropped: 'Dropped'
 	},
-	/** Status names for one media type ("Plan to read" for manga and books); `status` when the type is unknown or mixed. */
-	statusPlanned: {
-		movie: 'Plan to watch',
-		tv: 'Plan to watch',
-		anime: 'Plan to watch',
-		manga: 'Plan to read',
-		book: 'Plan to read'
-	} as Record<string, string>,
+	/** The names that differ for manga and books (`statusName`). */
+	statusRead: { planned: 'To read', completed: 'Read' } as Record<string, string>,
 	releaseStatus: {
 		announced: 'Announced',
 		releasing: 'Releasing',
@@ -229,8 +223,8 @@ export default {
 			`${{ book: 'page', manga: 'chapter' }[type] ?? 'episode'} ${n}`,
 		add: (type: string, n: number) =>
 			`+${n} ${{ book: 'pages', manga: 'chapters' }[type] ?? 'episodes'}`,
-		finished: (read: boolean): string => (read ? 'Finished reading' : 'Finished'),
-		confirmFinished: 'Yes, finished',
+		finished: (read: boolean): string => (read ? 'All read' : 'All seen'),
+		confirmFinished: 'Yes, all of it',
 		openLabel: (title: string) => `Set the progress of ${title}`
 	},
 	rate: {
@@ -267,6 +261,10 @@ export default {
 		unknown: "I don't remember",
 		set: 'Set',
 		other: 'Or another date',
+		noDate: 'No date',
+		more: 'Other…',
+		assumed: (choice: 'unknown' | 'today', read: boolean): string =>
+			`${read ? 'Read' : 'Watched'}${choice === 'today' ? ' today' : ', no date'}`,
 		precision: 'Precision',
 		precisions: { day: 'Day', month: 'Month', year: 'Year' },
 		unknownDate: 'date unknown',
@@ -329,29 +327,36 @@ export default {
 		pickText: 'Pick one or more types: we only show you those. Nothing picked shows everything.',
 		go: 'Start',
 		title: 'Quick start',
-		intro:
-			'Tell us what you have seen or read: swipe right if you have, left if not, up to keep it for later, down if it is in progress.',
-		seen: 'Seen',
-		read: 'Read',
+		step: (n: number, of: number) => `${n} of ${of}`,
+		/** `kinds`: whether the types picked are watched, read, or both. */
+		tap: (kinds: 'seen' | 'read' | 'both') =>
+			`Tap what you have ${{ seen: 'seen', read: 'read', both: 'seen or read' }[kinds]}`,
+		moreOf: (types: string) => `More ${types.toLowerCase()}`,
+		allShown: (types: string) => `No more ${types.toLowerCase()} here.`,
+		skipStep: 'Skip',
+		rateMine: (n: number) => (n === 1 ? 'Rate this work' : `Rate my ${n} works`),
+		rateTitle: 'Rate what you know',
+		yourRating: (read: boolean) => `${read ? 'Read' : 'Seen'}. Your rating?`,
+		noRating: 'No rating',
+		skipRatings: 'Skip ratings',
+		next: 'Next',
+		undo: 'Undo',
+		back: 'Back',
+		intro: 'Or swipe: → seen, ← not for me, ↑ to watch, ↓ in progress.',
 		notSeen: 'Not for me',
-		want: 'Want to',
-		current: 'In progress',
 		added: (n: number) => `${n} added`,
-		done: 'Done',
+		done: 'Finish',
 		importInstead: 'Import instead',
-		rate: (title: string) => `Rate ${title}`,
 		end: 'That’s all for now',
 		endText: 'Your library is ready. Come back to it any time from the Library tab.',
 		loading: 'Finding more works…',
-		failed: 'This work could not be added.',
-		keys: 'Keys: → seen, ← not for me, ↑ want to, ↓ in progress'
+		failed: (title: string) => `${title} could not be saved.`
 	},
 	empty: {
 		calendarTitle: 'Nothing coming up',
 		addAiring: 'Add a show that is airing',
-		listsTitle: 'No list yet',
+		listsTitle: 'Make your first list',
 		listsText: 'Gather works by theme, mood or ranking, then share them.',
-		createList: 'Create a list',
 		activityTitle: 'Your feed is quiet',
 		activityText: 'Follow members to see what they start, finish and rate.',
 		findMembers: 'Find members',
@@ -392,13 +397,11 @@ export default {
 		movie: 'Movie',
 		duration: (min: number) =>
 			min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ''}`,
-		plusOne: '+1',
-		plusOneLabel: (title: string) => `+1 episode for ${title}`,
 		start: 'Start',
 		startLabel: (title: string) => `Start ${title}`,
 		seen: 'Seen',
 		seenLabel: (title: string) => `Mark ${title} seen`,
-		nothing: 'Nothing in your library fits in that time.',
+		nothing: 'Nothing on your list fits in that time.',
 		failed: 'Could not save, try again'
 	},
 	celebrate: {
@@ -415,7 +418,8 @@ export default {
 		pages: 'Pages',
 		searchPage: 'Search',
 		plusOne: (title: string) => `+1 ${title}`,
-		complete: (title: string) => `Mark ${title} completed`,
+		/** `status`: the status name, "Seen" or "Read". */
+		complete: (title: string, status: string) => `Mark ${title} as ${status.toLowerCase()}`,
 		searchFor: (q: string) => `Search “${q}”`,
 		empty: 'Nothing found',
 		failed: 'The action failed, try again'
@@ -424,7 +428,10 @@ export default {
 		placeholder: 'Movie, TV show, anime, manga, book…',
 		shortcut: 'Shortcut: /',
 		suggestions: 'Suggestions',
-		all: (q: string) => `All results for “${q}”`,
+		everywhere: (q: string, type: string | null) =>
+			type ? `Search “${q}” in ${type}` : `Search “${q}” everywhere`,
+		looking: 'Searching…',
+		coming: 'Books and anime are on their way…',
 		recent: 'Recent searches',
 		forget: (q: string) => `Remove “${q}” from recent searches`,
 		clear: 'Clear all',
@@ -436,9 +443,8 @@ export default {
 		newList: 'New list',
 		createList: 'Create',
 		label: (title: string) => `Status of ${title}`,
-		confirm: 'Mark as completed?',
+		confirm: (status: string) => `Mark as ${status.toLowerCase()}?`,
 		back: 'Back',
-		complete: 'Complete',
 		open: 'Open the page',
 		notInterested: 'Not interested any more',
 		interested: 'Interested again',
@@ -537,9 +543,13 @@ export default {
 	signup: {
 		title: 'Sign up',
 		username: 'Username',
-		usernameHint: 'Letters, digits or underscore (_)',
-		displayName: 'Display name (optional)',
-		password: 'Password (at least 8 characters)',
+		usernameHint: 'Letters, digits and _ only, at least 3.',
+		usernameFree: 'Available.',
+		usernameTaken: 'This username is taken.',
+		password: 'Password',
+		passwordHint: 'At least 8 characters',
+		showPassword: 'Show the password',
+		hidePassword: 'Hide the password',
 		submit: 'Create my account',
 		already: 'Already have an account?'
 	},
@@ -640,7 +650,7 @@ export default {
 		progressFailed: 'The progress could not be saved.',
 		plusOne: (unit: string, title: string) => `+1 ${unit.toLowerCase()} for ${title}`,
 		nothing: 'Nothing in progress yet',
-		seePlanned: 'Pick a planned work',
+		seePlanned: 'Pick from your list',
 		trending: 'Trending this week',
 		trendingType: 'Trending type',
 		trendingLoading: 'Loading trends',
@@ -652,8 +662,8 @@ export default {
 			`Because you ${read ? 'read' : 'watched'} ${title}`,
 		continueSaga: 'Continue the saga',
 		sagaLoading: 'Loading what comes next',
-		planned: 'Your planned list',
-		plannedSince: (date: string) => `Planned since ${date}`,
+		planned: 'Your to-watch list',
+		plannedSince: (date: string) => `On your list since ${date}`,
 		comingSoon: 'Coming soon',
 		comingSoonLoading: 'Loading upcoming releases',
 		announced: 'Announced',
@@ -744,6 +754,13 @@ export default {
 		nothing: 'Every finished work has a rating.',
 		more: 'Next works',
 		failed: 'The rating could not be saved, try again'
+	},
+	dateAll: {
+		title: 'Date your finished works',
+		intro: 'A month or a year is enough: they then count in your stats of the period.',
+		choose: 'Pick a date',
+		more: 'Next works',
+		nothing: 'Every finished work has a date.'
 	},
 	library: {
 		views: 'Saved views',
@@ -879,6 +896,8 @@ export default {
 		},
 		remove: 'Remove',
 		removeWork: (title: string) => `Remove ${title} from the list`,
+		starters: 'From your library',
+		startersFailed: 'The list could not be saved, try again',
 		emptyOwner: 'Empty list. Search for a work above, or add it from its page (“My lists”).',
 		empty: 'This list is empty.'
 	},
@@ -1097,6 +1116,11 @@ export default {
 		emptyPeriod: 'Nothing in this period.',
 		filters: 'Filters',
 		allTypes: 'All',
+		undated: (n: number) =>
+			n === 1 ? '1 finished work without a date' : `${n} finished works without a date`,
+		undatedHere: 'Counted here, but not in “12 months” nor in the charts by month.',
+		undatedOut: 'Not counted over this period, only in “All time”.',
+		addDates: 'Add dates',
 		periods: { '4w': '4 weeks', '12m': '12 months', all: 'All time' } as Record<string, string>,
 		longest: 'longest streak',
 		current: 'current streak',
@@ -1157,7 +1181,8 @@ export default {
 		quoted: (q: string) => `“${q}”`,
 		members: 'Members',
 		works: 'Works',
-		add: (title: string) => `Add ${title} to my library`,
+		/** The two buttons of a result: `status` is the status name ("To watch", "Seen"). */
+		addAs: (title: string, status: string) => `Add ${title} as “${status}”`,
 		providers: 'Searching the providers…',
 		failed: 'Some providers did not answer: results may be missing.',
 		retry: 'Try again',
@@ -1223,7 +1248,7 @@ export default {
 		badBookUnit: 'Unknown book unit.',
 		notifications: 'Release notifications',
 		notificationsHelp:
-			'Episodes and movies coming out among the works you follow (planned, in progress or paused).',
+			'Episodes and movies coming out among the works you follow (to watch, in progress or paused).',
 		byEmail: 'By e-mail',
 		emailHelp: (email: string) => `An e-mail to ${email} on days when something comes out.`,
 		device: 'On this device',
@@ -1468,6 +1493,7 @@ export default {
 		regenerate: 'Generate a new URL'
 	},
 	media: {
+		goOn: 'What’s next?',
 		sections: 'Sections of the page',
 		firstList: 'Put it in a list of yours',
 		scoreRange: (scale: number) => `The rating must be between 0 and ${scale}.`,
@@ -1538,7 +1564,6 @@ export default {
 		hiddenTitle: (n: number) => `Episode ${n}, title hidden`,
 		markAll: 'Mark the whole show as seen',
 		freeAccount: 'Create a free account to track this work.',
-		already: (read: boolean): string => (read ? 'Already read' : 'Already seen'),
 		hide: 'Hide from my profile',
 		notInterested: 'Not interested any more',
 		mutedNote:
@@ -1563,6 +1588,7 @@ export default {
 		outOf: (n: number) => `of ${n}`,
 		editionUnits: (unit: string) => `${unit[0]?.toUpperCase()}${unit.slice(1)} in my edition`,
 		synopsis: 'Synopsis',
+		synopsisNote: { tmdb: 'Synopsis: TMDB', english: 'Synopsis: AniList' },
 		/** Trailer (#184) and where to watch (#183) */
 		trailer: 'Trailer',
 		trailerOf: (title: string) => `Trailer: ${title}`,
@@ -1630,10 +1656,10 @@ export default {
 					: (name ?? `episode ${n}`),
 		journalRewind: (to: string) => `Delete and go back to ${to}`,
 		journalRewindStart: 'Delete and go back to the start',
-		journalRewindPlanned: 'Delete and go back to Planned',
+		journalRewindPlanned: (status: string) => `Delete and go back to “${status}”`,
 		journalRewound: (to: string) => `Deleted, back to ${to}`,
 		journalRewoundStart: 'Deleted, back to the start',
-		journalRewoundPlanned: 'Deleted, back to Planned',
+		journalRewoundPlanned: (status: string) => `Deleted, back to “${status}”`,
 		journalFailed: 'The journal could not be changed, try again',
 		providerRatings: 'Ratings on other sites',
 		providerName: {

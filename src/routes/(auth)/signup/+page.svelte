@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -7,6 +8,9 @@
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+
+	import PasswordField from '#lib/components/PasswordField.svelte';
+	import { USERNAME_MAX, USERNAME_RE, usernameFrom } from '#lib/username.ts';
 
 	const m = $derived(i18n.m);
 
@@ -23,16 +27,52 @@
 	const shown = $derived(error || (posted?.error ? authErrorMessage(posted.error, m) : ''));
 	let pending = $state(false);
 
+	// The username, put right as it is typed, then looked up
+	let field: HTMLInputElement;
+	let username = '';
+	let free = $state<boolean | null>(null);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	function typed(e: Event) {
+		// An accent being composed (´ then e) is left alone until its letter is there
+		if ('isComposing' in e && e.isComposing) return;
+		putRight(field);
+	}
+	// Typed before the page was hydrated
+	onMount(() => {
+		if (field.value) putRight(field);
+	});
+	function putRight(input: HTMLInputElement) {
+		const caret = usernameFrom(input.value.slice(0, input.selectionStart ?? undefined)).length;
+		const name = usernameFrom(input.value);
+		if (name !== input.value) {
+			input.value = name;
+			input.setSelectionRange(caret, caret);
+		}
+		username = name;
+		free = null;
+		clearTimeout(timer);
+		if (USERNAME_RE.test(name)) timer = setTimeout(() => void lookUp(name), 300);
+	}
+	async function lookUp(name: string) {
+		try {
+			const res = await fetch(`${resolve('signup/username')}?name=${name}`);
+			// Typed on meanwhile: this answer is about another name
+			if (res.ok && name === username) free = (await res.json()).free;
+		} catch {
+			// Only a hint: the sign-up says so if it is taken
+		}
+	}
+	let password = $state('');
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		const form = new FormData(event.currentTarget as HTMLFormElement);
 		const username = String(form.get('username'));
-		const displayName = String(form.get('displayName')).trim();
 		pending = true;
 		const { error: err } = await authClient.signUp.email({
 			email: String(form.get('email')),
 			password: String(form.get('password')),
-			name: displayName || username,
+			name: username,
 			username
 		});
 		pending = false;
@@ -62,38 +102,57 @@
 			autocomplete="email"
 			required
 			class="field"
-			value={posted?.email ?? ''}
+			defaultValue={posted?.email ?? ''}
 		/>
 	</label>
-	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		{m.signup.username}
-		<input
-			name="username"
-			value={posted?.username ?? ''}
-			autocomplete="username"
-			required
-			minlength="3"
-			maxlength="30"
-			pattern="[a-zA-Z0-9_]+"
-			title={m.signup.usernameHint}
-			class="field"
-		/>
-	</label>
-	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		{m.signup.displayName}
-		<input name="displayName" autocomplete="name" class="field" value={posted?.displayName ?? ''} />
-	</label>
-	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		{m.signup.password}
-		<input
+	<div class="flex flex-col gap-1.5">
+		<label class="flex flex-col gap-1.5 text-sm font-medium">
+			{m.signup.username}
+			<input
+				name="username"
+				bind:this={field}
+				defaultValue={posted?.username ?? ''}
+				oninput={typed}
+				oncompositionend={typed}
+				autocomplete="username"
+				autocapitalize="none"
+				autocorrect="off"
+				spellcheck="false"
+				required
+				minlength="3"
+				maxlength={USERNAME_MAX}
+				pattern="[a-zA-Z0-9_]+"
+				aria-describedby="username-hint"
+				class="field"
+			/>
+		</label>
+		<p id="username-hint" class="text-[13px] text-muted" aria-live="polite">
+			{#if free}
+				<span class="text-success">✓ {m.signup.usernameFree}</span>
+			{:else if free === false}
+				<span class="text-danger">{m.signup.usernameTaken}</span>
+			{:else}
+				{m.signup.usernameHint}
+			{/if}
+		</p>
+	</div>
+	<div class="flex flex-col gap-1.5">
+		<PasswordField
+			label={m.signup.password}
 			name="password"
-			type="password"
 			autocomplete="new-password"
 			required
-			minlength="8"
-			class="field"
+			minlength={8}
+			aria-describedby="password-hint"
+			bind:value={password}
 		/>
-	</label>
+		<p
+			id="password-hint"
+			class="text-[13px] {password.length >= 8 ? 'text-success' : 'text-muted'}"
+		>
+			{password.length >= 8 ? '✓ ' : ''}{m.signup.passwordHint}
+		</p>
+	</div>
 	{#if shown}<p role="alert" class="text-sm text-danger">{shown}</p>{/if}
 	<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.signup.submit}</button>
 </form>

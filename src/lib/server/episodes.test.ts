@@ -183,7 +183,14 @@ describe('episodes in the database', () => {
 						];
 					},
 					episodes: async (id: string) =>
-						id === `tmdb-${run}` ? { upcomingOnly: false, seasons: [], episodes: tmdbShow() } : null
+						id === `tmdb-${run}`
+							? {
+									upcomingOnly: false,
+									seasons: [],
+									episodes: tmdbShow(),
+									overview: 'Le résumé français'
+								}
+							: null
 				}
 			},
 			anime: {
@@ -236,7 +243,12 @@ describe('episodes in the database', () => {
 		// The match survives a refresh from AniList and is reused without searching
 		await upsertMedia(db, anime);
 		const [row] = await db.select({ extra: media.extra }).from(media).where(eq(media.id, id));
-		expect(row.extra).toEqual({ format: 'TV', tmdbId: `tmdb-${run}` });
+		// with the show's French synopsis, which AniList does not have
+		expect(row.extra).toEqual({
+			format: 'TV',
+			tmdbId: `tmdb-${run}`,
+			i18n: { fr: { overview: 'Le résumé français' } }
+		});
 		await syncEpisodes(db, providers, id);
 		expect(searches).toHaveLength(1);
 

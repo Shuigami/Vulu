@@ -147,7 +147,7 @@
 		if (was && was.via !== 'touch' && !removed[was.entry.id])
 			was.returnTo?.focus({ preventScroll: true });
 	}
-	// "Terminé" fills the progress: asked first when that counts many units as seen
+	// "Seen" fills the progress: asked first when that counts many units as seen
 	const completeJump = (e: Resume) => {
 		const total = e.totalUnits;
 		// The progress shown: a save may still be on its way, before the page data reloads
@@ -198,25 +198,17 @@
 		// A later save may have replaced it meanwhile
 		if (bumped[e.id] === progress) delete bumped[e.id];
 	}
-	// "Tonight" (#134): +1 on a show in progress, start a planned work, a movie in progress seen
+	// "Tonight" (#134): starts a planned work, or a movie seen
 	let tonightPending = $state<number | null>(null);
-	async function tonightAct(p: TonightPick, status?: EntryStatus) {
+	async function tonightAct(p: TonightPick, status: EntryStatus) {
 		tonightPending = p.entryId;
-		const target = { mediaId: p.mediaId, title: p.title, type: p.type, posterUrl: p.posterUrl };
 		try {
-			const change = (await post(status ? '?/status' : '?/increment', {
-				entryId: p.entryId,
-				...(status && { status })
-			})) as {
-				completed?: boolean;
-				score?: number | null;
-				episode?: EpisodeToRate | null;
-				undo?: PlaceUndo;
-			};
-			remember({ id: p.entryId, mediaId: p.mediaId }, change?.undo);
-			if (status === 'completed') askRating(target, null);
-			else if (change?.completed) askRating(target, change.score ?? null);
-			else if (change?.episode) askRating({ ...target, episode: change.episode }, null);
+			await post('?/status', { entryId: p.entryId, status });
+			if (status === 'completed')
+				askRating(
+					{ mediaId: p.mediaId, title: p.title, type: p.type, posterUrl: p.posterUrl },
+					null
+				);
 			done();
 			await invalidateAll();
 		} catch {
@@ -270,7 +262,7 @@
 	const kept = <T extends { provider: string; externalId: string }>(items: T[]) =>
 		items.filter((r) => !dismissedHere.has(`${r.provider}:${r.externalId}`));
 	// Members with a library see their suggestions first, trending lower (#176)
-	const hasLibrary = $derived(!!data.user && (data.entries.length > 0 || data.planned.length > 0));
+	const hasLibrary = $derived(!!data.user && (data.entries.length > 0 || data.plannedCount > 0));
 	const shelf = (items: DiscoverItem[]) =>
 		kept(items).map((r) => ({
 			...r,
@@ -629,12 +621,7 @@
 			{/if}
 		</section>
 		{#if data.tonight}
-			<Tonight
-				picks={data.tonight}
-				pending={tonightPending}
-				onplus={(p) => tonightAct(p)}
-				onstatus={(p, status) => tonightAct(p, status)}
-			/>
+			<Tonight picks={data.tonight} pending={tonightPending} onstatus={tonightAct} />
 		{/if}
 		{#if data.week.length}{@render weekShelf()}{/if}
 		{#if sheet}

@@ -6,6 +6,7 @@ import { libraryEntries, seasons } from '#lib/server/db/schema.ts';
 import { addToLibrary } from '#lib/server/library.ts';
 import { importResult } from '#lib/server/provider-import.ts';
 import { remoteTypes, searchMedia, searchProviderType } from '#lib/server/search.ts';
+import { setWorkStatus } from '#lib/server/work-menu.ts';
 import { searchUsers } from '#lib/server/social.ts';
 import { isMediaType, type EntryStatus } from '#lib/labels.ts';
 import { messages } from '#lib/i18n/index.ts';
@@ -61,22 +62,30 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	return { q, type, members, local, statuses, remote };
 };
 
-/** Imports the provider result posted in `form`; returns its catalogue id or a failure. */
+const addAs = (form: FormData, userId: string, mediaId: number) =>
+	form.get('status') === 'completed'
+		? setWorkStatus(db, userId, mediaId, 'completed', 'guess')
+		: addToLibrary(db, userId, mediaId);
+
 export const actions: Actions = {
+	// Both take `status`: planned, or completed ("seen", dated by what is most likely)
 	/** Adds a media already in the catalogue (without JavaScript: the page adds through /entry). */
 	add: async ({ request, locals, url }) => {
-		const mediaId = Number((await request.formData()).get('mediaId'));
+		const form = await request.formData();
+		const mediaId = Number(form.get('mediaId'));
 		if (!Number.isInteger(mediaId) || mediaId <= 0)
 			error(400, messages(locals.locale).errors.invalidWork);
-		await addToLibrary(db, requireUser(locals, url).id, mediaId);
+		await addAs(form, requireUser(locals, url).id, mediaId);
 		redirect(303, `/media/${mediaId}`);
 	},
 
 	/** Imports a provider result into the catalogue through the worker, then adds it. */
 	import: async ({ request, locals, url }) => {
-		const mediaId = await importResult(await request.formData(), locals.locale);
+		const userId = requireUser(locals, url).id;
+		const form = await request.formData();
+		const mediaId = await importResult(form, locals.locale);
 		if (typeof mediaId !== 'number') return mediaId;
-		await addToLibrary(db, requireUser(locals, url).id, mediaId);
+		await addAs(form, userId, mediaId);
 		redirect(303, `/media/${mediaId}`);
 	},
 

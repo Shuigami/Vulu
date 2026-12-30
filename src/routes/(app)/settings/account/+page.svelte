@@ -5,6 +5,7 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import { authErrorMessage } from '#lib/auth-errors.ts';
 	import { done, toastError } from '#lib/toast.svelte.ts';
+	import PasswordField from '#lib/components/PasswordField.svelte';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import type { PageProps } from './$types';
 
@@ -69,28 +70,22 @@
 		<!-- For password managers: the account these passwords belong to -->
 		<input type="hidden" name="username" autocomplete="username" value={data.email} />
 		{#if data.hasPassword}
-			<label class="flex flex-col gap-1.5 text-sm">
-				<span class="font-semibold">{m.settings.currentPassword}</span>
-				<input
-					name="currentPassword"
-					type="password"
-					required
-					autocomplete="current-password"
-					class="field"
-				/>
-			</label>
-		{/if}
-		<label class="flex flex-col gap-1.5 text-sm">
-			<span class="font-semibold">{m.settings.newPassword}</span>
-			<input
-				name="newPassword"
-				type="password"
+			<PasswordField
+				label={m.settings.currentPassword}
+				labelClass="font-semibold"
+				name="currentPassword"
 				required
-				minlength="8"
-				autocomplete="new-password"
-				class="field"
+				autocomplete="current-password"
 			/>
-		</label>
+		{/if}
+		<PasswordField
+			label={m.settings.newPassword}
+			labelClass="font-semibold"
+			name="newPassword"
+			required
+			minlength={8}
+			autocomplete="new-password"
+		/>
 		{#if form?.passwordError}<p role="alert" class="text-sm text-danger">
 				{authErrorMessage(form.passwordError, m)}
 			</p>{/if}

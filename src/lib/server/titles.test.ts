@@ -2,7 +2,28 @@ import { eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
 import { media } from './db/schema';
-import { localWork, requestLocale, titleSql } from './titles';
+import { localWork, requestLocale, synopsisNote, titleSql } from './titles';
+
+describe('where a synopsis on a French page comes from', () => {
+	const fr = { i18n: { fr: { overview: 'Une elfe…' } } };
+
+	it('credits TMDB for an anime it translates', () => {
+		expect(synopsisNote({ type: 'anime', extra: fr }, 'fr')).toBe('tmdb');
+		expect(localWork({ title: 'Frieren', overview: 'An elf…', extra: fr }, 'fr').overview).toBe(
+			'Une elfe…'
+		);
+	});
+
+	it('says when only the English one exists', () => {
+		expect(synopsisNote({ type: 'anime', extra: { i18n: { fr: {} } } }, 'fr')).toBe('english');
+		expect(synopsisNote({ type: 'manga', extra: {} }, 'fr')).toBe('english');
+	});
+
+	it('says nothing elsewhere', () => {
+		expect(synopsisNote({ type: 'anime', extra: fr }, 'en')).toBeNull();
+		expect(synopsisNote({ type: 'movie', extra: {} }, 'fr')).toBeNull();
+	});
+});
 
 // Integration: needs a migrated database (pnpm db:up && pnpm db:migrate).
 describe('titles in the reader’s language (#180)', () => {

@@ -237,6 +237,8 @@ export type ProviderEpisodes = {
 		/** TMDB: the episode's directors, writers and guest stars (#160). */
 		credits?: Credits | null;
 	}[];
+	/** TMDB: the show's synopsis in the client's language (AniList's are in English). */
+	overview?: string | null;
 	/** True when only upcoming episodes are listed (AniList airing schedule). */
 	upcomingOnly: boolean;
 };
@@ -282,6 +284,8 @@ export interface ProviderClient {
 	episodes?(externalId: string, type: MediaType): Promise<ProviderEpisodes | null>;
 	/** What is popular this week. */
 	trending?(type: MediaType): Promise<SearchResult[]>;
+	/** The works most of the provider's users have seen, of any year (quick start). */
+	classics?(type: MediaType): Promise<SearchResult[]>;
 	/** Works the provider's users liked along with this one. */
 	recommendations?(externalId: string, type: MediaType): Promise<SearchResult[]>;
 	/** Works not released yet, most popular first (#166). */

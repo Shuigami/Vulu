@@ -4,7 +4,7 @@
 // dragged down from there it shrinks back first.
 
 /** Drags starting on these keep their own behaviour (typing, the stars, sliders). */
-const IGNORED = 'input, textarea, select, [data-no-swipe]';
+const IGNORED = 'input:not([data-haptic-overlay]), textarea, select, [data-no-swipe]';
 /** Phones only: wider screens show a centred dialog (md breakpoint). */
 const PHONE = '(max-width: 767.98px)';
 const CLOSE_PX = 90;
@@ -24,7 +24,8 @@ function tintPage(color: string) {
 		style.backgroundColor = color;
 	}
 }
-function lockPage() {
+/** Also for the quick add: sheets opened over it count on the same lock. */
+export function lockPage() {
 	if (locks++ > 0) return;
 	lockedAt = scrollY;
 	const body = document.body.style;
@@ -33,7 +34,7 @@ function lockPage() {
 	body.left = body.right = '0';
 	body.overflow = 'hidden';
 }
-function unlockPage() {
+export function unlockPage() {
 	if (--locks > 0) return;
 	locks = 0;
 	const body = document.body.style;

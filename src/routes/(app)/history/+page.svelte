@@ -9,6 +9,7 @@
 	import EpisodeStill from '#lib/components/EpisodeStill.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
 	import { openSearch } from '#lib/search-ui.svelte.ts';
@@ -78,7 +79,7 @@
 		if (r.kind === 'completed')
 			return r.viewing && r.viewing > 1
 				? m.history.rewatch(r.viewing - 1, r.type === 'manga' || r.type === 'book')
-				: m.status.completed;
+				: statusName(m, 'completed', r.type);
 		if (r.kind === 'volume') return m.media.volumes(n);
 		const to = r.progressAfter;
 		// Logged before #157: only the amount
@@ -257,7 +258,9 @@
 						use:workmenu={{ work: workOf(r), ignore: 'button' }}
 					>
 						{#if r.kind === 'episode' && r.amount === 1 && r.toEpisode?.stillUrl}
-							<EpisodeStill src={r.toEpisode.stillUrl} class="w-24 shrink-0 rounded-md" />
+							<div class="w-24 shrink-0">
+								<EpisodeStill src={r.toEpisode.stillUrl} class="rounded-md" />
+							</div>
 						{:else}
 							<Poster
 								src={r.posterUrl}
@@ -273,11 +276,11 @@
 								class="block truncate font-semibold text-ink no-underline after:absolute after:inset-0 hover:underline"
 								>{r.title}</a
 							>
-							<p class="truncate text-[13px] text-muted">
+							<p class="line-clamp-2 text-[13px] text-muted">
 								{[
 									label(r),
 									r.score !== null && `★ ${toScale(r.score, scale)}/${scale}`,
-									r.source === 'import' && m.history.imported
+									r.imported && m.history.imported
 								]
 									.filter(Boolean)
 									.join(' · ')}

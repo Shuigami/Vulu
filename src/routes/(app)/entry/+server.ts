@@ -66,7 +66,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		locals.user.id,
 		mediaId,
 		body.status,
-		body.before === true
+		body.guessWhen === true ? 'guess' : body.before === true
 	);
 	if (!change) error(404, m.errors.invalidWork);
 	return json(change);

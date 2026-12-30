@@ -13,6 +13,8 @@
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
+	import { genreName } from '#lib/genres.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import Bars from './Bars.svelte';
 
@@ -65,7 +67,7 @@
 		const q = new URLSearchParams();
 		for (const t of p.types ?? f.types) q.append('type', t);
 		const period = p.period ?? f.period;
-		if (period !== '12m') q.set('period', String(period));
+		if (period !== data.defaultPeriod) q.set('period', String(period));
 		if (p.month) q.set('mois', p.month);
 		if (p.day) q.set('jour', p.day);
 		const defi = page.url.searchParams.get('defi');
@@ -78,10 +80,10 @@
 	};
 	const thisYear = $derived(Number(data.today.slice(0, 4)));
 	const periods = $derived<Period[]>([
-		'4w',
+		'all',
 		'12m',
-		...Array.from({ length: thisYear - s.firstYear + 1 }, (_, i) => thisYear - i),
-		'all'
+		'4w',
+		...Array.from({ length: thisYear - s.firstYear + 1 }, (_, i) => thisYear - i)
 	]);
 	const periodLabel = (p: Period) => (typeof p === 'number' ? String(p) : m.stats.periods[p]);
 	const shown = $derived(f.types.length ? f.types : MEDIA_TYPES);
@@ -163,7 +165,7 @@
 		if (e.kind === 'pages') return m.stats.pageCount(n);
 		if (e.kind === 'volume') return m.media.volumes(n);
 		if (e.kind === 'started') return m.media.started;
-		if (e.kind === 'completed') return m.status.completed;
+		if (e.kind === 'completed') return statusName(m, 'completed', e.type);
 		if (e.kind === 'rated') return m.media.rated(`${toScale(n, scale)}/${scale}`);
 		return m.media.statusChanged;
 	}
@@ -327,7 +329,7 @@
 		<div class="scroll-row" use:edgefade>
 			{#each periods as p (p)}
 				<a
-					href={href({ period: f.period === p ? '12m' : p })}
+					href={href({ period: f.period === p ? data.defaultPeriod : p })}
 					class={f.period === p ? 'chip-on' : 'chip'}
 					aria-current={f.period === p ? 'page' : undefined}
 					data-sveltekit-reset="false">{periodLabel(p)}</a
@@ -336,7 +338,28 @@
 		</div>
 	</nav>
 
-	{#if empty && (f.types.length || f.period !== '12m')}
+	{#if data.undated}
+		<section
+			class="flex flex-wrap items-center justify-between gap-3 card p-4"
+			aria-labelledby="undated-title"
+		>
+			<div class="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
+				<h2 id="undated-title" class="text-sm font-semibold">{m.stats.undated(data.undated)}</h2>
+				<p class="text-[13px] text-muted">
+					{f.period === 'all' ? m.stats.undatedHere : m.stats.undatedOut}
+				</p>
+			</div>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- query on a resolved path -->
+			<a
+				href="{resolve('library/dates')}{f.types.length
+					? `?${new URLSearchParams(f.types.map((t) => ['type', t]))}`
+					: ''}"
+				class="btn-ghost min-h-9 rounded-lg px-3 text-[13px]">{m.stats.addDates}</a
+			>
+		</section>
+	{/if}
+
+	{#if empty && (f.types.length || f.period !== data.defaultPeriod)}
 		<p class="text-muted">{m.stats.emptyPeriod}</p>
 	{:else if empty}
 		<EmptyState kind="stats" title={m.empty.statsTitle} text={m.stats.empty}>
@@ -610,7 +633,7 @@
 					<ol class="flex flex-col gap-2">
 						{#each s.genres as g (g.name)}
 							<li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm">
-								<span class="truncate">{g.name}</span>
+								<span class="truncate">{genreName(g.name, i18n.locale)}</span>
 								<span class="h-2 rounded-full bg-surface-2" aria-hidden="true"
 									><span
 										class="block h-full rounded-full bg-accent"

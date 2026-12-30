@@ -13,7 +13,7 @@
 		title: string;
 		/** Null: the work is not in the library, the choices add it (#151). */
 		status: EntryStatus | null;
-		/** The work's media type, for its status names ("Plan to read"). */
+		/** The work's media type, for its status names ("To read"). */
 		type?: string;
 		/** The pressed card: left clear of the veil, the menu floats right under it (or above). */
 		anchor: Rect;
@@ -21,7 +21,7 @@
 		keyboard?: boolean;
 		/** The work's page ("Ouvrir la fiche"). */
 		href?: string;
-		/** Asked before "Terminé" (e.g. "Les épisodes 16 à 28 seront comptés comme vus."). */
+		/** Asked before "Seen" (e.g. "Les épisodes 16 à 28 seront comptés comme vus."). */
 		confirmComplete?: string | null;
 		onselect: (status: EntryStatus) => void;
 		/** "Not interested any more" (#140), offered when given. */
@@ -221,7 +221,7 @@
 		{#if confirming}
 			<div class="flex flex-col gap-3.5 px-2.5 pt-2.5 pb-1">
 				<div class="entry-menu-item flex flex-col gap-1.5">
-					<p class="text-base font-bold">{m.entryMenu.confirm}</p>
+					<p class="text-base font-bold">{m.entryMenu.confirm(statusName(m, 'completed', type))}</p>
 					<p class="text-sm/snug text-muted">{confirmComplete}</p>
 				</div>
 				<div class="entry-menu-item flex gap-2" style:--i={1}>
@@ -235,7 +235,7 @@
 						type="button"
 						data-item
 						class="h-11 flex-1 cursor-pointer rounded-xl bg-accent text-[15px] font-bold text-on-accent"
-						onclick={() => choose('completed')}>{m.entryMenu.complete}</button
+						onclick={() => choose('completed')}>{statusName(m, 'completed', type)}</button
 					>
 				</div>
 			</div>

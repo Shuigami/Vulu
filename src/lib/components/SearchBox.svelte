@@ -4,8 +4,15 @@
 	import { page } from '$app/state';
 	import Poster from '#lib/components/Poster.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
-	import { isMediaType, MEDIA_TYPES, type MediaType } from '#lib/labels.ts';
+	import { isMediaType, MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
+	import { openResult } from '#lib/open-work.ts';
+	import { askRating } from '#lib/rating.svelte.ts';
+	import { relevance } from '#lib/relevance.ts';
+	import { remoteWaves } from '#lib/search-waves.ts';
+	import { done, toastError } from '#lib/toast.svelte.ts';
+	import { forgetEntries } from '#lib/work-menu.svelte.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import {
 		clearSearches,
@@ -19,12 +26,20 @@
 	const m = $derived(i18n.m);
 
 	type Suggestion = {
-		id: number;
+		/** Null for a provider result not in the catalogue yet: imported when opened. */
+		id: number | null;
+		provider?: string;
+		externalId?: string;
 		type: MediaType;
 		title: string;
 		posterUrl: string | null;
 		year: number | null;
+		/** The member's status for it, when it is in their library. */
+		status: EntryStatus | null;
+		/** A provider result's place among those of its wave (`suggestionRank`). */
+		rank?: number;
 	};
+	const keyOf = (s: Suggestion) => (s.id === null ? `${s.provider}:${s.externalId}` : String(s.id));
 
 	let { class: cls = '' }: { class?: string } = $props();
 
@@ -41,37 +56,121 @@
 			: searchType.value;
 	});
 	const TYPES = [null, ...MEDIA_TYPES];
-	let suggestions = $state<Suggestion[]>([]);
+	let local = $state<Suggestion[]>([]);
+	// Then what providers know (`remoteWaves`), added below: a row on screen never moves
+	let remote = $state<Suggestion[]>([]);
+	/** The types whose provider has not answered yet. */
+	let waiting = $state<MediaType[]>([]);
+	const ROWS = 7;
+	const PER_WAVE = 4;
+	const suggestions = $derived([...local, ...remote].slice(0, ROWS));
 	let open = $state(false);
 	let focused = $state(false);
 	let active = $state(-1);
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	let timers: ReturnType<typeof setTimeout>[] = [];
 	let controller: AbortController | undefined;
 
-	const href = (s: Suggestion) => resolve('/(app)/media/[id]', { id: String(s.id) });
+	const href = (s: Suggestion) =>
+		s.id === null
+			? searchHref(s.title, s.type)
+			: resolve('/(app)/media/[id]', { id: String(s.id) });
 	const searchHref = (query: string, t: MediaType | null) =>
 		`${resolve('search')}?${new URLSearchParams({ q: query, ...(t && { type: t }) })}`;
 	// Empty and focused: the recent searches of this device (#128) instead of suggestions
 	const recents = $derived(focused && !q.trim() ? recentSearches() : []);
 
-	function suggest() {
-		clearTimeout(timer);
+	/** Drops what was asked: a newer keystroke, or the box left. */
+	function stop() {
+		timers.forEach(clearTimeout);
+		timers = [];
 		controller?.abort();
+		waiting = [];
+	}
+
+	function suggest() {
+		stop();
 		active = -1;
 		const query = q.trim();
-		if (query.length < 2) return void (suggestions = []);
-		timer = setTimeout(async () => {
-			controller = new AbortController();
-			try {
-				const res = await fetch(
-					`${resolve('search/suggest')}?${new URLSearchParams({ q: query, ...(type && { type }) })}`,
-					{ signal: controller.signal }
+		// Until the next answers, only what still fits
+		remote = remote.filter((s) => relevance(query, s.title) > 0);
+		if (query.length < 2) return void (local = remote = []);
+		const { signal } = (controller = new AbortController());
+		const ask = async (params: Record<string, string>): Promise<Suggestion[]> => {
+			const res = await fetch(
+				`${resolve('search/suggest')}?${new URLSearchParams({ q: query, ...params })}`,
+				{ signal }
+			);
+			return res.ok ? res.json() : [];
+		};
+		const typed = performance.now();
+		timers.push(
+			setTimeout(async () => {
+				try {
+					local = await ask(type ? { type } : {});
+				} catch {
+					// Aborted by a newer keystroke, or offline: the form still works on Enter
+					return;
+				}
+				const waves = remoteWaves(type, local.length);
+				waiting = waves.flatMap((w) => w.types);
+				if (!waves.length) remote = [];
+				waves.forEach((wave, i) =>
+					timers.push(
+						setTimeout(
+							async () => {
+								const answers = await Promise.all(
+									wave.types.map((from) => ask({ from }).catch(() => []))
+								);
+								if (signal.aborted) return;
+								const found = answers.flat().sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0));
+								remote = [...(i ? remote : []), ...found.slice(0, PER_WAVE)];
+								waiting = waiting.filter((t) => !wave.types.includes(t));
+							},
+							Math.max(0, wave.after - (performance.now() - typed))
+						)
+					)
 				);
-				if (res.ok) suggestions = await res.json();
-			} catch {
-				// Aborted by a newer keystroke, or offline: the form still works on Enter
-			}
-		}, 150);
+			}, 150)
+		);
+	}
+
+	function openSuggestion(s: Suggestion) {
+		close();
+		if (s.id === null) void openResult(s);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- href() resolves
+		else void goto(href(s));
+	}
+
+	/** Seen, from its row: added as finished, the date guessed, then its rating is offered. */
+	let adding = $state<string | null>(null);
+	async function markSeen(s: Suggestion) {
+		if (adding) return;
+		adding = keyOf(s);
+		const before = s.status;
+		s.status = 'completed';
+		try {
+			const res = await fetch(resolve('entry'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					mediaId: s.id,
+					type: s.type,
+					provider: s.provider,
+					externalId: s.externalId,
+					status: 'completed',
+					guessWhen: true
+				})
+			});
+			if (!res.ok) throw new Error(`entry: ${res.status}`);
+			const { mediaId, score } = (await res.json()) as { mediaId: number; score: number | null };
+			forgetEntries();
+			askRating({ mediaId, title: s.title, type: s.type, posterUrl: s.posterUrl }, score);
+			done();
+		} catch {
+			s.status = before;
+			toastError(m.search.importFailed);
+		}
+		adding = null;
 	}
 
 	/** Picks the type; the field keeps its focus (and phones their keyboard). */
@@ -84,6 +183,7 @@
 	/** Leaves the box: lists and type chips close (they show while it has focus). */
 	function close() {
 		open = false;
+		stop();
 		input?.blur();
 	}
 
@@ -95,6 +195,7 @@
 			return choose(TYPES[(TYPES.indexOf(type) + step) % TYPES.length]);
 		}
 		if (open && recents.length) return recentKeys(e);
+		if (e.key === 'Escape' && open) return close();
 		if (!open || !suggestions.length) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
@@ -102,10 +203,7 @@
 			active = e.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n;
 		} else if (e.key === 'Enter' && active >= 0) {
 			e.preventDefault();
-			close();
-			goto(href(suggestions[active]));
-		} else if (e.key === 'Escape') {
-			close();
+			openSuggestion(suggestions[active]);
 		}
 	}
 
@@ -171,7 +269,7 @@
 		placeholder={m.searchBox.placeholder}
 		aria-label={m.common.search}
 		role="combobox"
-		aria-expanded={open && (suggestions.length > 0 || recents.length > 0)}
+		aria-expanded={open && (!!q.trim() || recents.length > 0)}
 		aria-controls="search-suggestions"
 		aria-autocomplete="list"
 		aria-activedescendant={active >= 0 ? `suggestion-${active}` : undefined}
@@ -184,7 +282,10 @@
 			open = focused = true;
 			active = -1;
 		}}
-		onblur={() => (open = focused = false)}
+		onblur={() => {
+			open = focused = false;
+			stop();
+		}}
 		{onkeydown}
 	/>
 	{#if !q}
@@ -319,44 +420,104 @@
 					{/each}
 				</ul>
 			</div>
-		{:else if open && suggestions.length}
-			<ul
-				id="search-suggestions"
-				role="listbox"
-				aria-label={m.searchBox.suggestions}
-				class="mt-1 flex flex-col border-t border-line pt-1"
-			>
-				{#each suggestions as s, i (s.id)}
-					<li id="suggestion-{i}" role="option" aria-selected={i === active}>
-						<a
-							href={href(s)}
-							class="flex items-center gap-3 rounded-lg p-1.5 text-ink no-underline hover:bg-surface-2 {i ===
-							active
+		{:else if open && q.trim()}
+			<div class="mt-1 flex flex-col border-t border-line pt-1">
+				<!-- Always there, first, and what Enter does: the catalogue may know nothing of it.
+				     A link, not a submit button, whose submission would break as the list closes -->
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() and href() resolve -->
+				<a
+					href={searchHref(q.trim(), type)}
+					class="flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-sm font-semibold text-ink no-underline hover:bg-surface-2 {active <
+					0
+						? 'bg-surface-2'
+						: ''}"
+					onclick={close}
+					><svg
+						aria-hidden="true"
+						class="shrink-0 text-muted"
+						width="17"
+						height="17"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg
+					><span class="min-w-0 flex-1 truncate"
+						>{m.searchBox.everywhere(q.trim(), type && m.typePlural[type])}</span
+					><span aria-hidden="true" class="text-muted">›</span></a
+				>
+				<ul id="search-suggestions" role="listbox" aria-label={m.searchBox.suggestions}>
+					{#each suggestions as s, i (keyOf(s))}
+						<li
+							id="suggestion-{i}"
+							role="option"
+							aria-selected={i === active}
+							class="flex items-center rounded-lg hover:bg-surface-2 {i === active
 								? 'bg-surface-2'
 								: ''}"
-							onclick={close}
 						>
-							<Poster src={s.posterUrl} title={s.title} type={s.type} class="w-8 rounded-md" />
-							<span class="flex min-w-0 flex-col gap-0.5">
-								<span class="truncate text-sm font-semibold">{s.title}</span>
-								<span class="flex items-center gap-2 text-xs text-muted"
-									><TypeTag type={s.type} />{s.year ?? ''}</span
+							<a
+								href={href(s)}
+								class="flex min-w-0 flex-1 items-center gap-3 p-1.5 text-ink no-underline"
+								onclick={(e) => {
+									if (s.id !== null) return close();
+									e.preventDefault();
+									openSuggestion(s);
+								}}
+							>
+								<Poster src={s.posterUrl} title={s.title} type={s.type} class="w-8 rounded-md" />
+								<span class="flex min-w-0 flex-col gap-0.5">
+									<span class="truncate text-sm font-semibold">{s.title}</span>
+									<span class="flex items-center gap-2 text-xs text-muted"
+										><TypeTag type={s.type} />{s.year ?? ''}</span
+									>
+								</span>
+							</a>
+							{#if s.status}
+								<span class="shrink-0 px-2.5 text-xs font-semibold text-muted"
+									>{statusName(m, s.status, s.type)}</span
 								>
+							{:else if page.data.user}
+								{@const name = statusName(m, 'completed', s.type)}
+								<button
+									type="button"
+									class="mr-1 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-muted hover:text-ink"
+									aria-label={m.search.addAs(s.title, name)}
+									title={name}
+									disabled={adding !== null}
+									onclick={() => markSeen(s)}
+									><svg
+										aria-hidden="true"
+										width="19"
+										height="19"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2.2"
+										stroke-linecap="round"
+										stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg
+									></button
+								>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{#if waiting.length && suggestions.length < ROWS}
+					{#if type || waiting.includes('movie')}
+						<div class="flex items-center gap-3 p-1.5" role="status">
+							<span class="sr-only">{m.searchBox.looking}</span>
+							<span class="h-12 w-8 shrink-0 shimmer rounded-md"></span>
+							<span class="flex flex-1 flex-col gap-1.5">
+								<span class="h-3.5 w-1/2 shimmer rounded"></span>
+								<span class="h-3 w-1/4 shimmer rounded"></span>
 							</span>
-						</a>
-					</li>
-				{/each}
-				<li role="presentation" class="mt-1 border-t border-line pt-1">
-					<!-- A link, not a submit button: Enter would pick it as the form's default button and
-					 the submission would break as the list closes -->
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref() resolves -->
-					<a
-						href={searchHref(q.trim(), type)}
-						class="block rounded-lg px-2.5 py-2 text-sm text-muted no-underline hover:bg-surface-2 hover:text-ink"
-						onclick={close}>{m.searchBox.all(q.trim())}</a
-					>
-				</li>
-			</ul>
+						</div>
+					{/if}
+					{#if !type}<p class="px-2.5 py-1.5 text-xs text-muted">{m.searchBox.coming}</p>{/if}
+				{/if}
+			</div>
 		{/if}
 	</div>
 </form>

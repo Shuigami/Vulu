@@ -1,5 +1,6 @@
 // The library page: its filters read from the URL, its pages, and the views a member saved (a
 // filter combination under a name, `users.library_views`).
+import { genreKeys } from '../genres';
 import { eq } from 'drizzle-orm';
 import type { Locale } from '../i18n';
 import { isEntryStatus, isMediaType } from '../labels';
@@ -29,6 +30,7 @@ export function readFilters(params: URLSearchParams) {
 	const o = params.get('sort');
 	const l = params.get('length');
 	const d = params.get('decade');
+	const genre = params.get('genre')?.slice(0, 60);
 	return {
 		type: isMediaType(t) ? t : undefined,
 		status: isEntryStatus(s) ? s : undefined,
@@ -38,8 +40,9 @@ export function readFilters(params: URLSearchParams) {
 		muted: params.has('muted'),
 		unrated: params.has('unrated'),
 		q: params.get('q')?.trim().slice(0, 100) || undefined,
-		// On the works themselves: a genre as the provider names it, a length, a decade
-		genre: params.get('genre')?.slice(0, 60) || undefined,
+		// On the works themselves: a genre (an older address may hold a
+		// provider's name for it), a length, a decade
+		genre: genre ? genreKeys(genre)[0] : undefined,
 		length: l && Object.hasOwn(LIBRARY_LENGTHS, l) ? (l as LibraryLength) : undefined,
 		decade: d && /^\d{3}0$/.test(d) ? Number(d) : undefined
 	};

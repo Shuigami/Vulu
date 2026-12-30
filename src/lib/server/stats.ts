@@ -12,18 +12,29 @@ import { entryPosterSql, mediaGenreNames } from './library';
 export type Period = '4w' | '12m' | 'all' | number;
 export type StatsFilters = { types: MediaType[]; period: Period; month: string | null };
 
-/** Filters from the URL (`?type=anime&type=manga&period=2026&mois=2026-03`); 12 months by default. */
-export function parseFilters(params: URLSearchParams, now = new Date()): StatsFilters {
+/**
+ * The period the page opens on: the last 12 months, or everything while more than half of the
+ * finished works have no date, which 12 months would leave out without a word.
+ */
+export const defaultPeriod = (n: { undated: number; finished: number }): '12m' | 'all' =>
+	n.undated * 2 > n.finished ? 'all' : '12m';
+
+/** Filters from the URL (`?type=anime&type=manga&period=2026&mois=2026-03`). */
+export function parseFilters(
+	params: URLSearchParams,
+	now = new Date(),
+	fallback: Period = '12m'
+): StatsFilters {
 	const asked = params.getAll('type');
 	const p = params.get('period');
 	const year = Number(p);
 	const thisYear = Number(currentMonth(now).slice(0, 4));
 	const period: Period =
-		p === '4w' || p === 'all'
+		p === '4w' || p === '12m' || p === 'all'
 			? p
 			: Number.isInteger(year) && year >= 1900 && year <= thisYear
 				? year
-				: '12m';
+				: fallback;
 	const month = params.get('mois');
 	return {
 		types: MEDIA_TYPES.filter((t) => asked.includes(t)),

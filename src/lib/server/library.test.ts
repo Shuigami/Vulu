@@ -9,6 +9,7 @@ import {
 	applyChange,
 	changeStatus,
 	completionDate,
+	seenLongAgo,
 	bulkStatus,
 	clearJournal,
 	deleteEvents,
@@ -282,6 +283,14 @@ describe('catching up (seen before)', () => {
 describe('completion dates (#102)', () => {
 	const movie = { type: 'movie' as const, totalUnits: null, runtimeMinutes: 125 };
 	const done = entry({ status: 'completed', completedOn: TODAY, startedOn: TODAY });
+
+	it('takes a work out for more than a year for one seen long ago', () => {
+		expect(seenLongAgo('2010-07-21', TODAY)).toBe(true);
+		expect(seenLongAgo('2025-11-07', TODAY)).toBe(true);
+		expect(seenLongAgo('2025-11-08', TODAY)).toBe(false);
+		expect(seenLongAgo('2026-10-01', TODAY)).toBe(false);
+		expect(seenLongAgo(null, TODAY)).toBe(false);
+	});
 
 	it('reads the choices of the date picker', () => {
 		const at = (choice: string, value = '', release: string | null = '2015-12-18') =>
@@ -606,13 +615,14 @@ describe('library entries in the database', () => {
 		const found = async (f: Parameters<typeof listEntries>[2]) =>
 			(await listEntries(db, userId, f)).map((r) => r.mediaId);
 		expect(await found({ genre: 'Crime' })).toEqual([film.id]);
+		expect(await found({ genre: 'drama' })).toEqual([film.id]); // whatever its provider calls it
 		expect(await found({ genre: 'Comédie' })).toEqual([]);
 		expect(await found({ length: 'longer' })).toEqual([film.id]);
 		expect(await found({ length: 'medium' })).toEqual([mediaId]); // 50 min an episode
 		expect(await found({ decade: 1990, length: 'long' })).toEqual([]);
 		expect(await countByStatus(db, userId, { decade: 1990 })).toEqual({ planned: 1 });
 		expect(await libraryFacets(db, userId)).toEqual({
-			genres: ['Crime', 'Drame'],
+			genres: ['crime', 'drama'],
 			decades: [1990]
 		});
 	});

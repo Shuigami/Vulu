@@ -17,7 +17,6 @@ const c = (over: Partial<TonightCandidate>): TonightCandidate => ({
 	type: 'tv',
 	title: 'x',
 	posterUrl: null,
-	status: 'in_progress',
 	progress: 0,
 	totalUnits: null,
 	runtimeMinutes: null,
@@ -27,20 +26,20 @@ const c = (over: Partial<TonightCandidate>): TonightCandidate => ({
 });
 
 describe('pickTonight', () => {
-	it('fits episodes and movies in the time, never longer, ready episodes first', () => {
+	it('fits episodes and movies in the time, never longer, in the order given', () => {
 		const list = [
-			c({ entryId: 1, type: 'movie', status: 'planned', runtimeMinutes: 42 }),
-			c({ entryId: 2, type: 'movie', status: 'planned', runtimeMinutes: 120 }),
-			c({ entryId: 3, type: 'movie', status: 'planned', runtimeMinutes: null }),
+			c({ entryId: 1, type: 'movie', runtimeMinutes: 42 }),
+			c({ entryId: 2, type: 'movie', runtimeMinutes: 120 }),
+			c({ entryId: 3, type: 'movie', runtimeMinutes: null }),
 			c({ entryId: 4, hasEpisodes: true, next: [22, 22, 22] }),
 			c({ entryId: 5, hasEpisodes: true, next: [] }),
 			c({ entryId: 6, type: 'anime', progress: 10, totalUnits: 12 })
 		];
 		const picks = pickTonight(list, 45);
 		expect(picks.map((p) => [p.entryId, p.count, p.minutes])).toEqual([
+			[1, 1, 42],
 			[4, 2, 44],
-			[6, 1, 24],
-			[1, 1, 42]
+			[6, 1, 24]
 		]);
 		expect(picks.every((p) => p.minutes <= 45)).toBe(true);
 		expect(pickTonight(list, 20)).toEqual([]);
@@ -54,26 +53,25 @@ describe('pickReading', () => {
 		type: 'book',
 		title: 'x',
 		posterUrl: null,
-		status: 'in_progress',
 		progress: 0,
 		total: null,
 		bookUnit: null,
 		...over
 	});
-	it('counts the pages or chapters that fit, never past the end, in progress first', () => {
+	it('counts the pages or chapters that fit, never past the end', () => {
 		const list = [
-			b({ entryId: 1, status: 'planned', total: 300 }),
+			b({ entryId: 1, total: 300 }),
 			b({ entryId: 2, type: 'manga', progress: 98, total: 100 }),
 			b({ entryId: 3, bookUnit: 'chapters' }),
 			b({ entryId: 4, progress: 50, total: 50 })
 		];
 		expect(pickReading(list, 60).map((p) => [p.entryId, p.unit, p.count, p.minutes])).toEqual([
+			[1, 'page', 40, 60],
 			[2, 'chapter', 2, 12],
-			[3, 'chapter', 3, 60],
-			[1, 'page', 40, 60]
+			[3, 'chapter', 3, 60]
 		]);
 		// "2 h+" is two hours of reading, not four
-		expect(pickReading(list, 240).at(-1)?.count).toBe(80);
+		expect(pickReading(list, 240)[0].count).toBe(80);
 	});
 });
 
@@ -91,7 +89,7 @@ describe('tonight candidates in the database (#134)', () => {
 		await db.$client.end();
 	});
 
-	it('lists the aired episodes past the progress, and leaves muted and finished works out', async () => {
+	it('only offers planned works: those in progress are under "Continue" already', async () => {
 		const [u] = await db
 			.insert(users)
 			.values({ email: `tn-${run}@test.vulu`, username: `tn_${run}` })
@@ -103,7 +101,8 @@ describe('tonight candidates in the database (#134)', () => {
 				.values([
 					{ type: 'tv', title: `TN show ${run}`, totalUnits: 4, runtimeMinutes: 30 },
 					{ type: 'movie', title: `TN movie ${run}`, runtimeMinutes: 90 },
-					{ type: 'tv', title: `TN muted ${run}` }
+					{ type: 'tv', title: `TN muted ${run}` },
+					{ type: 'tv', title: `TN current ${run}`, totalUnits: 4 }
 				])
 				.returning({ id: media.id })
 		).map((r) => r.id);
@@ -119,12 +118,17 @@ describe('tonight candidates in the database (#134)', () => {
 			}))
 		);
 		await db.insert(libraryEntries).values([
-			{ userId: u.id, mediaId: ids[0], status: 'in_progress', progress: 1 },
+			{ userId: u.id, mediaId: ids[0], status: 'planned', progress: 1 },
 			{ userId: u.id, mediaId: ids[1], status: 'planned' },
-			{ userId: u.id, mediaId: ids[2], status: 'in_progress', notInterested: true }
+			{ userId: u.id, mediaId: ids[2], status: 'planned', notInterested: true },
+			{ userId: u.id, mediaId: ids[3], status: 'in_progress', progress: 1 }
 		]);
 		const list = await tonightCandidates(db, u.id);
-		expect(list.map((x) => [x.mediaId, x.next, x.hasEpisodes])).toEqual([
+		expect(
+			list
+				.map((x) => [x.mediaId, x.next, x.hasEpisodes])
+				.sort((a, b) => Number(a[0]) - Number(b[0]))
+		).toEqual([
 			[ids[0], [null, 50], true],
 			[ids[1], [], false]
 		]);

@@ -11,6 +11,7 @@ import {
 	deleteList,
 	getList,
 	likeList,
+	listStarters,
 	LIST_SORTS,
 	moveInList,
 	type ListSort,
@@ -38,7 +39,9 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	// Owner only: search the catalogue to add works without leaving the list
 	const q = (list.isOwner && url.searchParams.get('q')?.trim().slice(0, 100)) || '';
 	const results = q ? await searchMedia(db, q, { limit: 12 }) : [];
-	return { list, q, sort, type, results };
+	// An empty list offers works of its owner's library, added in one tap
+	const starters = list.isOwner && !list.items.length ? await listStarters(db, list.ownerId) : [];
+	return { list, q, sort, type, results, starters };
 };
 
 export const actions: Actions = {

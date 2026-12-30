@@ -1,14 +1,21 @@
 <script lang="ts">
+	import { fade } from 'svelte/transition';
+	import { deserialize } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Poster from '#lib/components/Poster.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
 	import TypeTag from '#lib/components/TypeTag.svelte';
+	import WatchedWhen from '#lib/components/WatchedWhen.svelte';
+	import { completionText, type CompletedOn } from '#lib/completion.svelte.ts';
+	import { motion } from '#lib/motion.ts';
+	import { lockPage, unlockPage } from '#lib/sheet.ts';
 	import { MEDIA_TYPES, type EntryStatus, type MediaType } from '#lib/labels.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
+	import { askSeenWhen, asksSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { JustAdded } from '#lib/just-added.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
 	import { rememberSearch } from '#lib/recent-searches.svelte.ts';
 
@@ -27,6 +34,8 @@
 		overview: string | null;
 		totalUnits: number | null;
 		entry: Entry | null;
+		/** Added from here: still rated and dated here. `completed`: the date assumed, or given. */
+		added?: JustAdded;
 	};
 
 	const statuses: EntryStatus[] = ['planned', 'in_progress', 'completed'];
@@ -53,6 +62,10 @@
 	const query = $derived(q.trim());
 	const providersQuery = $derived(new URLSearchParams({ q: query }).toString());
 	const current = $derived(selected >= 0 ? results[selected] : undefined);
+	// A work already in the library has its score on its page: none is shown here
+	const rateable = $derived(
+		!!current && (!current.entry || (!!current.added && current.entry.status !== 'planned'))
+	);
 	const unit = $derived(current ? m.unitOne[current.type] : null);
 	const mediaHref = (r: Result) => resolve('/(app)/media/[id]', { id: String(r.id) });
 	const key = (r: Result) => (r.externalId ? `${r.provider}:${r.externalId}` : r.id);
@@ -80,24 +93,12 @@
 		setTimeout(() => dialog?.close(), 300);
 	}
 
-	// The page behind must not scroll; overflow: hidden alone does not stop touch scrolling on
-	// every mobile browser, so the body is pinned in place and the position restored on close
-	let scrollY = 0;
-	function lockScroll() {
-		scrollY = window.scrollY;
-		Object.assign(document.body.style, { position: 'fixed', top: `-${scrollY}px`, width: '100%' });
-	}
-	function unlockScroll() {
-		Object.assign(document.body.style, { position: '', top: '', width: '' });
-		window.scrollTo(0, scrollY);
-	}
-
 	export function open() {
 		q = answered = '';
 		results = [];
 		selected = -1;
 		dialog?.showModal();
-		lockScroll();
+		lockPage();
 		// Two layouts, one search field each: focus the one on screen
 		inputs.find((i) => i?.offsetParent)?.focus();
 	}
@@ -171,7 +172,8 @@
 	async function add(r: Result, as: EntryStatus = status) {
 		if (pending || r.entry) return;
 		const n = as === 'in_progress' && r.type !== 'movie' ? progress : 0;
-		const when = as === 'planned' ? {} : await askSeenWhen(r.type, as === 'completed' ? null : n);
+		const count = as === 'completed' ? r.totalUnits : n;
+		const when = as === 'planned' ? {} : await askSeenWhen(r.type, count);
 		if (!when) return;
 		pending = true;
 		rememberSearch(query, type);
@@ -184,15 +186,19 @@
 						status: as,
 						progress: n,
 						score: as !== 'planned' && rating ? rating * 10 : '',
-						...when
+						...when,
+						// Nothing was asked: today, or no date for a work out for long
+						...(as === 'completed' && !asksSeenWhen(r.type, count) && { guessWhen: 'on' })
 					}).catch(() => null);
-		const result = res?.ok ? await res.json() : null;
+		const result = res?.ok ? deserialize(await res.text()) : null;
 		pending = false;
 		if (result?.type === 'success') {
 			r.entry = { status: as, progress: as === 'completed' ? (r.totalUnits ?? 0) : n };
-			const id = r.id;
+			const completed = (result.data?.completed ?? null) as CompletedOn | null;
+			const id = r.id!;
+			r.added = new JustAdded({ mediaId: id, type: r.type }, completed, rating);
 			// Finished without stars: asked on the next page (#123)
-			if (as === 'completed' && id !== null)
+			if (as === 'completed')
 				askRating(
 					{ mediaId: id, title: r.title, type: r.type, posterUrl: r.posterUrl },
 					rating ? rating * 10 : null,
@@ -203,24 +209,11 @@
 			done();
 		} else if (result?.type === 'redirect') {
 			dialog?.close();
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- given by the server's redirect
 			await goto(result.location);
 		} else {
 			toastError(m.quickAdd.addFailed);
 		}
-	}
-
-	/** "Revoir" / "Relire" a completed work from the menu (same action as the media page). */
-	async function rewatch(r: Result) {
-		if (pending || r.entry?.status !== 'completed') return;
-		pending = true;
-		const res = await postAction(`${mediaHref(r)}?/rewatch`, {}).catch(() => null);
-		const result = res?.ok ? await res.json() : null;
-		pending = false;
-		if (result?.type !== 'success') return toastError(m.quickAdd.failed);
-		// A movie stays completed (one more viewing logged); the rest starts over
-		if (r.type !== 'movie') r.entry = { status: 'in_progress', progress: 0 };
-		dialog?.close();
-		done();
 	}
 
 	/** Imports a provider result through the search page's `open` action; returns its catalogue id. */
@@ -323,15 +316,37 @@
 	{/if}
 {/snippet}
 
-{#snippet rewatchButton(r: Result)}
-	{#if r.entry?.status === 'completed'}
-		<button
-			type="button"
-			disabled={pending}
-			class="btn-accent shrink-0 text-sm"
-			onclick={() => rewatch(r)}>{m.rewatch[r.type].verb}</button
-		>
-	{/if}
+<!-- In the library. Just added as finished: its assumed date first, as on the media page -->
+{#snippet inLibrary(r: Result)}
+	{@const date = r.added?.completed}
+	<div class="grid min-h-12 grid-cols-1 items-center">
+		{#if r.added?.asking && date}
+			<WatchedWhen
+				type={r.type}
+				choice={date.completedOn ? 'today' : 'unknown'}
+				busy={r.added.busy}
+				restart={r.added.rated}
+				onpick={r.added.setWhen}
+				onother={r.added.otherWhen}
+				onleave={() => r.added && (r.added.asking = false)}
+				class="col-start-1 row-start-1"
+			/>
+		{:else}
+			<div
+				class="col-start-1 row-start-1 flex items-center justify-between gap-3"
+				in:fade={{ delay: motion(150), duration: motion(250) }}
+			>
+				<span class="text-sm font-semibold text-success"
+					>{#if r.added}✓ {date
+							? completionText(date, r.type === 'manga' || r.type === 'book', i18n.locale)
+							: entryText(r)}{:else}{m.quickAdd.inLibrary} · {entryText(r)}{/if}</span
+				>
+				<a href={mediaHref(r)} class="btn-ghost shrink-0 text-sm" onclick={() => dialog?.close()}
+					>{m.entryMenu.open}</a
+				>
+			</div>
+		{/if}
+	</div>
 {/snippet}
 
 {#snippet notFound(cls: string)}
@@ -359,7 +374,7 @@
 	onclick={(e) => e.target === dialog && dialog.close()}
 	onclose={() => {
 		dragY = 0;
-		unlockScroll();
+		unlockPage();
 	}}
 >
 	<!-- Phones -->
@@ -470,24 +485,16 @@
 							>{m.type[current.type]}{current.year ? ` · ${current.year}` : ''}</span
 						>
 					</span>
-					{#if !current.entry}
-						<StarRating rated={rating} onrate={rate} size={28} />
+					{#if rateable}
+						<StarRating
+							rated={current.added?.rated ?? rating}
+							onrate={current.added?.rate ?? rate}
+							size={28}
+						/>
 					{/if}
 				</div>
 				{#if current.entry}
-					<div class="flex items-center justify-between gap-3">
-						<span class="text-sm font-semibold text-success"
-							>{m.quickAdd.inLibrary} · {entryText(current)}</span
-						>
-						<span class="flex shrink-0 gap-2">
-							{@render rewatchButton(current)}
-							<a
-								href={mediaHref(current)}
-								class="btn-ghost shrink-0 text-sm"
-								onclick={() => dialog?.close()}>{m.entryMenu.open}</a
-							>
-						</span>
-					</div>
+					{@render inLibrary(current)}
 				{:else}
 					<div class="grid grid-cols-3 gap-2">
 						{#each statuses as s (s)}
@@ -603,21 +610,17 @@
 					</div>
 
 					{#if current.entry}
-						<div
-							class="mt-auto flex items-center justify-between gap-4 rounded-2xl bg-surface-2 p-4"
-						>
-							<span class="text-sm"
-								><span class="font-semibold text-success">{m.quickAdd.inLibrary}</span>
-								<span class="text-muted">· {entryText(current)}</span></span
-							>
-							<span class="flex shrink-0 gap-2">
-								{@render rewatchButton(current)}
-								<a
-									href={mediaHref(current)}
-									class="btn-ghost shrink-0 text-sm"
-									onclick={() => dialog?.close()}>{m.entryMenu.open}</a
-								>
-							</span>
+						<div class="mt-auto flex flex-col gap-3 rounded-2xl bg-surface-2 p-4">
+							{#if rateable}
+								<div class="flex items-center justify-between gap-4">
+									<span class="text-sm text-muted">{m.quickAdd.myRating}</span>
+									<StarRating
+										rated={current.added?.rated ?? 0}
+										onrate={current.added?.rate ?? rate}
+									/>
+								</div>
+							{/if}
+							{@render inLibrary(current)}
 						</div>
 					{:else}
 						<fieldset class="flex flex-col">

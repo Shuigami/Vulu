@@ -1,7 +1,7 @@
 // Viewing history (#175): the member's journal across works, newest first, by Paris day. Built
 // from activity_events (progress with `progress_after`, completions), nothing stored of its own.
 import { titleSql } from './titles';
-import { and, desc, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import type { MediaType } from '../labels';
 import { startOfToday } from './calendar';
 import type { Db } from './db';
@@ -80,6 +80,8 @@ export async function history(
 		: f.period === 'all'
 			? null
 			: periodDays(f.period, now);
+	// The quick start logs as an import, to stay out of the feeds, but only real ones have this key
+	const imported = sql<boolean>`(${activityEvents.source} = 'import' and coalesce(${activityEvents.dedupKey}, '') like 'import:%')`;
 	const pattern = f.q && `%${f.q.replace(/[\\%_]/g, '\\$&')}%`;
 	const rows = await db
 		.select({
@@ -89,6 +91,7 @@ export async function history(
 			progressAfter: activityEvents.progressAfter,
 			episodeId: activityEvents.episodeId,
 			source: activityEvents.source,
+			imported,
 			occurredAt: activityEvents.occurredAt,
 			precision: activityEvents.precision,
 			unknown: unknownDate,
@@ -117,7 +120,7 @@ export async function history(
 				// Rated events only give a completion its score (below)
 				inArray(activityEvents.kind, [...SHOWN, 'rated']),
 				f.types.length ? inArray(media.type, f.types) : undefined,
-				f.imports ? undefined : ne(activityEvents.source, 'import'),
+				f.imports ? undefined : sql`not ${imported}`,
 				span
 					? and(
 							sql`not ${unknownDate}`,
@@ -204,7 +207,7 @@ export async function history(
 				kind: r.kind,
 				amount: r.amount,
 				progressAfter: to,
-				source: r.source,
+				imported: r.imported,
 				mediaId: r.mediaId,
 				type: r.type,
 				title: r.title,

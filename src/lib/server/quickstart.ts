@@ -1,10 +1,11 @@
 // Quick start (#130): a new member swipes through popular works to fill an empty library.
 // "Seen" completes the work without a date, "current" starts it, "want to" plans it; all are marked like an import
 // (`source: 'import'`), so the feeds and "popular on Vulu" do not see a burst of activity.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, notExists } from 'drizzle-orm';
 import type { Db } from './db';
-import { dismissedWorks, libraryEntries, mediaExternalIds } from './db/schema';
+import { activityEvents, dismissedWorks, libraryEntries, mediaExternalIds } from './db/schema';
 import { updateEntry } from './library';
+import type { SearchResult } from './providers/types';
 
 export type QuickChoice = 'seen' | 'want' | 'current';
 
@@ -66,6 +67,20 @@ export function interleave(sources: QuickCard[][], known: Set<number>, limit = 6
 }
 
 /**
+ * The next classic the catalogue does not have yet, from rank `at` on, the lists taken together (the
+ * first of each, then the second of each…). The worker imports them ahead of the members, one at a
+ * time: an AniList franchise takes many requests, too many for ten taps in a row.
+ */
+export function nextClassic(lists: SearchResult[][], known: Map<string, number>, at: number) {
+	const all = Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) =>
+		lists.flatMap((l) => (l[i] ? [l[i]] : []))
+	).flat();
+	for (let i = at; i < all.length; i++)
+		if (!known.has(`${all[i].provider}:${all[i].externalId}`)) return { work: all[i], at: i };
+	return null;
+}
+
+/**
  * Adds a work seen (completed, date unknown, optionally rated out of 100), in progress or wanted
  * (planned).
  * Only a work not in the library yet: an existing entry is never changed. Returns whether added.
@@ -98,8 +113,38 @@ export async function quickAdd(
 	return true;
 }
 
-/** Rates a work just marked seen from the quick start (the star row under the next card). */
-export async function quickRate(db: Db, userId: string, mediaId: number, score: number) {
+/**
+ * Takes back a work just added from the quick start, with what it logged. Only an entry of the day
+ * that nothing else touched since: false otherwise.
+ */
+export async function quickUndo(db: Db, userId: string, mediaId: number) {
+	const mine = and(eq(activityEvents.userId, userId), eq(activityEvents.mediaId, mediaId));
+	return db.transaction(async (tx) => {
+		const removed = await tx
+			.delete(libraryEntries)
+			.where(
+				and(
+					eq(libraryEntries.userId, userId),
+					eq(libraryEntries.mediaId, mediaId),
+					gt(libraryEntries.createdAt, new Date(Date.now() - 86_400_000)),
+					notExists(
+						tx
+							.select({ id: activityEvents.id })
+							.from(activityEvents)
+							.where(and(mine, ne(activityEvents.source, 'import')))
+					)
+				)
+			)
+			.returning({ id: libraryEntries.id });
+		// An earlier import's events carry a dedup key: they stay
+		if (removed.length)
+			await tx.delete(activityEvents).where(and(mine, isNull(activityEvents.dedupKey)));
+		return removed.length > 0;
+	});
+}
+
+/** Rates a work just marked seen from the quick start; null clears the score. */
+export async function quickRate(db: Db, userId: string, mediaId: number, score: number | null) {
 	const [entry] = await db
 		.select({ id: libraryEntries.id })
 		.from(libraryEntries)

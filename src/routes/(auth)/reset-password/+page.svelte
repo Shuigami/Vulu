@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
 	import { authErrorMessage } from '#lib/auth-errors.ts';
+	import PasswordField from '#lib/components/PasswordField.svelte';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import type { PageProps } from './$types';
 
@@ -63,28 +64,20 @@
 {:else}
 	<!-- POST: submitted before hydration, a GET would put the password in the URL -->
 	<form method="post" class="flex flex-col gap-3.5" onsubmit={submit}>
-		<label class="flex flex-col gap-1.5 text-sm font-medium">
-			{m.reset.title}
-			<input
-				name="password"
-				type="password"
-				autocomplete="new-password"
-				minlength="8"
-				required
-				class="field"
-			/>
-		</label>
-		<label class="flex flex-col gap-1.5 text-sm font-medium">
-			{m.reset.confirm}
-			<input
-				name="confirm"
-				type="password"
-				autocomplete="new-password"
-				minlength="8"
-				required
-				class="field"
-			/>
-		</label>
+		<PasswordField
+			label={m.reset.title}
+			name="password"
+			autocomplete="new-password"
+			minlength={8}
+			required
+		/>
+		<PasswordField
+			label={m.reset.confirm}
+			name="confirm"
+			autocomplete="new-password"
+			minlength={8}
+			required
+		/>
 		{#if shown}<p role="alert" class="text-sm text-danger">{shown}</p>{/if}
 		<button type="submit" disabled={pending} class="mt-1 btn-accent">{m.reset.submit}</button>
 	</form>

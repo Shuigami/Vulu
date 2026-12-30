@@ -3,7 +3,8 @@ import { db } from '#lib/server/app.ts';
 import { challengeOf, challengeYears, readGoals, setGoals } from '#lib/server/challenges.ts';
 import { requireUser } from '#lib/server/guard.ts';
 import { currentMonth } from '#lib/server/calendar.ts';
-import { dayKey, parseFilters, userStats } from '#lib/server/stats.ts';
+import { countUndated } from '#lib/server/library.ts';
+import { dayKey, defaultPeriod, parseFilters, userStats } from '#lib/server/stats.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -13,12 +14,19 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const years = challengeYears();
 	const asked = Number(url.searchParams.get('defi'));
 	const year = years.includes(asked) ? asked : years[0];
-	const [stats, challenge] = await Promise.all([
-		userStats(db, userId, parseFilters(url.searchParams)),
+	const all = await countUndated(db, userId);
+	const period = defaultPeriod(all);
+	const filters = parseFilters(url.searchParams, new Date(), period);
+	const [stats, { undated }, challenge] = await Promise.all([
+		userStats(db, userId, filters),
+		filters.types.length ? countUndated(db, userId, filters.types) : all,
 		challengeOf(db, userId, year, userId)
 	]);
 	return {
 		stats,
+		defaultPeriod: period,
+		/** Finished works without a date, of the types shown. */
+		undated,
 		today: dayKey(new Date()),
 		thisMonth: currentMonth(),
 		challenge,

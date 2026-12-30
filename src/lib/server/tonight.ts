@@ -1,13 +1,13 @@
 import { titleSql } from './titles';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from './db/index.ts';
 import { libraryEntries, media } from './db/schema.ts';
 import { entryPosterSql, entryTotalSql } from './library';
 import type { MediaType } from '../labels';
 
 /**
- * "Tonight" (#134): what fits the evening's time, from the member's own library. In-progress and
- * planned movies and shows; ready-to-watch episodes first. Never longer than the time picked: a
+ * "Tonight" (#134): what fits the evening's time, among the member's planned movies and shows,
+ * the last ones added first; "Continue" above it shows those in progress. Never longer than the time picked: a
  * movie without a known runtime is left out, an episode without one takes the show's runtime,
  * else a typical length (`TYPICAL_EPISODE`). "2 h+" means up to 4 h, long films included.
  */
@@ -21,7 +21,6 @@ export type TonightCandidate = {
 	type: 'movie' | 'tv' | 'anime';
 	title: string;
 	posterUrl: string | null;
-	status: 'in_progress' | 'planned';
 	progress: number;
 	totalUnits: number | null;
 	runtimeMinutes: number | null;
@@ -39,59 +38,38 @@ export type TonightPick = {
 	unit?: 'page' | 'chapter';
 	title: string;
 	posterUrl: string | null;
-	status: TonightCandidate['status'];
-	progress: number;
 	/** Episodes, chapters or pages that fit (1 for a movie). */
 	count: number;
 	minutes: number;
 };
 
-/** The best picks for `minutes`: ready episodes of shows in progress, then in progress, then planned. */
+/** What fits in `minutes`, in the order given. */
 export function pickTonight(candidates: TonightCandidate[], minutes: number, limit = 3) {
-	const picks: (TonightPick & { rank: number; order: number })[] = [];
-	candidates.forEach((c, order) => {
-		const base = {
-			entryId: c.entryId,
-			mediaId: c.mediaId,
-			type: c.type,
-			title: c.title,
-			posterUrl: c.posterUrl,
-			status: c.status,
-			progress: c.progress
-		};
-		if (c.type === 'movie') {
-			if (!c.runtimeMinutes || c.runtimeMinutes > minutes) return;
-			const rank = c.status === 'in_progress' ? 1 : 2;
-			picks.push({ ...base, count: 1, minutes: c.runtimeMinutes, rank, order });
-			return;
-		}
-		const each = c.runtimeMinutes || TYPICAL_EPISODE[c.type];
-		const lengths = c.hasEpisodes
-			? c.next.map((r) => r || each)
-			: Array.from(
-					{ length: Math.min(12, Math.max(0, (c.totalUnits ?? c.progress + 12) - c.progress)) },
-					() => each
-				);
-		let count = 0;
-		let used = 0;
-		for (const l of lengths) {
-			if (used + l > minutes) break;
-			used += l;
-			count++;
-		}
-		if (!count) return;
-		const rank = c.status === 'planned' ? 2 : c.hasEpisodes && c.next.length ? 0 : 1;
-		picks.push({ ...base, count, minutes: used, rank, order });
-	});
-	return picks
-		.sort((a, b) => a.rank - b.rank || a.order - b.order)
-		.slice(0, limit)
-		.map((p): TonightPick => {
-			const { rank, order, ...pick } = p;
-			void rank;
-			void order;
-			return pick;
-		});
+	return candidates
+		.flatMap((c): TonightPick[] => {
+			const { entryId, mediaId, type, title, posterUrl } = c;
+			const base = { entryId, mediaId, type, title, posterUrl };
+			if (type === 'movie')
+				return c.runtimeMinutes && c.runtimeMinutes <= minutes
+					? [{ ...base, count: 1, minutes: c.runtimeMinutes }]
+					: [];
+			const each = c.runtimeMinutes || TYPICAL_EPISODE[type];
+			const lengths = c.hasEpisodes
+				? c.next.map((r) => r || each)
+				: Array.from(
+						{ length: Math.min(12, Math.max(0, (c.totalUnits ?? c.progress + 12) - c.progress)) },
+						() => each
+					);
+			let count = 0;
+			let used = 0;
+			for (const l of lengths) {
+				if (used + l > minutes) break;
+				used += l;
+				count++;
+			}
+			return count ? [{ ...base, count, minutes: used }] : [];
+		})
+		.slice(0, limit);
 }
 
 /** Works offered per time: three shown, the others behind "Something else". */
@@ -108,13 +86,12 @@ export type ReadingCandidate = {
 	type: 'manga' | 'book';
 	title: string;
 	posterUrl: string | null;
-	status: 'in_progress' | 'planned';
 	progress: number;
 	total: number | null;
 	bookUnit: string | null;
 };
 
-/** "Tonight", to read: how many chapters or pages fit, works in progress first. */
+/** "Tonight", to read: how many chapters or pages fit. */
 export function pickReading(
 	candidates: ReadingCandidate[],
 	minutes: number,
@@ -122,20 +99,19 @@ export function pickReading(
 ): TonightPick[] {
 	const time = Math.min(minutes, READING_MAX);
 	return candidates
-		.flatMap(({ total, bookUnit, ...c }) => {
+		.flatMap(({ total, bookUnit, progress, ...c }) => {
 			const unit =
 				c.type === 'manga' || bookUnit === 'chapters' ? ('chapter' as const) : ('page' as const);
 			const each =
 				unit === 'page' ? READING.page : READING[c.type === 'manga' ? 'manga' : 'chapter'];
-			const left = total ? total - c.progress : Infinity;
+			const left = total ? total - progress : Infinity;
 			const count = Math.min(Math.floor(time / each), left);
 			return count > 0 ? [{ ...c, unit, count, minutes: Math.round(count * each) }] : [];
 		})
-		.sort((a, b) => Number(b.status === 'in_progress') - Number(a.status === 'in_progress'))
 		.slice(0, limit);
 }
 
-/** Books and manga in progress or planned, most recently touched first. */
+/** Planned books and manga, the last added first. */
 export async function readingCandidates(db: Db, userId: string): Promise<ReadingCandidate[]> {
 	const rows = await db
 		.select({
@@ -144,7 +120,6 @@ export async function readingCandidates(db: Db, userId: string): Promise<Reading
 			type: media.type,
 			title: titleSql(),
 			posterUrl: entryPosterSql,
-			status: libraryEntries.status,
 			progress: libraryEntries.progress,
 			total: entryTotalSql,
 			bookUnit: libraryEntries.bookUnit
@@ -154,20 +129,17 @@ export async function readingCandidates(db: Db, userId: string): Promise<Reading
 		.where(
 			and(
 				eq(libraryEntries.userId, userId),
-				inArray(libraryEntries.status, ['in_progress', 'planned']),
+				eq(libraryEntries.status, 'planned'),
 				inArray(media.type, ['manga', 'book']),
 				eq(libraryEntries.notInterested, false)
 			)
 		)
-		.orderBy(
-			sql`${libraryEntries.status} = 'in_progress' desc`,
-			sql`${libraryEntries.updatedAt} desc`
-		)
+		.orderBy(desc(libraryEntries.updatedAt))
 		.limit(40);
 	return rows as ReadingCandidate[];
 }
 
-/** The member's candidates, most recently touched first, with the next aired episodes. */
+/** The member's planned movies and shows, the last added first, with the next aired episodes. */
 export async function tonightCandidates(
 	db: Db,
 	userId: string,
@@ -180,7 +152,6 @@ export async function tonightCandidates(
 			type: media.type,
 			title: titleSql(),
 			posterUrl: media.posterUrl,
-			status: libraryEntries.status,
 			progress: libraryEntries.progress,
 			totalUnits: sql<
 				number | null
@@ -192,15 +163,12 @@ export async function tonightCandidates(
 		.where(
 			and(
 				eq(libraryEntries.userId, userId),
-				inArray(libraryEntries.status, ['in_progress', 'planned']),
+				eq(libraryEntries.status, 'planned'),
 				inArray(media.type, ['movie', 'tv', 'anime']),
 				eq(libraryEntries.notInterested, false)
 			)
 		)
-		.orderBy(
-			sql`${libraryEntries.status} = 'in_progress' desc`,
-			sql`${libraryEntries.updatedAt} desc`
-		)
+		.orderBy(desc(libraryEntries.updatedAt))
 		.limit(40);
 	const shows = rows.filter((r) => r.type !== 'movie');
 	// Up to 12 aired episodes past each show's progress, in order; and which shows have episodes
@@ -239,7 +207,6 @@ export async function tonightCandidates(
 	return rows.map((r) => ({
 		...r,
 		type: r.type as TonightCandidate['type'],
-		status: r.status as TonightCandidate['status'],
 		next: next.get(r.mediaId) ?? [],
 		hasEpisodes: known.has(r.mediaId)
 	}));

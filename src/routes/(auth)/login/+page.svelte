@@ -6,6 +6,7 @@
 	import { authErrorMessage } from '#lib/auth-errors.ts';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import type { PageProps } from './$types';
+	import PasswordField from '#lib/components/PasswordField.svelte';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 
 	const m = $derived(i18n.m);
@@ -65,13 +66,15 @@
 			autocomplete="email"
 			required
 			class="field"
-			value={posted?.email ?? ''}
+			defaultValue={posted?.email ?? ''}
 		/>
 	</label>
-	<label class="flex flex-col gap-1.5 text-sm font-medium">
-		{m.login.password}
-		<input name="password" type="password" autocomplete="current-password" required class="field" />
-	</label>
+	<PasswordField
+		label={m.login.password}
+		name="password"
+		autocomplete="current-password"
+		required
+	/>
 	<a href={resolve('forgot-password')} class="-mt-1 self-end text-[13px] text-muted"
 		>{m.login.forgot}</a
 	>

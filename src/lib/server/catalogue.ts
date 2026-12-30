@@ -30,6 +30,7 @@ import { setEpisodeMinutes } from './library';
 import { QUEUES, type DiscoverJob, type RefreshListJob } from './jobs';
 import { localWork } from './titles';
 import { mergeBooks } from './book-merge';
+import { splitPrequels, seasonCutOff } from './franchises';
 import { createBnfClient } from './providers/bnf';
 import { BOOKS_VERSION, createBooksClient } from './providers/books';
 import { createOpenLibraryClient } from './providers/openlibrary';
@@ -100,7 +101,7 @@ export async function searchProvider(
 	const q = normalize(query);
 	if (!q) return [];
 	const { name, client } = providers[type];
-	const key = `${cacheName(name, providers.language)}:search${type === 'book' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
+	const key = `${cacheName(name, providers.language)}:search${type === 'book' || type === 'anime' ? '2' : ''}:${type}:${q}${opts.year ? `:${opts.year}` : ''}${opts.english ? ':en' : ''}${opts.keepAnime ? ':anime' : ''}`;
 	// Books come from two catalogues: an answer missing one of them is asked again next time
 	// (nor a quick one, though it may be answered by the full one kept)
 	const keep = (r: SearchResult[]) => !opts.quick && !(r as { partial?: boolean }).partial;
@@ -122,11 +123,13 @@ export async function discoverProvider(
 	const compute =
 		kind === 'upcoming'
 			? client.upcoming && (() => client.upcoming!(type))
-			: kind === 'sequels'
-				? client.sequels && (() => client.sequels!(id, type))
-				: externalId
-					? client.recommendations && (() => client.recommendations!(id, type))
-					: client.trending && (() => client.trending!(type));
+			: kind === 'classics'
+				? client.classics && (() => client.classics!(type))
+				: kind === 'sequels'
+					? client.sequels && (() => client.sequels!(id, type))
+					: externalId
+						? client.recommendations && (() => client.recommendations!(id, type))
+						: client.trending && (() => client.trending!(type));
 	if (!compute) return [];
 	return (await cached(db, listKeys.discover(job, providers.language), DAY, compute)) ?? [];
 }
@@ -381,12 +384,19 @@ export async function importMedia(
 	const { name, client } = providers[type];
 	const data = await cached(
 		db,
-		`${name}:media${type === 'book' ? (quick ? '2q' : '2') : ''}:${type}:${externalId}`,
+		`${name}:media${type === 'book' ? (quick ? '2q' : '2') : type === 'anime' ? '2' : ''}:${type}:${externalId}`,
 		DAY,
 		() => client.get(externalId, type, { quick }),
 		opts
 	);
 	if (!data) return null;
+	if (type === 'anime' && data.seasons) {
+		// Stored when a later prequel was its first season: the series keeps the work and what
+		// members did with it, the prequel becomes a work of its own
+		const main = await seasonCutOff(db, data);
+		if (main) await importMedia(db, providers, type, main, opts);
+		await splitPrequels(db, data);
+	}
 	const mediaId = await upsertMedia(db, data);
 	// Works stored under another record of the same book join it
 	if (type === 'book' && !quick) await mergeBooks(db, mediaId, data.externalIds);
@@ -638,14 +648,25 @@ async function tmdbAnimeShow(
 	const tmdb = providers.tv.client;
 	if (!tmdb.episodes) return null;
 	const tried = new Set<string>();
+	const known = anime.extra.tmdbId;
 	const attempt = async (id: string) => {
 		tried.add(id);
 		const show = await tmdb.episodes!(id, 'tv');
-		return show && matchAnimeEpisodes(show.episodes, anime.startDate, anime.totalUnits)
-			? show.episodes
-			: null;
+		if (!show) return null;
+		const matched = matchAnimeEpisodes(show.episodes, anime.startDate, anime.totalUnits);
+		// The match, with the show's French synopsis: AniList only has English ones
+		if (matched || id === known)
+			await db
+				.update(media)
+				.set({
+					extra: sql`${media.extra} || ${JSON.stringify({
+						tmdbId: id,
+						i18n: { fr: show.overview ? { overview: show.overview } : {} }
+					})}::jsonb`
+				})
+				.where(eq(media.id, mediaId));
+		return matched ? show.episodes : null;
 	};
-	const known = anime.extra.tmdbId;
 	if (typeof known === 'string') return attempt(known);
 
 	const titles = await db
@@ -671,12 +692,7 @@ async function tmdbAnimeShow(
 		for (const id of ids) {
 			if (tried.size >= 3) break;
 			const found = await attempt(id);
-			if (!found) continue;
-			await db
-				.update(media)
-				.set({ extra: sql`${media.extra} || ${JSON.stringify({ tmdbId: id })}::jsonb` })
-				.where(eq(media.id, mediaId));
-			return found;
+			if (found) return found;
 		}
 	}
 	// Tried: pages stop queueing syncs for it; the daily refresh of airing anime still retries

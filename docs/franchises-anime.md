@@ -16,6 +16,12 @@ regroupement par les relations AniList `SEQUEL` / `PREQUEL`.
   part.
 - Plusieurs suites série (rare : une suite TV et une ONA) : la première en date est la saison
   suivante, les autres restent à part.
+- Une préquelle sortie après la série et moins suivie qu'elle (`popularity` d'AniList) n'est pas sa
+  première saison : elle reste une œuvre à part, montrée dans « Œuvres liées ». Sinon _One Piece_
+  (1999) prend le titre et l'affiche de _MONSTERS_ (2024, un épisode), et _Barakamon_ ceux de
+  _Handa-kun_. Une franchise enregistrée avant cette règle est corrigée à son prochain import
+  (`splitPrequels`) : l'œuvre devient la série, avec ses entrées, ses listes et son journal, la
+  progression comptée sans les épisodes de la préquelle.
 - Une franchise d'une seule saison est une œuvre normale avec une saison 1 : même modèle partout.
 - Coût : une requête AniList par saison (limite 30/min), faite par le worker à l'import, puis à la
   mise à jour quotidienne des franchises en cours (nouvelle saison annoncée).

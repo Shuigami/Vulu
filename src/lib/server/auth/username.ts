@@ -2,9 +2,6 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db';
 import { users } from '../db/schema';
 
-/** Same rule as the users_username_check constraint. */
-export const USERNAME_RE = /^[a-zA-Z0-9_]{3,30}$/;
-
 /** Turns any string (e-mail local part, display name) into a valid username, keeping room for a suffix. */
 export function usernameBase(source: string): string {
 	const base = source

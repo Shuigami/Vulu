@@ -3,7 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { deserialize } from '$app/forms';
-	import { completion } from '#lib/completion.svelte.ts';
+	import { completion, type CompletedOn } from '#lib/completion.svelte.ts';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
@@ -61,6 +61,7 @@
 		const result = res?.ok ? deserialize(await res.text()) : null;
 		pending = false;
 		if (result?.type !== 'success') return toastError(m.completion.failed);
+		t.onset?.(result.data?.completed as CompletedOn);
 		dialog?.close();
 		done();
 		await invalidateAll();

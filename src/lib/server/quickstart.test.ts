@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from './db';
 import { activityEvents, libraryEntries, media, mediaExternalIds, users } from './db/schema';
+import { updateEntry } from './library';
 import { dismissWork } from './suggestions';
 import {
 	dismissedMediaIds,
 	interleave,
 	libraryMediaIds,
+	nextClassic,
 	quickAdd,
 	quickRate,
+	quickUndo,
 	type QuickCard
 } from './quickstart';
 
@@ -30,6 +33,21 @@ describe('interleave', () => {
 		const b = [card('b1', 8), card('a1'), card('b3', 7)];
 		expect(interleave([a, b], new Set([8])).map((c) => c.key)).toEqual(['a1', 'a2', 'a3']);
 		expect(interleave([a, b], new Set(), 2).map((c) => c.key)).toEqual(['a1', 'b1']);
+	});
+});
+
+describe('nextClassic', () => {
+	const results = (type: string, ...ids: string[]) =>
+		ids.map((externalId) => ({ provider: 'tmdb', externalId, type }));
+	const lists = [results('movie', 'm1', 'm2'), results('tv', 't1')] as Parameters<
+		typeof nextClassic
+	>[0];
+
+	it('goes down the lists together, past the works already in the catalogue', () => {
+		const known = new Map([['tmdb:m1', 1]]);
+		expect(nextClassic(lists, known, 0)).toMatchObject({ work: { externalId: 't1' }, at: 1 });
+		expect(nextClassic(lists, known, 2)).toMatchObject({ work: { externalId: 'm2' }, at: 2 });
+		expect(nextClassic(lists, known, 3)).toBeNull();
 	});
 });
 
@@ -87,6 +105,7 @@ describe('quick start in the database (#130)', () => {
 		expect(await quickAdd(db, u.id, ids[0], 'seen', 80)).toBe(true);
 		expect(await quickAdd(db, u.id, ids[1], 'want')).toBe(true);
 		expect(await quickAdd(db, u.id, ids[1], 'seen')).toBe(false);
+		expect(await quickRate(db, u.id, ids[0], null)).toBe(true);
 		expect(await quickRate(db, u.id, ids[0], 90)).toBe(true);
 
 		const entries = await db
@@ -112,5 +131,27 @@ describe('quick start in the database (#130)', () => {
 		expect(events.length).toBeGreaterThan(0);
 		expect(events.every((e) => e.source === 'import')).toBe(true);
 		expect(await libraryMediaIds(db, u.id)).toEqual(new Set(ids));
+
+		// Taken back: the entry goes with what it logged
+		expect(await quickUndo(db, u.id, ids[0])).toBe(true);
+		expect(await libraryMediaIds(db, u.id)).toEqual(new Set([ids[1]]));
+		const left = await db
+			.select({ id: activityEvents.id })
+			.from(activityEvents)
+			.where(and(eq(activityEvents.userId, u.id), eq(activityEvents.mediaId, ids[0])));
+		expect(left).toEqual([]);
+		// Never an entry the member did something with, nor one from another day
+		const [entry] = await db
+			.select({ id: libraryEntries.id })
+			.from(libraryEntries)
+			.where(and(eq(libraryEntries.userId, u.id), eq(libraryEntries.mediaId, ids[1])));
+		await updateEntry(db, u.id, entry.id, { progress: 2 });
+		expect(await quickUndo(db, u.id, ids[1])).toBe(false);
+		await quickAdd(db, u.id, ids[0], 'want');
+		await db
+			.update(libraryEntries)
+			.set({ createdAt: new Date(Date.now() - 2 * 86_400_000) })
+			.where(and(eq(libraryEntries.userId, u.id), eq(libraryEntries.mediaId, ids[0])));
+		expect(await quickUndo(db, u.id, ids[0])).toBe(false);
 	});
 });

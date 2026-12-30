@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import SignUpPrompt from '#lib/components/SignUpPrompt.svelte';
 	import type { ComponentProps } from 'svelte';
@@ -49,7 +48,10 @@
 			class="group flex max-w-xl flex-col gap-3 card p-5 max-sm:p-4"
 			aria-labelledby="new-list-title"
 		>
-			<h2 id="new-list-title" class="h2">{m.lists.new}</h2>
+			<h2 id="new-list-title" class="h2">
+				{data.lists.length ? m.lists.new : m.empty.listsTitle}
+			</h2>
+			{#if !data.lists.length}<p class="text-sm text-muted">{m.empty.listsText}</p>{/if}
 			<input
 				name="name"
 				required
@@ -85,15 +87,6 @@
 					<li><ListCard {list} /></li>
 				{/each}
 			</ul>
-		{:else}
-			<EmptyState kind="lists" title={m.empty.listsTitle} text={m.empty.listsText}>
-				<button
-					type="button"
-					class="btn-accent"
-					onclick={() => document.querySelector<HTMLInputElement>('input[name="name"]')?.focus()}
-					>{m.empty.createList}</button
-				>
-			</EmptyState>
 		{/if}
 	</div>
 {/if}

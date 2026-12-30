@@ -4,6 +4,7 @@ import { db, getBoss } from '#lib/server/app.ts';
 import { libraryEntries, media } from '#lib/server/db/schema.ts';
 import { entryTotalSql } from '#lib/server/library.ts';
 import { searchMedia, searchProviders } from '#lib/server/search.ts';
+import { withoutMarkdown } from '#lib/markdown.ts';
 import { isMediaType } from '#lib/labels.ts';
 import type { RequestHandler } from './$types';
 
@@ -84,7 +85,7 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 			title,
 			posterUrl,
 			year,
-			overview: detail.get(id)?.overview ?? null,
+			overview: withoutMarkdown(detail.get(id)?.overview ?? '') || null,
 			totalUnits: entry.has(id) ? entry.get(id)!.total : (detail.get(id)?.totalUnits ?? null),
 			entry: entry.get(id) ?? null
 		}))

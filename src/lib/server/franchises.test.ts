@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
-import { storeEpisodes, upsertMedia } from './catalogue';
+import { importMedia, storeEpisodes, upsertMedia, type Providers } from './catalogue';
 import { createDb } from './db';
 import {
 	activityEvents,
@@ -14,7 +14,8 @@ import {
 	mediaExternalIds,
 	users
 } from './db/schema';
-import { mergeEntries, mergeSeasons, type SeasonEntry } from './franchises';
+import { animeToGroup, mergeEntries, mergeSeasons, type SeasonEntry } from './franchises';
+import type { ProviderMedia } from './providers/types';
 
 const entry = (over: Partial<SeasonEntry['entry']> = {}): SeasonEntry['entry'] => ({
 	status: 'planned',
@@ -256,4 +257,137 @@ describe('merging season works into their franchise', () => {
 			.where(and(eq(episodes.mediaId, franchise), eq(episodes.number, 1)));
 		expect(loose.every((e) => e.seasonId !== null)).toBe(true);
 	});
+
+	// One Piece stored as season 2 of MONSTERS, its prequel made 25 years later
+	it.each(['prequel', 'series'] as const)(
+		'gives a series back its work when its first season was a later prequel (%s imported)',
+		async (asked) => {
+			const [prequel, series] = [`fp-${run}-${asked}`, `fs-${run}-${asked}`];
+			const ids = (id: string) => [
+				{ provider: 'anilist' as const, externalId: id },
+				{ provider: 'mal' as const, externalId: `m${id}` }
+			];
+			const season = (number: number, anilistId: string, airDate: string) => ({
+				number,
+				anilistId,
+				title: anilistId,
+				airDate,
+				status: 'finished' as const,
+				episodeCount: anilistId === prequel ? 1 : 3,
+				posterUrl: null
+			});
+			const work = (id: string, airDate: string): ProviderMedia => ({
+				media: { type: 'anime', title: id, startDate: airDate, extra: { format: 'TV' } },
+				externalIds: ids(id),
+				titles: [{ title: id, locale: 'en' }],
+				seasons: [season(1, id, airDate)]
+			});
+			const works = [work(prequel, '2024-01-01'), work(series, '1999-10-20')];
+			const id = await upsertMedia(db, {
+				...works[0],
+				externalIds: [...ids(prequel), ...ids(series)],
+				titles: works.flatMap((w) => w.titles),
+				seasons: [season(1, prequel, '2024-01-01'), season(2, series, '1999-10-20')]
+			});
+			created.media.push(id);
+			await storeEpisodes(db, id, {
+				upcomingOnly: false,
+				seasons: [1, 2].map((number) => ({
+					number,
+					title: null,
+					airDate: number === 1 ? '2024-01-01' : '1999-10-20',
+					episodeCount: null,
+					posterUrl: null
+				})),
+				episodes: [1, 2, 3, 4].map((n) => ({
+					seasonNumber: n === 1 ? 1 : 2,
+					number: n === 1 ? 1 : n - 1,
+					absoluteNumber: n,
+					title: null,
+					airDate: null,
+					runtimeMinutes: 24
+				}))
+			});
+			const [{ id: userId }] = await db
+				.insert(users)
+				.values({ email: `fp-${asked}-${run}@test.vulu`, username: `fp_${asked}_${run}` })
+				.returning({ id: users.id });
+			created.users.push(userId);
+			await db
+				.insert(libraryEntries)
+				.values({ userId, mediaId: id, status: 'in_progress', progress: 3, progressSecondary: 1 });
+			const [seen] = await db
+				.select({ id: episodes.id })
+				.from(episodes)
+				.where(and(eq(episodes.mediaId, id), eq(episodes.absoluteNumber, 3)));
+			await db.insert(episodeViews).values({ userId, episodeId: seen.id });
+			await db.insert(activityEvents).values([
+				{ userId, mediaId: id, kind: 'episode', amount: 1, progressAfter: 1 },
+				{ userId, mediaId: id, kind: 'episode', amount: 2, progressAfter: 3, episodeId: seen.id }
+			]);
+			expect(await animeToGroup(db)).toContain(id);
+
+			const providers = {
+				anime: {
+					name: 'anilist',
+					client: {
+						types: ['anime'],
+						search: async () => [],
+						get: async (wanted: string) =>
+							works.find((w) => w.externalIds[0].externalId === wanted) ?? null
+					}
+				}
+			} as unknown as Providers;
+			const refresh = { refresh: true };
+			const imported = (await importMedia(
+				db,
+				providers,
+				'anime',
+				asked === 'prequel' ? prequel : series,
+				refresh
+			))!;
+			created.media.push(imported);
+			// The members' work is the series; the prequel, when asked for, another one
+			expect(imported === id).toBe(asked === 'series');
+			const row = await db.query.media.findFirst({ where: eq(media.id, id) });
+			expect(row).toMatchObject({ title: series, startDate: '1999-10-20' });
+			const owned = await db
+				.select({ id: mediaExternalIds.externalId, primary: mediaExternalIds.isPrimary })
+				.from(mediaExternalIds)
+				.where(eq(mediaExternalIds.mediaId, id));
+			expect(owned.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+				{ id: series, primary: true },
+				{ id: `m${series}`, primary: false }
+			]);
+			const left = await db.select().from(episodes).where(eq(episodes.mediaId, id));
+			expect(left.map((e) => e.absoluteNumber).sort()).toEqual([1, 2, 3]);
+			expect(left.find((e) => e.id === seen.id)).toMatchObject({ number: 2, absoluteNumber: 2 });
+			const [kept] = await db
+				.select()
+				.from(libraryEntries)
+				.where(eq(libraryEntries.userId, userId));
+			expect(kept).toMatchObject({ mediaId: id, progress: 2, progressSecondary: 0 });
+			expect(
+				await db.select().from(episodeViews).where(eq(episodeViews.userId, userId))
+			).toHaveLength(1);
+			const events = await db
+				.select({ after: activityEvents.progressAfter })
+				.from(activityEvents)
+				.where(eq(activityEvents.userId, userId))
+				.orderBy(activityEvents.id);
+			expect(events.map((e) => e.after)).toEqual([null, 2]);
+
+			// Done once: importing either again moves nothing
+			await importMedia(db, providers, 'anime', series, refresh);
+			const again = await importMedia(db, providers, 'anime', prequel, refresh);
+			created.media.push(again!);
+			expect(again).not.toBe(id);
+			const [same] = await db
+				.select()
+				.from(libraryEntries)
+				.where(eq(libraryEntries.userId, userId));
+			expect(same.progress).toBe(2);
+			expect(await animeToGroup(db)).not.toContain(id);
+		}
+	);
 });

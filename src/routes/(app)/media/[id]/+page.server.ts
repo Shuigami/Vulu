@@ -1,4 +1,4 @@
-import { localWork } from '#lib/server/titles.ts';
+import { localWork, synopsisNote } from '#lib/server/titles.ts';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { volumeSiblings } from '#lib/server/volumes.ts';
 import { and, desc, eq, sum } from 'drizzle-orm';
@@ -39,7 +39,8 @@ import {
 	rewindJournal,
 	rewindable,
 	updateEntry,
-	type EntryPatch
+	type EntryPatch,
+	seenLongAgo
 } from '#lib/server/library.ts';
 import {
 	addToList,
@@ -162,7 +163,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	// Imports only fetch episodes of airing shows: fetch a finished show's on its first visit.
 	// Anime never matched on TMDB (`tmdbId` absent; null once tried) get their first try.
 	const animeUntried =
-		m.type === 'anime' && m.extra.format !== 'MOVIE' && !!m.startDate && !('tmdbId' in m.extra);
+		m.type === 'anime' &&
+		m.extra.format !== 'MOVIE' &&
+		!!m.startDate &&
+		// Matched before its French synopsis was kept too
+		(!('tmdbId' in m.extra) || (!!m.extra.tmdbId && !('i18n' in m.extra)));
 	if (
 		((m.type === 'tv' || (franchise && m.status !== 'announced')) && !seasons.length) ||
 		animeUntried
@@ -185,6 +190,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	return {
 		// Title and synopsis in the page's language (#180)
 		media: { ...m, ...localWork(m, locals.locale) },
+		synopsisNote: synopsisNote(m, locals.locale),
 		entry: entry ?? null,
 		// A book by chapter without its count (#167): what to suggest
 		// Its other records and languages are being gathered (books.ts): the page reloads for them
@@ -335,11 +341,30 @@ export const actions: Actions = {
 		// Added straight as "in progress" or "completed": the usual rules fill in dates and progress
 		if (isEntryStatus(status) && status !== 'planned') {
 			const patch: EntryPatch = { status, seenBefore: form.has('before') };
+			// "Already seen" on the page or in the quick add, where the date shows and can be changed at once
+			if (status === 'completed' && form.has('guessWhen')) {
+				const [work] = await db
+					.select({ release: media.startDate })
+					.from(media)
+					.where(eq(media.id, parseId(params.id, locals.locale)));
+				if (seenLongAgo(work.release, new Date().toISOString().slice(0, 10)))
+					patch.seenBefore = true;
+			}
 			// Quick add sets where the user is; the rules cap it at the total
 			if (status === 'in_progress' && Number.isInteger(progress) && progress > 0)
 				patch.progress = Math.min(progress, 1_000_000);
 			if (Number.isInteger(score) && score > 0 && score <= 100) patch.score = score;
 			await updateEntry(db, requireUser(locals, url).id, entryId, patch);
+			// What was assumed, for the quick add's "Watched, no date"
+			if (status === 'completed' && form.has('guessWhen'))
+				return {
+					completed: completionDate(
+						patch.seenBefore ? 'unknown' : 'today',
+						'',
+						new Date().toISOString().slice(0, 10),
+						null
+					)
+				};
 		}
 	},
 
@@ -359,7 +384,7 @@ export const actions: Actions = {
 		return { saved: true };
 	},
 
-	// Found by media, so the quick add menu can call it without knowing the entry id
+	// Found by media: the entry id is not needed
 	rewatch: async ({ params, locals, url }) => {
 		const userId = requireUser(locals, url).id;
 		const [entry] = await db
@@ -384,7 +409,8 @@ export const actions: Actions = {
 		const review = String(form.get('review') ?? '')
 			.trim()
 			.slice(0, 5000);
-		if (!Number.isInteger(halves) || halves < 1 || halves > 10)
+		// 0 clears the score (the quick add's stars)
+		if (!form.has('halves') || !Number.isInteger(halves) || halves < 0 || halves > 10)
 			return fail(400, { error: messages(locals.locale).media.scoreRange(5) });
 		const [entry] = await db
 			.select({ id: libraryEntries.id })
@@ -399,11 +425,11 @@ export const actions: Actions = {
 		// from the notice after a completion, only a review typed there
 		const patch: EntryPatch = form.has('edit')
 			? {
-					score: halves * 10,
+					score: halves * 10 || null,
 					review: review || null,
 					reviewSpoiler: form.get('reviewSpoiler') === 'on'
 				}
-			: { score: halves * 10, ...(review && { review }) };
+			: { score: halves * 10 || null, ...(review && { review }) };
 		if (!entry || !(await updateEntry(db, userId, entry.id, patch)))
 			error(404, messages(locals.locale).errors.entryNotFound);
 	},
@@ -463,6 +489,7 @@ export const actions: Actions = {
 		else
 			ok = row.status === 'completed' && (await updateEntry(db, userId, row.id, patch, { today }));
 		if (!ok) notFound();
+		return { completed: patch };
 	},
 
 	// A past viewing logged by mistake (#102); the current run's completion stays

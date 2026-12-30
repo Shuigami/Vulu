@@ -13,6 +13,7 @@ import {
 } from '../src/lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { addToLibrary, updateEntry } from '../src/lib/server/library.ts';
+import { menuEntry } from '../src/lib/server/work-menu.ts';
 import { addToList, createList } from '../src/lib/server/lists.ts';
 
 const db = createDb(process.env.DATABASE_URL!);
@@ -47,7 +48,8 @@ export async function seedMedia(
 ) {
 	const [row] = await db
 		.insert(media)
-		.values({ type, title, totalUnits, runtimeMinutes })
+		// The search leaves Japanese animation to AniList: it must know a movie is not
+		.values({ type, title, totalUnits, runtimeMinutes, extra: { originalLanguage: 'en' } })
 		.returning({ id: media.id });
 	await db.insert(mediaTitles).values({ mediaId: row.id, title, locale: 'en' });
 	return row.id;
@@ -55,6 +57,10 @@ export async function seedMedia(
 
 export const seedPoster = (mediaId: number, posterUrl: string) =>
 	db.update(media).set({ posterUrl }).where(eq(media.id, mediaId));
+
+/** When the work came out (YYYY-MM-DD). */
+export const seedRelease = (mediaId: number, startDate: string) =>
+	db.update(media).set({ startDate }).where(eq(media.id, mediaId));
 
 /** An edition of a book, by an ISBN of its own. */
 export async function seedIsbn(mediaId: number) {
@@ -110,6 +116,10 @@ export async function seedEpisodes(mediaId: number, count: number, daysAgo = 30)
 	return rows.map((r) => r.id);
 }
 
+/** An episode's picture. */
+export const seedStill = (episodeId: number, stillUrl: string) =>
+	db.update(episodes).set({ stillUrl }).where(eq(episodes.id, episodeId));
+
 /** Someone's page as the worker stores it: `count` works not out yet. */
 const person = (provider: 'tmdb' | 'openlibrary', title: string, count: number) => ({
 	name: title,
@@ -151,6 +161,44 @@ export const cacheAuthor = (id: string, title: string, count: number) =>
 		value: person('openlibrary', title, count),
 		expiresAt: new Date(Date.now() + 3600_000)
 	});
+
+/** Finished some day, the date unknown. */
+export async function seedUndated(userId: string, mediaId: number) {
+	const entryId = await addToLibrary(db, userId, mediaId);
+	await updateEntry(db, userId, entryId, { status: 'completed', completedPrecision: 'unknown' });
+}
+
+/** The member's entry for a work, undefined when it is not in their library. */
+export const entryOf = async (userId: string, mediaId: number) =>
+	(await menuEntry(db, userId, mediaId)) ?? undefined;
+
+/** The classics the quick start offers for movies: these catalogue works, on an English page. */
+export async function cacheClassics(works: { id: number; title: string }[]) {
+	const externalId = (id: number) => `e2e-classic-${id}`;
+	await db.insert(mediaExternalIds).values(
+		works.map((w) => ({
+			mediaId: w.id,
+			provider: 'tmdb' as const,
+			externalId: externalId(w.id),
+			isPrimary: true
+		}))
+	);
+	const value = works.map((w) => ({
+		provider: 'tmdb',
+		externalId: externalId(w.id),
+		type: 'movie',
+		title: w.title,
+		originalTitle: null,
+		year: 2010,
+		posterUrl: null,
+		isAdult: false
+	}));
+	const expiresAt = new Date(Date.now() + 3600_000);
+	await db
+		.insert(providerCache)
+		.values({ key: 'tmdb:en-US:classics:movie', value, expiresAt })
+		.onConflictDoUpdate({ target: providerCache.key, set: { value, expiresAt } });
+}
 
 /** Stands in for the worker: jobs of the home page can be sent, none is answered by itself. */
 export async function startQueues() {

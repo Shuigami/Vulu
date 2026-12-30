@@ -3,6 +3,7 @@
 import { titleSql } from './titles';
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { PgBoss } from 'pg-boss';
+import { whatsNext } from '../whats-next';
 import type { Locale } from '../i18n';
 import { dateFormat, dayKey } from './calendar';
 import type { Db } from './db';
@@ -94,16 +95,10 @@ export function continueSaga(db: Db, boss: Promise<PgBoss>, userId: string): Pro
 const SAGA_WORKS = 4;
 
 /**
- * Of a finished work's relations, what comes next and is not in the library: sequels, and the
- * parts of its saga released after it (undated ones too: not out yet).
+ * Of a finished work's relations, what comes next (`whatsNext`) and is not in the library.
  */
 export function pickNext(related: RelatedWork[], released: string | null) {
-	return related.filter(
-		(r) =>
-			r.status === null &&
-			(r.relation === 'sequel' ||
-				(r.relation === 'collection' && (!released || !r.releaseDate || r.releaseDate > released)))
-	);
+	return whatsNext(related, released).filter((r) => r.status === null);
 }
 
 /** "Your planned list": the oldest planned works, to bring them back to mind. */

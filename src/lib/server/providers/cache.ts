@@ -34,6 +34,8 @@ export const listKeys = {
 		language?: string
 	) => {
 		const name = listName(PROVIDER_OF[type], language);
+		// Books are named in the page's language there
+		if (kind === 'classics') return `${cacheName(PROVIDER_OF[type], language)}:classics:${type}`;
 		if (kind === 'upcoming') return `${name}:upcoming:${type}`;
 		if (kind === 'sequels') return `${name}:sequels:${type}:${externalId ?? ''}`;
 		return externalId ? `${name}:recs:${type}:${externalId}` : `${name}:trending:${type}`;
@@ -96,7 +98,7 @@ export async function purgeExpired(db: Db): Promise<number> {
 			and(
 				lt(providerCache.expiresAt, new Date()),
 				or(
-					sql`${providerCache.key} !~ ':(trending|recs|upcoming|sequels|related|person):'`,
+					sql`${providerCache.key} !~ ':(trending|classics|recs|upcoming|sequels|related|person):'`,
 					lt(providerCache.expiresAt, new Date(Date.now() - STALE_DAYS * DAY * 1000))
 				)
 			)

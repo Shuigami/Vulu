@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fade } from 'svelte/transition';
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
 	import { tick, untrack } from 'svelte';
@@ -25,6 +26,8 @@
 	import StoryButton from '#lib/components/StoryButton.svelte';
 	import SectionNav from '#lib/components/SectionNav.svelte';
 	import StarRating from '#lib/components/StarRating.svelte';
+	import WatchedWhen from '#lib/components/WatchedWhen.svelte';
+	import { motion } from '#lib/motion.ts';
 	import TypeTag from '#lib/components/TypeTag.svelte';
 	import { intlLocale } from '#lib/i18n/index.ts';
 	import { BELL_OFF, ENTRY_STATUSES, entryTotal, toScale, unitType } from '#lib/labels.ts';
@@ -38,10 +41,11 @@
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
-	import { editCompletion } from '#lib/completion.svelte.ts';
+	import { completionText, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
+	import { genreNames } from '#lib/genres.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
+	import { askSeenWhen, asksSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating, forgetRating, rating } from '#lib/rating.svelte.ts';
 	import { sheetdrag } from '#lib/sheet.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
@@ -57,6 +61,8 @@
 	import type { RelatedWork } from '#lib/server/related.ts';
 	import type { DiscoverItem } from '#lib/server/discover.ts';
 	import { statusName } from '#lib/i18n/index.ts';
+	import { openResult } from '#lib/open-work.ts';
+	import { whatsNext } from '#lib/whats-next.ts';
 	import { edgefade } from '#lib/edgefade.ts';
 	import { longpress } from '#lib/longpress.ts';
 	import { bottombar } from '#lib/bottombar.ts';
@@ -127,11 +133,25 @@
 					: null
 			};
 	});
+	// Once finished, the tracking card names what to go on with: the sequels and later parts, else
+	// what the provider recommends
+	const NEXT_SHOWN = 2;
+	const goOn = $derived(
+		entry?.status === 'completed' && shelves
+			? shelves.related.then(async (list): Promise<DiscoverItem[]> => {
+					const next = whatsNext(
+						list ?? [],
+						untrack(() => work.startDate)
+					);
+					return (next.length ? next : ((await shelves?.similar) ?? [])).slice(0, NEXT_SHOWN);
+				})
+			: null
+	);
 	const relatedNote = (r: Related) =>
 		[
 			r.position ? m.media.part(r.position) : m.media.relation[r.relation],
 			r.type !== work.type && m.type[r.type],
-			r.status && m.status[r.status as keyof typeof m.status],
+			r.status && statusName(m, r.status, r.type),
 			r.score !== null && `★ ${toScale(r.score, scale)}/${scale}`
 		]
 			.filter(Boolean)
@@ -275,7 +295,7 @@
 			return `+${n} ${n > 1 ? unit : singular(unit)}`;
 		if (e.kind === 'volume') return m.media.volumes(n);
 		if (e.kind === 'started') return m.media.started;
-		if (e.kind === 'completed') return m.status.completed;
+		if (e.kind === 'completed') return statusName(m, 'completed', work.type);
 		if (e.kind === 'rated') return m.media.rated(`${toScale(n, scale)}/${scale}`);
 		return m.media.statusChanged;
 	}
@@ -342,8 +362,13 @@
 	const rewindTo = $derived.by(() => {
 		const r = data.rewind;
 		if (!r) return null;
-		if (r.restart)
-			return { ask: m.media.journalRewindPlanned, done: m.media.journalRewoundPlanned };
+		if (r.restart) {
+			const planned = statusName(m, 'planned', work.type);
+			return {
+				ask: m.media.journalRewindPlanned(planned),
+				done: m.media.journalRewoundPlanned(planned)
+			};
+		}
 		if (r.to === 0) return { ask: m.media.journalRewindStart, done: m.media.journalRewoundStart };
 		const ep = byAbsolute.get(r.to);
 		const name =
@@ -598,6 +623,11 @@
 		return null;
 	});
 	// "Everything seen": the last aired numbered episode, which covers all those before it
+	// Finished, nothing out left to watch: the card speaks of the rating and of what is next, not
+	// of progress. Taken back from the status menu, or episode by episode below.
+	const finished = $derived(
+		entry?.status === 'completed' && !!unit && !readable && !nextUp && (!total || progress >= total)
+	);
 	const lastAired = $derived(
 		data.seasons.flatMap((s) => s.episodes).findLast((e) => e.absolute !== null && e.aired)
 	);
@@ -704,38 +734,39 @@
 	// When it was watched or read, with the precision chosen (#102)
 	const read = $derived(work.type === 'manga' || work.type === 'book');
 	const dateTarget = $derived({ mediaId: work.id, type: work.type, release: work.startDate });
-	const completionLabel = $derived.by(() => {
-		if (entry?.status !== 'completed') return null;
-		const { completedOn: on, completedPrecision: precision, completedAtRelease } = entry;
-		if (!on || precision === 'unknown') return m.completion.label('unknown', '', read);
-		const date = new Date(on);
-		const formatted =
-			precision === 'year'
-				? on.slice(0, 4)
-				: precision === 'month'
-					? new Intl.DateTimeFormat(intlLocale[i18n.locale], {
-							month: 'long',
-							year: 'numeric',
-							timeZone: 'UTC'
-						}).format(date)
-					: dayFormat.format(date);
-		return m.completion.label(completedAtRelease ? 'release' : precision, formatted, read);
-	});
+	const completionLabel = $derived(
+		entry?.status === 'completed' ? completionText(entry, read, i18n.locale) : null
+	);
 	// Finished runs: the current one if completed, plus every rewatch counted before it
 	const runs = $derived(entry ? entry.repeatCount + (entry.status === 'completed' ? 1 : 0) : 0);
 	const rewatching = $derived(
 		!!entry && entry.status !== 'completed' && entry.status !== 'planned' && runs > 0
 	);
+	// Just added as already seen: "When did you watch it?" stands in place of the date for a moment,
+	// on what was assumed (seenLongAgo). It leaves on its own, or once a date is given in the sheet.
+	let whenAsked = $state<number | null>(null);
+	const whenChoice = $derived.by(() => {
+		if (whenAsked !== work.id || entry?.status !== 'completed') return null;
+		if (entry.completedPrecision === 'unknown') return 'unknown';
+		const today = new Date().toISOString().slice(0, 10);
+		return entry.completedPrecision === 'day' && entry.completedOn === today ? 'today' : null;
+	});
 	let viewBusy = $state(false);
-	async function viewAction(action: string, fields: Record<string, string | number>) {
+	async function viewAction(
+		action: string,
+		fields: Record<string, string | number>,
+		failed = m.views.failed
+	) {
 		viewBusy = true;
 		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
 		await invalidateAll();
 		viewBusy = false;
 		if (result?.type === 'success') done();
-		else toastError(m.views.failed);
+		else toastError(failed);
 	}
+	const setWhen = (choice: 'unknown' | 'today') =>
+		viewAction('?/completedDate', { choice }, m.completion.failed);
 	const removeView = (eventId: number) => viewAction('?/removeView', { eventId });
 	const rewatchNow = () => viewAction('?/rewatch', {});
 	/** Logging a work as finished: its rating is asked on the next page (#123). */
@@ -1075,7 +1106,7 @@
 								aria-label={m.media.genres}
 								use:edgefade
 							>
-								{#each extra.genres as g (g)}
+								{#each genreNames(extra.genres, i18n.locale) as g (g)}
 									<li
 										class="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-[13px] whitespace-nowrap"
 									>
@@ -1172,7 +1203,9 @@
 				method="post"
 				action="?/add"
 				use:enhance={async ({ formData, cancel }) => {
+					const asked = asksSeenWhen(work.type, work.totalUnits);
 					if (data.user && formData.get('status') === 'completed') {
+						if (asked) formData.delete('guessWhen');
 						const when = await askSeenWhen(work.type, work.totalUnits);
 						if (!when) cancel();
 						else if (when.before) formData.set('before', when.before);
@@ -1194,10 +1227,14 @@
 								}
 							);
 						if (result.type === 'success' && added) done();
+						if (!asked && result.type === 'success' && added?.status === 'completed')
+							whenAsked = work.id;
 					};
 				}}
 				class="flex flex-wrap items-center gap-x-4 gap-y-2"
 			>
+				<!-- Out for more than a year: "already seen" is undated (the series dialog asks instead) -->
+				<input type="hidden" name="guessWhen" value="on" />
 				<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
 				{#if !data.user}
 					<!-- Signed out: the buttons lead to the login page, say so (after them on wide screens) -->
@@ -1225,7 +1262,7 @@
 						name="status"
 						value="completed"
 						class="btn-ghost whitespace-nowrap max-sm:min-h-10 max-sm:min-w-0 max-sm:flex-auto max-sm:px-2.5 max-sm:text-[13px] max-[22.5rem]:px-1.5 max-[22.5rem]:text-xs"
-						>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
+						>{statusName(m, 'completed', work.type)}</button
 					>
 				</div>
 			</form>
@@ -1335,7 +1372,8 @@
 			<h2 class="sr-only">{m.media.tracking}</h2>
 			<input type="hidden" name="entryId" value={entry.id} />
 			{#if !unit && !readable}<input type="hidden" name="progress" value={entry.progress} />{/if}
-			{#if !typedSecondary && !readable}<input
+			{#if finished}<input type="hidden" name="progress" value={progress} />{/if}
+			{#if (!typedSecondary && !readable) || finished}<input
 					type="hidden"
 					name="progressSecondary"
 					value={entry.progressSecondary}
@@ -1383,6 +1421,11 @@
 							><path d="m6 9 6 6 6-6"></path></svg
 						>
 					</label>
+					{#if finished && progress && unit}
+						<span class="min-w-0 truncate pl-1.5 text-[13px] text-muted tabular-nums"
+							>{progress} {progress === 1 ? singular(unit) : unit}</span
+						>
+					{/if}
 					<label
 						for="entry-favorite"
 						title={m.library.favorite}
@@ -1486,7 +1529,7 @@
 							onundone={() => forgetRating(work.id)}
 						/>
 					{/key}
-				{:else if unit}
+				{:else if unit && !finished}
 					<div class="flex flex-col gap-2">
 						{#if nextUp}
 							<div class="flex items-center gap-3">
@@ -1715,56 +1758,111 @@
 				{/if}
 
 				<!-- The details on one quiet line, each part a click away from its editor -->
-				{#if completionLabel || runsLabel || editionLabel}
-					<div
-						class="-mt-2 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:text-sm"
-					>
-						{#if completionLabel}
-							<button
-								type="button"
-								class="min-h-9 cursor-pointer font-semibold text-ink hover:underline"
-								onclick={() => editCompletion(dateTarget)}>{completionLabel}</button
+				{#if whenChoice || completionLabel || runsLabel || editionLabel}
+					<!-- One cell for both lines: one fades out, then the other in, and the card keeps its height -->
+					<div class="-mt-2 grid grid-cols-1">
+						{#if whenChoice}
+							<WatchedWhen
+								type={work.type}
+								choice={whenChoice}
+								busy={viewBusy}
+								restart={entry}
+								onpick={setWhen}
+								onother={() => editCompletion(dateTarget)}
+								onleave={() => (whenAsked = null)}
+								class="col-start-1 row-start-1"
+							/>
+						{:else if completionLabel || runsLabel || editionLabel}
+							<div
+								in:fade={{ delay: motion(150), duration: motion(250) }}
+								class="col-start-1 row-start-1 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:text-sm"
 							>
-						{/if}
-						{#if runsLabel}
-							<span aria-hidden="true">·</span>
-							<a
-								href="#views-title"
-								class="inline-flex min-h-9 items-center font-semibold text-ink no-underline hover:underline"
-								>{runsLabel}&nbsp;›</a
-							>
-						{/if}
-						{#if editionLabel}
-							<span aria-hidden="true">·</span>
-							<button
-								type="button"
-								class="min-h-9 cursor-pointer hover:text-ink"
-								onclick={() => (editingTotal = true)}>{editionLabel}</button
-							>
-						{/if}
-						{#if entry.status === 'completed'}
-							<!-- "I rewatched it" at the end of the line it adds to -->
-							<button
-								type="button"
-								class="ml-auto btn-accent min-h-9 rounded-lg px-3 text-[13px]"
-								onclick={() => editCompletion({ ...dateTarget, add: true })}
-								><svg
-									aria-hidden="true"
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5"></path><path
-										d="M21 12a9 9 0 0 1-15.5 6.2L3 16"
-									></path><path d="M3 21v-5h5"></path></svg
-								>{m.views.add(read)}</button
-							>
+								{#if completionLabel}
+									<button
+										type="button"
+										class="min-h-9 cursor-pointer font-semibold text-ink hover:underline"
+										onclick={() => editCompletion(dateTarget)}>{completionLabel}</button
+									>
+								{/if}
+								{#if runsLabel}
+									<span aria-hidden="true">·</span>
+									<a
+										href="#views-title"
+										class="inline-flex min-h-9 items-center font-semibold text-ink no-underline hover:underline"
+										>{runsLabel}&nbsp;›</a
+									>
+								{/if}
+								{#if editionLabel}
+									<span aria-hidden="true">·</span>
+									<button
+										type="button"
+										class="min-h-9 cursor-pointer hover:text-ink"
+										onclick={() => (editingTotal = true)}>{editionLabel}</button
+									>
+								{/if}
+								{#if entry.status === 'completed'}
+									<!-- "I rewatched it" at the end of the line it adds to -->
+									<button
+										type="button"
+										class="ml-auto btn-ghost min-h-9 rounded-lg px-3 text-[13px]"
+										onclick={() => editCompletion({ ...dateTarget, add: true })}
+										><svg
+											aria-hidden="true"
+											width="14"
+											height="14"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5"
+											></path><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"></path><path d="M3 21v-5h5"
+											></path></svg
+										>{m.views.add(read)}</button
+									>
+								{/if}
+							</div>
 						{/if}
 					</div>
+				{/if}
+
+				{#if goOn}
+					{#await goOn}
+						<!-- Room for the line: the card keeps its height once it comes -->
+						<div class="border-t border-line pt-3" aria-hidden="true">
+							<div class="h-5 w-3/5 shimmer rounded-md"></div>
+						</div>
+					{:then next}
+						{#if next.length || data.nextSeason}
+							<div
+								class="flex flex-wrap items-baseline gap-x-2 border-t border-line pt-3 text-sm leading-5"
+								data-go-on
+							>
+								<span class="text-muted">{m.media.goOn}</span>
+								{#if data.nextSeason}<span class="font-semibold"
+										>{m.home.nextSeason(data.nextSeason.number, data.nextSeason.date)}</span
+									>{/if}
+								{#each next as w, i (`${w.provider}:${w.externalId}`)}
+									{#if i || data.nextSeason}<span aria-hidden="true" class="text-muted">·</span
+										>{/if}
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, plus a query -->
+									<a
+										href={w.mediaId !== null
+											? resolve('/(app)/media/[id]', { id: String(w.mediaId) })
+											: `${resolve('search')}?q=${encodeURIComponent(w.title)}`}
+										class="max-w-full truncate font-semibold text-ink no-underline hover:underline"
+										onclick={(e) => {
+											if (w.mediaId !== null) return;
+											e.preventDefault();
+											void openResult(w);
+										}}>{w.title}</a
+									>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{/each}
+							</div>
+						{/if}
+					{/await}
 				{/if}
 
 				{#if muted}
@@ -1962,6 +2060,7 @@
 					<h2 id="synopsis-title" class="h2">{m.media.synopsis}</h2>
 					<p
 						id="synopsis"
+						lang={data.synopsisNote === 'english' ? 'en' : undefined}
 						class="max-w-[64ch] whitespace-pre-line {expanded ? '' : 'line-clamp-5'}"
 					>
 						{work.overview}
@@ -1975,6 +2074,9 @@
 							onclick={() => (expanded = !expanded)}
 							>{expanded ? m.media.less : m.media.more}</button
 						>
+					{/if}
+					{#if data.synopsisNote}
+						<p class="-mt-1 text-[13px] text-muted">{m.media.synopsisNote[data.synopsisNote]}</p>
 					{/if}
 				</section>
 			{/if}
@@ -2662,7 +2764,7 @@
 	{/if}
 </div>
 
-{#if entry && unit && !trackingVisible && (!total || progress < total) && !(readable && readable.status === 'completed')}
+{#if entry && unit && !finished && !trackingVisible && (!total || progress < total) && !(readable && readable.status === 'completed')}
 	<div
 		use:bottombar
 		class="fixed inset-x-0 bottom-(--nav-h) z-30 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-2.5 pb-[calc(0.625rem+var(--nav-pad))] backdrop-blur transition-[bottom] md:hidden"

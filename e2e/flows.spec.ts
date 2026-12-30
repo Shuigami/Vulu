@@ -1,9 +1,11 @@
 // The critical flows (#40), one test each: small on purpose, CI runs them on every push.
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	seedIsbn,
 	cacheAuthor,
+	cacheClassics,
+	entryOf,
 	seedEpisodes,
 	seedInProgress,
 	seedMedia,
@@ -13,6 +15,9 @@ import {
 	seedPoster,
 	seedProgress,
 	seedRankedList,
+	seedRelease,
+	seedStill,
+	seedUndated,
 	signUp,
 	startQueues,
 	unique
@@ -27,6 +32,16 @@ async function openActions(page: Page, title: string) {
 		await expect(menu).toBeVisible({ timeout: 1000 });
 	}).toPass();
 	return menu;
+}
+
+/** Presses a star and slides by `stars` of its width before letting go. */
+async function slide(page: Page, star: Locator, stars: number) {
+	const box = (await star.boundingBox())!;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + stars * box.width, y, { steps: 6 });
+	await page.mouse.up();
 }
 
 test('signing up lands on the home page, signed in', async ({ page }) => {
@@ -46,10 +61,10 @@ test('a work found by the search is added to the library', async ({ page }) => {
 	const title = `E2E Book ${unique()}`;
 	const id = await seedMedia('book', title, 300);
 	await page.goto(`/search?q=${encodeURIComponent(title)}`);
-	await page.getByRole('button', { name: `Add ${title} to my library` }).click();
-	// The results stay: "+" becomes the status, which a tap changes
+	await page.getByRole('button', { name: `Add ${title} as “To read”` }).click();
+	// The results stay: the buttons become the status, which a tap changes
 	const status = page.getByRole('button', { name: `Change the status of ${title}` });
-	await expect(status).toHaveText(/Plan to read/);
+	await expect(status).toHaveText(/To read/);
 	await status.click();
 	await page
 		.getByRole('dialog', { name: title })
@@ -357,6 +372,30 @@ test.describe('on iOS', () => {
 		expect(saves).toEqual(['?/remove']);
 	});
 
+	test('a finger on a button scrolls the page: it is a haptic switch only for a tap', async ({
+		page
+	}) => {
+		const user = await signUp(page);
+		const run = unique();
+		for (const n of ['One', 'Two'])
+			await seedPlanned(user.id, await seedMedia('movie', `E2E ${n} ${run}`, 1));
+		await page.goto('/lists');
+		await page.locator('input[name=name]').fill('E2E switches');
+		await page.getByRole('button', { name: 'Create' }).click();
+		const poster = page.getByRole('button', { name: `E2E One ${run}`, exact: true });
+		const overlay = poster.locator('[data-haptic-overlay]');
+		await expect(overlay).toBeAttached();
+		// iOS keeps for a switch any finger landing on it: none may be waiting under a button
+		await expect(page.locator('button [switch]')).toHaveCount(0);
+		await overlay.evaluate((el) =>
+			el.addEventListener('click', () => (el.dataset.ticked = String(el.hasAttribute('switch'))))
+		);
+		await poster.click();
+		await expect(overlay).toHaveAttribute('data-ticked', 'true');
+		await expect(poster).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('button [switch]')).toHaveCount(0);
+	});
+
 	test('"Rate it" on the notice opens the rating sheet', async ({ page }) => {
 		const user = await signUp(page);
 		const title = `Book ${unique()}`;
@@ -508,20 +547,36 @@ test('the quick start adds a seen work and a wanted one (#130)', async ({ page, 
 	// Only the types picked first
 	await page.getByRole('checkbox', { name: 'Movies' }).check();
 	await page.getByRole('button', { name: 'Start', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+	// The classics first, left out by itself when no provider answers (no worker here)
+	const skip = page.getByRole('button', { name: 'Skip', exact: true });
+	await expect(async () => {
+		if (await skip.isVisible()) await skip.click({ timeout: 500 });
+		await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible({ timeout: 500 });
+	}).toPass();
 	if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/start.png` });
-	const first = await page.locator('article h2').textContent();
+	const card = page.locator('article');
+	const first = await card.locator('h2').textContent();
 	await page.getByRole('button', { name: 'Seen', exact: true }).click();
+	// It stays to be rated, then can be taken back
+	await expect(card).toContainText('Seen. Your rating?');
+	await expect(card.locator('h2')).toHaveText(first!);
 	await expect(page.getByText('1 added')).toBeVisible();
-	await expect(page.getByText(`Rate ${first}`)).toBeVisible();
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByText('0 added')).toBeVisible();
+	await page.getByRole('button', { name: 'Seen', exact: true }).click();
+	const rated = page.waitForResponse((r) => r.url().includes('?/rate') && r.ok());
+	await card.getByRole('button', { name: '4 stars out of 5' }).click();
+	await rated;
+	await page.getByRole('button', { name: 'Next', exact: true }).click();
 	// The next card, once the first one has flown away
-	await expect(page.locator('article h2')).not.toHaveText(first!);
+	await expect(card.locator('h2')).not.toHaveText(first!);
 	await page.keyboard.press('ArrowUp');
 	await expect(page.getByText('2 added')).toBeVisible();
 
-	await page.goto('/library');
-	await expect(page.getByRole('link', { name: 'Completed 1' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Planned 1' })).toBeVisible();
+	await page.getByRole('link', { name: 'Finish' }).click();
+	await expect(page).toHaveURL('/library');
+	await expect(page.getByRole('link', { name: 'Seen 1' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'To watch 1' })).toBeVisible();
 });
 
 test('the command palette moves a progress without leaving the page (#135)', async ({ page }) => {
@@ -615,12 +670,17 @@ test('a page typed offline is kept, then saved when back online', async ({ page,
 	await expect(pill).toHaveText(/^\s*42 \/ 300/);
 });
 
-test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ page }) => {
+test('Tonight suggests planned works that fit the time, never those of Continue (#134)', async ({
+	page
+}) => {
 	const user = await signUp(page);
 	const run = unique();
 	const show = await seedMedia('tv', `E2E Short show ${run}`, 8, 22);
 	await seedEpisodes(show, 8);
-	await seedProgress(user.id, await seedInProgress(user.id, show), 2);
+	await seedPlanned(user.id, show);
+	const current = await seedMedia('tv', `E2E Current show ${run}`, 8, 22);
+	await seedEpisodes(current, 8);
+	await seedInProgress(user.id, current);
 	await seedPlanned(user.id, await seedMedia('movie', `E2E Short film ${run}`, 1, 42));
 	await seedPlanned(user.id, await seedMedia('movie', `E2E Long film ${run}`, 1, 120));
 	await page.goto('/');
@@ -634,11 +694,14 @@ test('Tonight suggests what fits the time, and +1 starts it (#134)', async ({ pa
 	await expect(tonight.getByRole('link', { name: `E2E Long film ${run}` })).toBeHidden();
 	if (process.env.E2E_SHOTS)
 		await tonight.screenshot({ path: `${process.env.E2E_SHOTS}/tonight.png` });
-	await tonight.getByRole('button', { name: `+1 episode for E2E Short show ${run}` }).click();
-	// The home page reloads its data (provider suggestions time out without a worker)
-	await expect(tonight.getByText('2 episodes · 44 min')).toBeVisible({ timeout: 20_000 });
-	const card = page.locator('[data-entry]', { hasText: `E2E Short show ${run}` });
-	await expect(card.getByText('3', { exact: true })).toBeVisible({ timeout: 20_000 });
+	await expect(page.locator('[data-entry]', { hasText: `E2E Current show ${run}` })).toBeVisible();
+	await expect(tonight.getByRole('link', { name: `E2E Current show ${run}` })).toHaveCount(0);
+	// Started, it moves up to "Continue"
+	await tonight.getByRole('button', { name: `Start E2E Short show ${run}` }).click();
+	await expect(page.locator('[data-entry]', { hasText: `E2E Short show ${run}` })).toBeVisible({
+		timeout: 20_000
+	});
+	await expect(tonight.getByRole('link', { name: `E2E Short show ${run}` })).toHaveCount(0);
 });
 
 test('a long title in Tonight stays within a phone screen (#149)', async ({ page }) => {
@@ -668,7 +731,7 @@ test('completing a work is celebrated, with a message only under reduced motion 
 			await expect(palette).toBeVisible({ timeout: 1000 });
 		}).toPass();
 		await palette.getByRole('combobox').fill(`E2E Party ${n} ${run}`);
-		await palette.getByRole('option', { name: `Mark E2E Party ${n} ${run} completed` }).click();
+		await palette.getByRole('option', { name: `Mark E2E Party ${n} ${run} as seen` }).click();
 	};
 	await complete(1);
 	await expect(page.locator('.burst')).toHaveCount(1);
@@ -854,10 +917,10 @@ test('a long press on any work opens its status menu, or adds it (#151)', async 
 	await page.locator(`a[href="/media/${bookId}"]`).click({ button: 'right' });
 	const add = page.getByRole('dialog', { name: `Status of ${book}` });
 	await expect(add).toContainText('Add to the library as');
-	await add.getByRole('button', { name: 'Plan to read' }).click();
+	await add.getByRole('button', { name: 'To read' }).click();
 	await expect(add).toBeHidden();
 	await expect(page.getByRole('button', { name: `Change the status of ${book}` })).toHaveText(
-		/Plan to read/
+		/To read/
 	);
 
 	// "Add to a list" creates one with the work in it, and takes it out again
@@ -1519,7 +1582,7 @@ test('back on the home page, the posters already shown are there at once', async
 		ids.push(id);
 	}
 	await page.goto('/');
-	const shelf = page.getByRole('region', { name: 'Your planned list' });
+	const shelf = page.getByRole('region', { name: 'Your to-watch list' });
 	await shelf.scrollIntoViewIfNeeded();
 	const posters = shelf.locator('img[data-poster]');
 	await expect(posters).toHaveCount(5);
@@ -1579,4 +1642,478 @@ test('a placeholder the page has overtaken does not stay on screen', async ({ pa
 	await expect(heading).toBeVisible();
 	await page.goBack();
 	await expect(page.locator(`main a[href="/media/${mediaId}"]`).first()).toBeVisible();
+});
+
+test('an episode picture in the history leaves room for its title and menu', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `E2E Show ${unique()}`;
+	const mediaId = await seedMedia('tv', title, 3);
+	const [first] = await seedEpisodes(mediaId, 3);
+	await seedStill(first, '/icons/icon-512.png');
+	await seedProgress(user.id, await seedInProgress(user.id, mediaId), 1);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/history');
+	const row = page.getByRole('listitem').filter({ hasText: title });
+	expect((await row.locator('img').boundingBox())!.width).toBe(96);
+	const label = (await row.getByText('S1E1 · Episode 1').boundingBox())!;
+	expect(label.width).toBeGreaterThan(150);
+	const menu = (await row.getByRole('button', { name: 'Options for this row' }).boundingBox())!;
+	expect(menu.x + menu.width).toBeLessThanOrEqual(390);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('a movie added as already seen asks when for a moment, an old one is undated', async ({
+	page
+}) => {
+	await signUp(page);
+	const day = (daysAgo: number) =>
+		new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+	const add = async (release: string) => {
+		const mediaId = await seedMedia('movie', `E2E Movie ${unique()}`, 1, 100);
+		await seedRelease(mediaId, release);
+		await page.goto(`/media/${mediaId}`);
+		await page.locator('button[value=completed]').click();
+	};
+	const when = page.getByRole('group', { name: 'When did you watch it?' });
+	const choice = (name: string) => when.getByRole('button', { name, exact: true });
+
+	// Out for years: seen on an unknown day, so nothing counts for today
+	await add('2010-07-21');
+	await expect(when).toContainText('Watched, no date');
+	// Only what it could be instead
+	await expect(when.getByRole('button')).toHaveText(['Today', 'Other…']);
+	const card = page.locator('form#entry');
+	const height = (await card.boundingBox())!.height;
+	// How the card looks on every frame while it leaves
+	await card.evaluate((el) => {
+		const seen: { faded: boolean; heights: number[] } = { faded: false, heights: [] };
+		Object.assign(window, { seen });
+		const look = () => {
+			const button = [...el.querySelectorAll('button')].find((b) =>
+				b.textContent.includes('rewatched')
+			);
+			const opacity = button ? Number(getComputedStyle(button.parentElement!).opacity) : 1;
+			if (opacity > 0 && opacity < 1) seen.faded = true;
+			seen.heights.push(el.getBoundingClientRect().height);
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+	// It leaves on its own, moving nothing; the date stays a tap away
+	await expect(when).toBeHidden({ timeout: 8000 });
+	await expect(page.getByRole('button', { name: 'I rewatched it' })).toBeVisible();
+	await page.waitForTimeout(500);
+	const { faded, heights } = await page.evaluate(
+		() => (window as unknown as { seen: { faded: boolean; heights: number[] } }).seen
+	);
+	expect(faded).toBe(true);
+	expect(Math.max(...heights)).toBe(height);
+	expect(Math.min(...heights)).toBe(height);
+	await expect(page.getByRole('button', { name: 'Watched (date unknown)' })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Watched (date unknown)' })).toBeVisible();
+	await expect(when).toBeHidden();
+
+	// Just out: today, corrected on the spot
+	await add(day(20));
+	await expect(when).toContainText('Watched today');
+	await choice('No date').click();
+	await expect(when).toContainText('Watched, no date');
+	// Another date: the question waits behind the sheet, then has its answer
+	await choice('Other…').click();
+	const sheet = page.getByRole('dialog', { name: 'When did you watch it?' });
+	await page.waitForTimeout(6500);
+	await expect(when).toBeAttached();
+	await sheet.getByRole('button', { name: 'At release' }).click();
+	await expect(when).toBeHidden();
+	await expect(page.getByRole('button', { name: /^Watched at release/ })).toBeVisible();
+});
+
+test('a movie added from the quick add is rated and dated there, without leaving it', async ({
+	page
+}) => {
+	await signUp(page);
+	const title = `E2E Movie ${unique()}`;
+	const mediaId = await seedMedia('movie', title, 1, 100);
+	await seedRelease(mediaId, '2010-07-21');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/library');
+	await page.getByRole('button', { name: 'Add a work' }).click();
+	const panel = page.getByRole('dialog', { name: 'Add a work' });
+	await panel.getByRole('searchbox').fill(title);
+	await panel.getByRole('button', { name: title }).click();
+	const stars = panel.getByRole('group', { name: 'Star rating' });
+	const place = await stars.boundingBox();
+	await panel.getByRole('button', { name: 'Seen', exact: true }).click();
+
+	// Seen long ago, so not today; the stars have not moved, and rate the work just added
+	const when = panel.getByRole('group', { name: 'When did you watch it?' });
+	await expect(when).toContainText('Watched, no date');
+	expect(await stars.boundingBox()).toEqual(place);
+	await expect(panel.getByRole('button', { name: 'Rewatch' })).toBeHidden();
+	const score = () => page.request.get(`/entry?media=${mediaId}`).then((r) => r.text());
+	const star = (n: number) => stars.getByRole('button', { name: `${n} stars out of 5` });
+	await star(3).click();
+	await expect.poll(score).toMatch(/"score":60/);
+	// The same star again clears it, as everywhere
+	await star(3).click();
+	await expect.poll(score).toMatch(/"score":null/);
+	await star(4).click();
+	await expect.poll(score).toMatch(/"score":80/);
+	await when.getByRole('button', { name: 'Today' }).click();
+	await expect(when).toContainText('Watched today');
+	// A date given in the sheet, over the panel, answers the question
+	await when.getByRole('button', { name: 'Other…' }).click();
+	await page
+		.getByRole('dialog', { name: 'When did you watch it?' })
+		.getByRole('button', { name: 'At release' })
+		.click();
+	await expect(when).toBeHidden();
+	await expect(panel).toContainText('Watched at release');
+
+	// Kept, and nothing left to ask on the next page
+	await panel.getByRole('link', { name: 'Open the page' }).click();
+	await expect(page).toHaveURL(`/media/${mediaId}`);
+	await expect(page.getByRole('button', { name: /^Watched at release/ })).toBeVisible();
+	await expect(page.locator('form#entry input[name="score"]')).toHaveValue('4');
+	await page.getByRole('link', { name: 'Library' }).first().click();
+	await expect(page).toHaveURL('/library');
+	await expect(page.getByRole('status').filter({ hasText: 'Rate it' })).toBeHidden();
+});
+
+test('the quick start opens on classics to tap, rated together', async ({ page }) => {
+	const user = await signUp(page);
+	const works: { id: number; title: string }[] = [];
+	for (const n of [1, 2, 3]) {
+		const title = `E2E Classic ${n} ${unique()}`;
+		works.push({ id: await seedMedia('movie', title, 1), title });
+	}
+	await cacheClassics(works);
+	const entries = () =>
+		Promise.all(works.map((w) => entryOf(user.id, w.id))).then((e) => e.map((x) => x?.score));
+	await page.setViewportSize({ width: 390, height: 664 });
+	await page.goto('/start?go=1&types=movie');
+	const tile = (n: number) => page.getByRole('button', { name: works[n].title });
+	for (const n of [0, 1, 2]) await tile(n).click();
+	// Tapped by mistake: taken back
+	await tile(1).click();
+	await expect(tile(1)).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.getByText('2 added')).toBeVisible();
+	await expect.poll(entries).toEqual([null, undefined, null]);
+
+	await page.getByRole('button', { name: 'Rate my 2 works' }).click();
+	const card = page.locator('article');
+	await expect(card.locator('h2')).toHaveText(works[0].title);
+	// The bar at the bottom covers nothing of the card, on a small phone too
+	const bar = page.getByRole('button', { name: 'No rating' });
+	const [box, below] = [await card.boundingBox(), await bar.boundingBox()];
+	expect(box!.y + box!.height).toBeLessThanOrEqual(below!.y);
+	// Slid a little to the left: half a star less
+	await slide(page, card.getByRole('button', { name: '4 stars out of 5' }), -0.5);
+	await page.getByRole('button', { name: 'Next', exact: true }).click();
+	await expect(card.locator('h2')).toHaveText(works[2].title);
+	// Back to the one before, rating kept
+	await page.getByRole('button', { name: 'Back' }).click();
+	await expect(card.locator('h2')).toHaveText(works[0].title);
+	await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible();
+	await expect.poll(entries).toEqual([70, undefined, null]);
+	await page.getByRole('button', { name: 'Skip ratings' }).click();
+	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+});
+
+test('a search result is marked as seen, rated and dated in its row', async ({ page }) => {
+	await signUp(page);
+	const title = `E2E Show ${unique()}`;
+	const id = await seedMedia('tv', title, 10);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/search?q=${encodeURIComponent(title)}`);
+	const row = page.getByRole('listitem').filter({ hasText: title });
+	await row.getByRole('button', { name: `Add ${title} as “Seen”` }).click();
+	await expect(row.getByRole('button', { name: `Change the status of ${title}` })).toHaveText(
+		/Seen/
+	);
+	// Ten episodes were not all seen today: assumed, and corrected on the spot
+	const when = row.getByRole('group', { name: 'When did you watch it?' });
+	await expect(when).toContainText('Watched, no date');
+	const rated = page.waitForResponse((r) => r.url().includes('?/rate') && r.ok());
+	await row.getByRole('button', { name: '4 stars out of 5' }).click();
+	await rated;
+	await when.getByRole('button', { name: 'Today' }).click();
+	await expect(when).toContainText('Watched today');
+	await expect(when).toBeHidden({ timeout: 8000 });
+	await expect(row.getByRole('button', { name: /^Watched on/ })).toBeVisible();
+	await row.getByRole('link', { name: title }).click();
+	await expect(page).toHaveURL(`/media/${id}`);
+	await expect(page.locator('form#entry input[name="score"]')).toHaveValue('4');
+});
+
+test('a star gives a whole star wherever it is tapped, a small slide gives halves', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const id = await seedMedia('movie', `E2E Stars ${unique()}`, 1);
+	await seedInProgress(user.id, id);
+	await page.goto(`/media/${id}`);
+	const star = (n: number) =>
+		page.getByRole('button', { name: `${n} stars out of 5`, exact: true }).first();
+	const saved = (score: number) =>
+		expect.poll(() => entryOf(user.id, id).then((e) => e?.score), { timeout: 5000 }).toBe(score);
+
+	// The left edge of the star too
+	await star(4).click({ position: { x: 2, y: 8 } });
+	await saved(80);
+	await slide(page, star(3), 0.5);
+	await saved(70);
+	await slide(page, star(3), -0.5);
+	await saved(50);
+	// From the keyboard, the arrows go by halves
+	await star(3).focus();
+	await page.keyboard.press('ArrowRight');
+	await saved(60);
+});
+
+test('a browser in French gets the app in French, until another language is picked', async ({
+	browser
+}) => {
+	const page = await (await browser.newContext({ locale: 'fr-FR' })).newPage();
+	// Compressed, the preview server would hold the home page back until its last list (no worker here)
+	await page.setExtraHTTPHeaders({ 'accept-encoding': 'identity' });
+	await page.goto('/');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+	const header = page.locator('header');
+	await expect(header.getByRole('link', { name: 'Se connecter' })).toBeVisible();
+	await header.getByRole('button', { name: 'English' }).click();
+	await expect(header.getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await page.reload();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('a finished show speaks of its rating, not of one more episode', async ({ page }) => {
+	const user = await signUp(page);
+	const id = await seedMedia('tv', `Finished show ${unique()}`, 12);
+	await seedInProgress(user.id, id);
+	await page.goto(`/media/${id}`);
+	const card = page.locator('form', { has: page.locator('select[name=status]') });
+	await expect(card.getByRole('button', { name: /^\+1/ })).toBeVisible();
+	await card.locator('select[name=status]').selectOption('completed');
+	await page.getByRole('button', { name: /^Before today/ }).click();
+	await expect(card.getByText('12 episodes', { exact: true })).toBeVisible();
+	await expect(card.getByRole('button', { name: /^\+1/ })).toHaveCount(0);
+	await expect(card.getByRole('button', { name: 'I rewatched it' })).toBeVisible();
+	// Taken back from the same menu, its progress kept
+	await card.locator('select[name=status]').selectOption('in_progress');
+	await expect(card.getByRole('button', { name: /^\+1/ })).toBeVisible();
+	expect((await entryOf(user.id, id))?.progress).toBe(12);
+});
+
+test('stats open on everything while finished works have no date, which can be given', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `Undated movie ${unique()}`;
+	const id = await seedMedia('movie', title, 1, 100);
+	await seedRelease(id, '1994-10-14');
+	await seedUndated(user.id, id);
+
+	await page.goto('/stats');
+	await expect(page.getByRole('link', { name: 'All time' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+	await page.getByRole('link', { name: 'Add dates' }).click();
+	const row = page.getByRole('listitem').filter({ hasText: title });
+	await row.getByRole('button', { name: /At release/ }).click();
+	await expect(row.getByText(/14 Oct 1994/)).toBeVisible();
+	// Nothing left without a date: the last 12 months again
+	await page.goto('/stats');
+	await expect(page.getByRole('link', { name: '12 months' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+	await expect(page.getByRole('link', { name: 'Add dates' })).toHaveCount(0);
+});
+
+test('the search box offers the full search at once, then what the providers know', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const title = `${unique()}${unique()}`;
+	const id = await seedMedia('tv', title, 5);
+	// No worker here: the provider's answer is played, a work of the catalogue under its own id
+	await page.route(/\/search\/suggest\?.*from=/, (route) => {
+		const from = new URL(route.request().url()).searchParams.get('from');
+		return route.fulfill({
+			json:
+				from === 'movie'
+					? [
+							{
+								id: null,
+								provider: 'tmdb',
+								externalId: '1',
+								type: 'movie',
+								title: `${title}: the movie`,
+								posterUrl: null,
+								year: 2019,
+								status: null
+							}
+						]
+					: []
+		});
+	});
+	await page.goto('/');
+	const box = page.getByRole('combobox', { name: 'Search' });
+	const everywhere = page.getByRole('link', { name: `Search “${title}” everywhere` });
+	await expect(async () => {
+		// Typed before the page is hydrated, it would show nothing
+		await box.fill('');
+		await box.fill(title);
+		await expect(everywhere).toBeVisible({ timeout: 500 });
+	}).toPass();
+	const options = page.getByRole('option');
+	await expect(options).toHaveCount(2);
+	await expect(options.nth(1)).toContainText('the movie');
+	// Seen, from its row, without leaving the box
+	await options
+		.nth(0)
+		.getByRole('button', { name: /^Add .* as “Seen”/ })
+		.click();
+	await expect(options.nth(0)).toContainText('Seen');
+	await expect.poll(async () => (await entryOf(user.id, id))?.status).toBe('completed');
+	await expect(everywhere).toBeVisible();
+	await box.press('Enter');
+	await expect(page).toHaveURL(`/search?q=${title}`);
+});
+
+test('the username is put right as it is typed, and said to be free or taken', async ({
+	page,
+	context
+}) => {
+	const { username: taken } = await signUp(page);
+	await context.clearCookies();
+	await page.goto('/signup');
+	const name = page.locator('input[name=username]');
+	await expect(page.getByText('Letters, digits and _ only, at least 3.')).toBeVisible();
+	const run = unique();
+	await expect(page.getByRole('button', { name: 'Show the password' })).toBeVisible();
+	await name.pressSequentially(`Léa du ${run}`);
+	await expect(name).toHaveValue(`Lea_du_${run}`);
+	await expect(page.getByText('Available.')).toBeVisible();
+	await name.fill(taken);
+	await expect(page.getByText('This username is taken.')).toBeVisible();
+
+	const password = page.locator('input[name=password]');
+	await password.fill('e2e-password-123');
+	await expect(password).toHaveAttribute('type', 'password');
+	await page.getByRole('button', { name: 'Show the password' }).click();
+	await expect(password).toHaveAttribute('type', 'text');
+	await expect(password).toHaveValue('e2e-password-123');
+});
+
+test('an empty list offers works of the library, added and taken out in one tap', async ({
+	page
+}) => {
+	const user = await signUp(page);
+	const run = unique();
+	for (const n of ['One', 'Two'])
+		await seedPlanned(user.id, await seedMedia('movie', `E2E ${n} ${run}`, 1));
+	await page.goto('/lists');
+	// One way to make a list, not two
+	await expect(page.getByRole('heading', { name: 'Make your first list' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /list|create/i })).toHaveCount(1);
+	await page.locator('input[name=name]').fill('E2E favourites');
+	await page.getByRole('button', { name: 'Create' }).click();
+	const [one, two] = ['One', 'Two'].map((n) =>
+		page.getByRole('button', { name: `E2E ${n} ${run}`, exact: true })
+	);
+	await one.click();
+	await two.click();
+	await expect(one).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator('ol a')).toHaveCount(2);
+	await one.click();
+	await expect(one).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('ol a')).toHaveCount(1);
+	// Next visit: the list, without the suggestions
+	await page.reload();
+	await expect(page.locator('ol a')).toHaveCount(1);
+	await expect(two).toHaveCount(0);
+});
+
+test('what is typed before the page is ready is kept when signing up', async ({ page }) => {
+	let ready = () => {};
+	const held = new Promise<void>((done) => (ready = done));
+	await page.route('**/*.js', async (route) => {
+		await held;
+		await route.continue();
+	});
+	const name = `e2e_${unique()}`;
+	await page.goto('/signup', { waitUntil: 'commit' });
+	await page.locator('input[name=email]').fill(`${name}@example.com`);
+	await page.locator('input[name=username]').fill(name);
+	await page.locator('input[name=password]').fill('e2e-password-123');
+	ready();
+	await expect(page.getByRole('button', { name: 'Show the password' })).toBeVisible();
+	await expect(page.locator('input[name=email]')).toHaveValue(`${name}@example.com`);
+	await expect(page.locator('input[name=username]')).toHaveValue(name);
+	await expect(page.locator('input[name=password]')).toHaveValue('e2e-password-123');
+	await expect(page.getByText('Available.')).toBeVisible();
+	await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+});
+
+test.describe('on a touch screen', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
+
+	test('every page scrolls with a finger landing on anything, buttons included', async ({
+		page
+	}) => {
+		test.setTimeout(60_000);
+		const user = await signUp(page);
+		const run = unique();
+		const show = await seedMedia('tv', `E2E Scroll ${run}`, 8, 22);
+		await seedEpisodes(show, 8);
+		await seedInProgress(user.id, show);
+		await seedPlanned(user.id, await seedMedia('movie', `E2E Scroll film ${run}`, 1));
+		await page.goto('/lists');
+		await page.locator('input[name=name]').fill('E2E scroll');
+		await page.getByRole('button', { name: 'Create' }).click();
+		await expect(page).toHaveURL(/\/lists\/\d+/);
+		const list = new URL(page.url()).pathname;
+		for (const path of [
+			list,
+			'/',
+			'/lists',
+			'/library',
+			'/library?view=list',
+			`/media/${show}`,
+			'/search?q=E2E',
+			'/calendar',
+			'/stats',
+			'/history',
+			'/activity',
+			'/notifications',
+			'/import',
+			'/integrations',
+			'/settings',
+			'/settings/profile',
+			'/settings/tracking',
+			`/u/${user.username}`
+		]) {
+			await page.goto(path);
+			// What stops a vertical scroll: a `touch-action` without it, between the element and the
+			// page. Kept on purpose: the grip that moves a work in a ranked list
+			const stuck = await page.evaluate(() => {
+				const free = (el: Element) => {
+					const action = getComputedStyle(el).touchAction;
+					return /auto|manipulation|pan-y/.test(action);
+				};
+				return [...document.querySelectorAll('main *, header *, nav *')]
+					.filter((el) => el.getClientRects().length && !el.closest('dialog, svg'))
+					.filter((el) => {
+						for (let at: Element | null = el; at; at = at.parentElement) if (!free(at)) return true;
+						return false;
+					})
+					.map((el) => el.outerHTML.slice(0, 120));
+			});
+			expect(stuck, path).toEqual([]);
+		}
+	});
 });

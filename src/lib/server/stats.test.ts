@@ -13,7 +13,8 @@ import {
 } from './db/schema';
 import { entriesCsv, exportData } from './export';
 import { parseCsv } from './imports/goodreads';
-import { parseFilters, periodDays, streaks, userStats, weekOf } from './stats';
+import { defaultPeriod, parseFilters, periodDays, streaks, userStats, weekOf } from './stats';
+import { countUndated, listEntries } from './library';
 
 describe('filters and periods', () => {
 	const now = new Date('2026-12-31T23:30:00Z'); // already 1 January 2027 in Paris
@@ -29,6 +30,14 @@ describe('filters and periods', () => {
 			period: '12m',
 			month: null
 		});
+	});
+
+	it('opens on everything while most finished works have no date', () => {
+		expect(defaultPeriod({ undated: 7, finished: 8 })).toBe('all');
+		expect(defaultPeriod({ undated: 4, finished: 8 })).toBe('12m');
+		expect(defaultPeriod({ undated: 0, finished: 0 })).toBe('12m');
+		expect(parseFilters(new URLSearchParams(), now, 'all').period).toBe('all');
+		expect(parseFilters(new URLSearchParams('period=12m'), now, 'all').period).toBe('12m');
 	});
 
 	it('bounds periods in Paris days', () => {
@@ -125,11 +134,18 @@ describe('stats and export in the database', () => {
 		expect(stats.streaks).toEqual({ longest: 1, current: 1 });
 		expect(stats.scores).toEqual([]); // the 85 was not rated during the period
 		expect(all.scores).toEqual([{ score: 85, count: 1 }]);
-		expect(all.genres).toEqual([{ name: 'Drame', count: 1 }]);
+		expect(all.genres).toEqual([{ name: 'drama', count: 1 }]);
 		expect(stats.calendar['2026-11-10'].posters.map((p) => p.mediaId).sort()).toEqual(
 			[film, manga].sort()
 		);
 		expect(stats.hours.reduce((a, b) => a + b, 0)).toBe(2); // undated and year-only left out
+
+		// Finished without a date: counted, and listed to be dated
+		expect(await countUndated(db, userId)).toEqual({ undated: 1, finished: 1 });
+		expect(await countUndated(db, userId, ['manga'])).toEqual({ undated: 0, finished: 0 });
+		expect((await listEntries(db, userId, { undated: true })).map((e) => e.mediaId)).toEqual([
+			film
+		]);
 
 		const mangaOnly = await userStats(
 			db,

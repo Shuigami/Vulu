@@ -1,4 +1,5 @@
 // Library entries: current state in library_entries, history in activity_events (docs/v1-spec.md).
+import { GENRE_KEYS, namesOfGenre } from '../genres';
 import { titleSql } from './titles';
 import { randomUUID } from 'node:crypto';
 import {
@@ -185,6 +186,13 @@ export function completionDate(
 		return day(`${value}-01-01`, 'year');
 	return null;
 }
+
+/**
+ * A work added as already seen was most likely seen long ago when it has been out for more than a
+ * year: its completion is then undated instead of today's.
+ */
+export const seenLongAgo = (release: string | null, today: string) =>
+	release !== null && release < `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
 
 /** The journal timestamp of a completion: midday UTC (the same day in Paris), or now when today. */
 function completionMoment(e: CompletionDate, today: string): Dated {
@@ -828,6 +836,9 @@ export type LibraryLength = keyof typeof LIBRARY_LENGTHS;
 /** Library filters on the work itself. */
 export type WorkFilters = {
 	type?: MediaType;
+	/** Several types (the stats page); none: all. */
+	types?: MediaType[];
+	/** A key of `genres.ts`, or a provider's name for one it does not know. */
 	genre?: string;
 	length?: LibraryLength;
 	/** First year of a decade: 1990 for the 90s. */
@@ -836,11 +847,17 @@ export type WorkFilters = {
 const releaseYear = sql<number>`extract(year from ${media.startDate})::int`;
 const decadeOf = sql<number>`(${releaseYear} / 10 * 10)`;
 
-function ofWork({ type, genre, length, decade }: WorkFilters) {
+function ofWork({ type, types, genre, length, decade }: WorkFilters) {
 	const [min, max] = length ? LIBRARY_LENGTHS[length] : [null, null];
 	return and(
 		type ? eq(media.type, type) : undefined,
-		genre ? sql`${media.extra} -> 'genres' ? ${genre}` : undefined,
+		types?.length ? inArray(media.type, types) : undefined,
+		genre
+			? sql`${media.extra} -> 'genres' ?| array[${sql.join(
+					namesOfGenre(genre).map((n) => sql`${n}`),
+					sql`, `
+				)}]::text[]`
+			: undefined,
 		min !== null ? gte(media.runtimeMinutes, min) : undefined,
 		max !== null ? lt(media.runtimeMinutes, max) : undefined,
 		decade !== undefined ? sql`${decadeOf} = ${decade}` : undefined
@@ -896,6 +913,31 @@ export async function countByStatus(
 /** Finished without a score: what "Rate one by one" goes through. */
 const unratedEntry = and(eq(libraryEntries.status, 'completed'), isNull(libraryEntries.score));
 
+/** Finished without a known date: out of the stats of a period. */
+const undatedEntry = and(
+	eq(libraryEntries.status, 'completed'),
+	sql`(${libraryEntries.completedOn} is null or ${libraryEntries.completedPrecision} = 'unknown')`
+);
+
+/** How many of the user's finished works have no date, and how many are finished in all. */
+export async function countUndated(db: Db, userId: string, types?: MediaType[]) {
+	const [row] = await db
+		.select({
+			undated: sql<number>`(count(*) filter (where ${undatedEntry}))::int`,
+			finished: sql<number>`count(*)::int`
+		})
+		.from(libraryEntries)
+		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+		.where(
+			and(
+				eq(libraryEntries.userId, userId),
+				eq(libraryEntries.status, 'completed'),
+				ofWork({ types })
+			)
+		);
+	return row;
+}
+
 export async function countUnrated(db: Db, userId: string, type?: MediaType) {
 	const [row] = await db
 		.select({ count: sql<number>`count(*)::int` })
@@ -921,8 +963,13 @@ export async function countNotInterested(db: Db, userId: string) {
 export const entryPosterSql = sql<string | null>`coalesce(${libraryEntries.coverUrl},
 	${libraryEntries.edition} ->> 'cover', ${media.posterUrl})`;
 
-// Genres come from the provider, kept in media.extra (the genres tables are not filled)
-export const mediaGenreNames = sql`lateral jsonb_array_elements_text(coalesce(${media.extra} -> 'genres', '[]')) as g(name)`;
+// Genres come from the provider, kept in media.extra (the genres tables are not filled). Each
+// provider's names become the keys of `genres.ts`, one row per genre of the work.
+export const mediaGenreNames = sql`lateral (
+	select distinct coalesce(k.key, n.name) as name
+	from jsonb_array_elements_text(coalesce(${media.extra} -> 'genres', '[]')) as n(name)
+	left join lateral jsonb_array_elements_text(${JSON.stringify(GENRE_KEYS)}::jsonb -> n.name) as k(key) on true
+) as g`;
 
 /** The chapters of a book: those of the reader's EPUB, else of its table of contents. */
 export const chapterCountSql = sql<number | null>`coalesce(
@@ -949,6 +996,8 @@ export function listEntries(
 		favorite?: boolean;
 		/** Finished without a score. */
 		unrated?: boolean;
+		/** Finished without a known date. */
+		undated?: boolean;
 		/** true: only works muted as "not interested" (#140); false: leaves them out. */
 		notInterested?: boolean;
 		q?: string;
@@ -980,6 +1029,7 @@ export function listEntries(
 			pages: sql<number | null>`case when ${media.type} = 'book' then coalesce(
 				(${libraryEntries.edition} ->> 'pages')::int, ${media.totalUnits}) end`,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
+			startDate: media.startDate,
 			total: sql<number>`(count(*) over ())::int`
 		})
 		.from(libraryEntries)
@@ -991,6 +1041,7 @@ export function listEntries(
 				filters.status ? eq(libraryEntries.status, filters.status) : undefined,
 				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined,
 				filters.unrated ? unratedEntry : undefined,
+				filters.undated ? undatedEntry : undefined,
 				filters.notInterested !== undefined
 					? eq(libraryEntries.notInterested, filters.notInterested)
 					: undefined,
