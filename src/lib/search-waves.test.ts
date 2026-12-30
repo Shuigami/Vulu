@@ -32,6 +32,20 @@ describe('the few provider results suggested', () => {
 		expect(bestOf('breaking ba', list, 3).map((x) => x.title)).toEqual(['Breaking Bad']);
 	});
 
+	it('puts the known work first, whatever its title in French', () => {
+		const list = [
+			r('The Wire'),
+			{ ...r('Zone hostile', 5000), originalTitle: 'Outside the Wire' },
+			{ ...r('Sur écoute', 2500), originalTitle: 'The Wire' },
+			{ ...r('Autre chose'), originalTitle: 'The Wire' }
+		];
+		expect(bestOf('the wire', list, 3).map((x) => x.title)).toEqual([
+			'Sur écoute',
+			'Zone hostile',
+			'The Wire'
+		]);
+	});
+
 	it('falls back on the provider’s first ones', () => {
 		expect(bestOf('chihiro', [r('A'), r('B'), r('C')], 2).map((x) => x.title)).toEqual(['A', 'B']);
 	});

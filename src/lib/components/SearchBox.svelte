@@ -36,6 +36,8 @@
 		year: number | null;
 		/** The member's status for it, when it is in their library. */
 		status: EntryStatus | null;
+		/** A provider result's place among those of its wave (`suggestionRank`). */
+		rank?: number;
 	};
 	const keyOf = (s: Suggestion) => (s.id === null ? `${s.provider}:${s.externalId}` : String(s.id));
 
@@ -60,6 +62,7 @@
 	/** The types whose provider has not answered yet. */
 	let waiting = $state<MediaType[]>([]);
 	const ROWS = 7;
+	const PER_WAVE = 4;
 	const suggestions = $derived([...local, ...remote].slice(0, ROWS));
 	let open = $state(false);
 	let focused = $state(false);
@@ -119,7 +122,8 @@
 									wave.types.map((from) => ask({ from }).catch(() => []))
 								);
 								if (signal.aborted) return;
-								remote = [...(i ? remote : []), ...answers.flat()];
+								const found = answers.flat().sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0));
+								remote = [...(i ? remote : []), ...found.slice(0, PER_WAVE)];
 								waiting = waiting.filter((t) => !wave.types.includes(t));
 							},
 							Math.max(0, wave.after - (performance.now() - typed))

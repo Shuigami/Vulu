@@ -1903,7 +1903,7 @@ test('the search box offers the full search at once, then what the providers kno
 	page
 }) => {
 	const user = await signUp(page);
-	const title = `Breaking test ${unique()}`;
+	const title = `${unique()}${unique()}`;
 	const id = await seedMedia('tv', title, 5);
 	// No worker here: the provider's answer is played, a work of the catalogue under its own id
 	await page.route(/\/search\/suggest\?.*from=/, (route) => {
@@ -1947,5 +1947,5 @@ test('the search box offers the full search at once, then what the providers kno
 	await expect.poll(async () => (await entryOf(user.id, id))?.status).toBe('completed');
 	await expect(everywhere).toBeVisible();
 	await box.press('Enter');
-	await expect(page).toHaveURL(/\/search\?q=Breaking/);
+	await expect(page).toHaveURL(`/search?q=${title}`);
 });

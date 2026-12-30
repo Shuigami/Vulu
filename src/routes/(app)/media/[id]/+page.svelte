@@ -2060,9 +2060,6 @@
 					>
 						{work.overview}
 					</p>
-					{#if data.synopsisNote}
-						<p class="-mt-1 text-[13px] text-muted">{m.media.synopsisNote[data.synopsisNote]}</p>
-					{/if}
 					{#if work.overview.length > 400}
 						<button
 							type="button"
@@ -2072,6 +2069,9 @@
 							onclick={() => (expanded = !expanded)}
 							>{expanded ? m.media.less : m.media.more}</button
 						>
+					{/if}
+					{#if data.synopsisNote}
+						<p class="-mt-1 text-[13px] text-muted">{m.media.synopsisNote[data.synopsisNote]}</p>
 					{/if}
 				</section>
 			{/if}

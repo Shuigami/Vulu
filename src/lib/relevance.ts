@@ -115,17 +115,29 @@ function inOrder<T extends { posterUrl?: string | null }>(group: { item: T; numb
 }
 
 /**
- * The few provider results worth suggesting while typing: those whose title answers the query or
- * that many people know, best first; when none does, the provider's first ones.
+ * The few provider results worth suggesting while typing: works many people know first, then
+ * those whose title (or original title: "The Wire" is "Sur écoute" in French) answers the query,
+ * best first; when none does, the provider's first ones.
  */
 export function bestOf<
 	T extends {
 		title: string;
+		originalTitle?: string | null;
 		posterUrl?: string | null;
 		provider?: string | null;
 		votes?: number;
 	}
 >(query: string, items: T[], n: number) {
-	const good = items.filter((r) => relevance(query, r.title) > 0 || isWellKnown(r));
-	return byRelevance(query, good.length ? good : items).slice(0, n);
+	const good = items.filter((r) => suggestionRank(query, r) > 0);
+	return byRelevance(query, good.length ? good : items)
+		.sort((a, b) => suggestionRank(query, b) - suggestionRank(query, a))
+		.slice(0, n);
 }
+
+/** Known works before the others, then how well the title, original or not, answers (0: not at all). */
+export const suggestionRank = (
+	query: string,
+	r: { title: string; originalTitle?: string | null; provider?: string | null; votes?: number }
+) =>
+	(isWellKnown(r) ? 10 : 0) +
+	Math.max(relevance(query, r.title), relevance(query, r.originalTitle ?? ''));

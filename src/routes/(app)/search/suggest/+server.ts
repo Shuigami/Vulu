@@ -4,7 +4,7 @@ import { db, getBoss } from '#lib/server/app.ts';
 import { libraryEntries } from '#lib/server/db/schema.ts';
 import { searchMedia, searchProviderType } from '#lib/server/search.ts';
 import { isMediaType } from '#lib/labels.ts';
-import { bestOf } from '#lib/relevance.ts';
+import { bestOf, suggestionRank } from '#lib/relevance.ts';
 import type { RequestHandler } from './$types';
 
 /** Provider results suggested per type. */
@@ -27,18 +27,18 @@ export const GET: RequestHandler = async ({ url, locals, request }) => {
 			)
 			.catch(() => ({ results: [] }));
 		return json(
-			bestOf(q, results, PER_TYPE).map(
-				({ provider, externalId, type, title, posterUrl, year }) => ({
-					id: null,
-					provider,
-					externalId,
-					type,
-					title,
-					posterUrl,
-					year,
-					status: null
-				})
-			)
+			bestOf(q, results, PER_TYPE).map((r) => ({
+				id: null,
+				provider: r.provider,
+				externalId: r.externalId,
+				type: r.type,
+				title: r.title,
+				posterUrl: r.posterUrl,
+				year: r.year,
+				status: null,
+				/** To place it among the other types' results. */
+				rank: suggestionRank(q, r)
+			}))
 		);
 	}
 
