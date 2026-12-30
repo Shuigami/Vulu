@@ -4,7 +4,7 @@
 // dragged down from there it shrinks back first.
 
 /** Drags starting on these keep their own behaviour (typing, the stars, sliders). */
-const IGNORED = 'input, textarea, select, [data-no-swipe]';
+const IGNORED = 'input:not([data-haptic-overlay]), textarea, select, [data-no-swipe]';
 /** Phones only: wider screens show a centred dialog (md breakpoint). */
 const PHONE = '(max-width: 767.98px)';
 const CLOSE_PX = 90;

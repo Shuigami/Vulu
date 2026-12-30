@@ -372,6 +372,30 @@ test.describe('on iOS', () => {
 		expect(saves).toEqual(['?/remove']);
 	});
 
+	test('a finger on a button scrolls the page: it is a haptic switch only for a tap', async ({
+		page
+	}) => {
+		const user = await signUp(page);
+		const run = unique();
+		for (const n of ['One', 'Two'])
+			await seedPlanned(user.id, await seedMedia('movie', `E2E ${n} ${run}`, 1));
+		await page.goto('/lists');
+		await page.locator('input[name=name]').fill('E2E switches');
+		await page.getByRole('button', { name: 'Create' }).click();
+		const poster = page.getByRole('button', { name: `E2E One ${run}`, exact: true });
+		const overlay = poster.locator('[data-haptic-overlay]');
+		await expect(overlay).toBeAttached();
+		// iOS keeps for a switch any finger landing on it: none may be waiting under a button
+		await expect(page.locator('button [switch]')).toHaveCount(0);
+		await overlay.evaluate((el) =>
+			el.addEventListener('click', () => (el.dataset.ticked = String(el.hasAttribute('switch'))))
+		);
+		await poster.click();
+		await expect(overlay).toHaveAttribute('data-ticked', 'true');
+		await expect(poster).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('button [switch]')).toHaveCount(0);
+	});
+
 	test('"Rate it" on the notice opens the rating sheet', async ({ page }) => {
 		const user = await signUp(page);
 		const title = `Book ${unique()}`;
@@ -2031,4 +2055,63 @@ test('what is typed before the page is ready is kept when signing up', async ({ 
 	await expect(page.locator('input[name=password]')).toHaveValue('e2e-password-123');
 	await expect(page.getByText('Available.')).toBeVisible();
 	await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+});
+
+test.describe('on a touch screen', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
+
+	test('every page scrolls with a finger landing on anything, buttons included', async ({
+		page
+	}) => {
+		test.setTimeout(60_000);
+		const user = await signUp(page);
+		const run = unique();
+		const show = await seedMedia('tv', `E2E Scroll ${run}`, 8, 22);
+		await seedEpisodes(show, 8);
+		await seedInProgress(user.id, show);
+		await seedPlanned(user.id, await seedMedia('movie', `E2E Scroll film ${run}`, 1));
+		await page.goto('/lists');
+		await page.locator('input[name=name]').fill('E2E scroll');
+		await page.getByRole('button', { name: 'Create' }).click();
+		await expect(page).toHaveURL(/\/lists\/\d+/);
+		const list = new URL(page.url()).pathname;
+		for (const path of [
+			list,
+			'/',
+			'/lists',
+			'/library',
+			'/library?view=list',
+			`/media/${show}`,
+			'/search?q=E2E',
+			'/calendar',
+			'/stats',
+			'/history',
+			'/activity',
+			'/notifications',
+			'/import',
+			'/integrations',
+			'/settings',
+			'/settings/profile',
+			'/settings/tracking',
+			`/u/${user.username}`
+		]) {
+			await page.goto(path);
+			// What stops a vertical scroll: a `touch-action` without it, between the element and the
+			// page. Kept on purpose: the grip that moves a work in a ranked list
+			const stuck = await page.evaluate(() => {
+				const free = (el: Element) => {
+					const action = getComputedStyle(el).touchAction;
+					return /auto|manipulation|pan-y/.test(action);
+				};
+				return [...document.querySelectorAll('main *, header *, nav *')]
+					.filter((el) => el.getClientRects().length && !el.closest('dialog, svg'))
+					.filter((el) => {
+						for (let at: Element | null = el; at; at = at.parentElement) if (!free(at)) return true;
+						return false;
+					})
+					.map((el) => el.outerHTML.slice(0, 120));
+			});
+			expect(stuck, path).toEqual([]);
+		}
+	});
 });

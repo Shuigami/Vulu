@@ -18,7 +18,8 @@ export type SwipeOptions = {
 };
 
 /** Gestures starting on these keep their own behaviour. */
-const IGNORED = 'input, textarea, select, [contenteditable], [data-no-swipe]';
+const IGNORED =
+	'input:not([data-haptic-overlay]), textarea, select, [contenteditable], [data-no-swipe]';
 /** Room left to the system edge gestures (iOS back, Android back). */
 const EDGE = 24;
 /** Pixels before the gesture's direction is decided. */

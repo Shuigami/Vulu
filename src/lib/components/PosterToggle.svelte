@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { haptic } from '#lib/haptics.ts';
 	import type { MediaType } from '#lib/labels.ts';
 	import Poster from './Poster.svelte';
 
@@ -17,15 +16,11 @@
 
 <button
 	type="button"
-	data-no-haptic
 	aria-pressed={on}
 	aria-label={work.title}
 	title={work.title}
 	class="relative block w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-	onclick={() => {
-		haptic('tap');
-		ontoggle();
-	}}
+	onclick={ontoggle}
 >
 	<Poster src={work.posterUrl} title={work.title} type={work.type} class="w-full rounded-xl" />
 	{#if on}

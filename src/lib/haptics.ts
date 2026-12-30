@@ -1,8 +1,8 @@
 // Haptic feedback on phones, without a library. Android: the Vibration API. iOS Safari has no
 // vibrate(), but toggling a `<input type="checkbox" switch>` plays the system tick. Since iOS 26.5
 // only a real tap on the switch does (a scripted click no longer ticks), so every button carries
-// an invisible switch over its whole box: the tap lands on it, ticks, and is passed on to the
-// button. Can be turned off per device in /settings.
+// an invisible checkbox over its whole box, a switch just for the tap: it lands there, ticks, and
+// is passed on to the button. Can be turned off per device in /settings.
 
 export type Haptic = 'tap' | 'success' | 'error';
 
@@ -91,28 +91,33 @@ export function haptic(kind: Haptic = 'tap', doc: Document = document) {
 }
 
 /**
- * iOS: an invisible switch over the whole button. The real tap toggles it (the tick), then it
+ * iOS: an invisible checkbox over the whole button. The real tap toggles it (the tick), then it
  * stops that click and clicks the button instead, so forms and handlers run once as usual.
+ *
+ * It is only a switch from `mouseup` to the click: WebKit keeps for a switch any finger landing on
+ * it, so the page would not scroll from a button. A scroll never sends a `mouseup`.
  */
 function attachSwitch(button: HTMLButtonElement) {
 	// data-stretched: its ::after covers a whole card, which a relative position would shrink.
-	// data-no-haptic: rows of a scrolling list. iOS takes a finger moving on a switch for a drag
-	// of the switch, never for a scroll: the list would not move, and the row under the finger
-	// would be chosen when it lifts.
+	// data-no-haptic: buttons without a tick, or with their own.
 	if (
 		button.querySelector(`:scope > [${OVERLAY}]`) ||
-		button.matches('[data-stretched], [data-no-haptic] button')
+		button.matches('[data-stretched], [data-no-haptic], [data-no-haptic] button')
 	)
 		return;
 	const doc = button.ownerDocument;
 	const sw = doc.createElement('input');
 	sw.type = 'checkbox';
-	sw.setAttribute('switch', '');
 	sw.setAttribute(OVERLAY, '');
 	sw.setAttribute('aria-hidden', 'true');
 	sw.tabIndex = -1;
 	sw.style.cssText =
 		'position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:inherit;-webkit-appearance:none;appearance:none';
+	sw.addEventListener('mouseup', () => {
+		sw.setAttribute('switch', '');
+		// The click follows in the same task
+		setTimeout(() => sw.removeAttribute('switch'));
+	});
 	sw.addEventListener('click', (e) => {
 		e.stopPropagation();
 		if (button.disabled) return;
