@@ -9,6 +9,7 @@ import {
 	applyChange,
 	changeStatus,
 	completionDate,
+	seenLongAgo,
 	bulkStatus,
 	clearJournal,
 	deleteEvents,
@@ -282,6 +283,14 @@ describe('catching up (seen before)', () => {
 describe('completion dates (#102)', () => {
 	const movie = { type: 'movie' as const, totalUnits: null, runtimeMinutes: 125 };
 	const done = entry({ status: 'completed', completedOn: TODAY, startedOn: TODAY });
+
+	it('takes a work out for more than a year for one seen long ago', () => {
+		expect(seenLongAgo('2010-07-21', TODAY)).toBe(true);
+		expect(seenLongAgo('2025-11-07', TODAY)).toBe(true);
+		expect(seenLongAgo('2025-11-08', TODAY)).toBe(false);
+		expect(seenLongAgo('2026-10-01', TODAY)).toBe(false);
+		expect(seenLongAgo(null, TODAY)).toBe(false);
+	});
 
 	it('reads the choices of the date picker', () => {
 		const at = (choice: string, value = '', release: string | null = '2015-12-18') =>

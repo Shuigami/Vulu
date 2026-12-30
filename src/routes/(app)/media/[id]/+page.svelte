@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { slide } from 'svelte/transition';
 	import { blankOnError } from '#lib/img.ts';
 	import Meta from '#lib/components/Meta.svelte';
 	import { tick, untrack } from 'svelte';
@@ -38,10 +39,10 @@
 	import { swipe } from '#lib/swipe.ts';
 	import { rangesOf, seasonLabel, seasonPosition } from '#lib/seasons.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
-	import { editCompletion } from '#lib/completion.svelte.ts';
+	import { completion, editCompletion } from '#lib/completion.svelte.ts';
 	import type { PageProps } from './$types';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
-	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
+	import { askSeenWhen, asksSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating, forgetRating, rating } from '#lib/rating.svelte.ts';
 	import { sheetdrag } from '#lib/sheet.ts';
 	import type { EpisodeToRate } from '#lib/server/episodes.ts';
@@ -726,16 +727,44 @@
 	const rewatching = $derived(
 		!!entry && entry.status !== 'completed' && entry.status !== 'planned' && runs > 0
 	);
+	// Just added as already seen: "When did you watch it?" stands in place of the date for a moment,
+	// on what was assumed (seenLongAgo). It leaves on its own, or once a date is given in the sheet.
+	let whenAsked = $state<number | null>(null);
+	const whenChoice = $derived.by(() => {
+		if (whenAsked !== work.id || entry?.status !== 'completed') return null;
+		if (entry.completedPrecision === 'unknown') return 'unknown';
+		const today = new Date().toISOString().slice(0, 10);
+		return entry.completedPrecision === 'day' && entry.completedOn === today ? 'today' : null;
+	});
+	let whenGroup = $state<HTMLElement>();
+	$effect(() => {
+		// Counted again after each change (a new entry), and once the sheet is closed
+		if (!entry || !whenChoice || completion.target || viewBusy) return;
+		const leave = () => {
+			// Not under a keyboard user's focus
+			if (whenGroup?.querySelector(':focus-visible')) timer = setTimeout(leave, UNDO_MS);
+			else whenAsked = null;
+		};
+		let timer = setTimeout(leave, UNDO_MS);
+		return () => clearTimeout(timer);
+	});
 	let viewBusy = $state(false);
-	async function viewAction(action: string, fields: Record<string, string | number>) {
+	async function viewAction(
+		action: string,
+		fields: Record<string, string | number>,
+		failed = m.views.failed
+	) {
 		viewBusy = true;
 		const res = await postAction(action, fields).catch(() => null);
 		const result = res?.ok ? await res.json() : null;
 		await invalidateAll();
 		viewBusy = false;
 		if (result?.type === 'success') done();
-		else toastError(m.views.failed);
+		else toastError(failed);
 	}
+	const setWhen = (choice: 'unknown' | 'today') =>
+		choice !== whenChoice && viewAction('?/completedDate', { choice }, m.completion.failed);
+	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const removeView = (eventId: number) => viewAction('?/removeView', { eventId });
 	const rewatchNow = () => viewAction('?/rewatch', {});
 	/** Logging a work as finished: its rating is asked on the next page (#123). */
@@ -1172,7 +1201,9 @@
 				method="post"
 				action="?/add"
 				use:enhance={async ({ formData, cancel }) => {
+					const asked = asksSeenWhen(work.type, work.totalUnits);
 					if (data.user && formData.get('status') === 'completed') {
+						if (asked) formData.delete('guessWhen');
 						const when = await askSeenWhen(work.type, work.totalUnits);
 						if (!when) cancel();
 						else if (when.before) formData.set('before', when.before);
@@ -1194,10 +1225,14 @@
 								}
 							);
 						if (result.type === 'success' && added) done();
+						if (!asked && result.type === 'success' && added?.status === 'completed')
+							whenAsked = work.id;
 					};
 				}}
 				class="flex flex-wrap items-center gap-x-4 gap-y-2"
 			>
+				<!-- Out for more than a year: "already seen" is undated (the series dialog asks instead) -->
+				<input type="hidden" name="guessWhen" value="on" />
 				<h2 class="sr-only">{m.quickAdd.addToLibrary}</h2>
 				{#if !data.user}
 					<!-- Signed out: the buttons lead to the login page, say so (after them on wide screens) -->
@@ -1715,7 +1750,36 @@
 				{/if}
 
 				<!-- The details on one quiet line, each part a click away from its editor -->
-				{#if completionLabel || runsLabel || editionLabel}
+				{#if whenChoice}
+					<div
+						bind:this={whenGroup}
+						role="group"
+						aria-labelledby="when-title"
+						class="flex flex-col gap-1.5"
+						out:slide={{ duration: reducedMotion() ? 0 : 200 }}
+					>
+						<span id="when-title" class="text-[13px] font-semibold text-muted"
+							>{m.completion.title(read)}</span
+						>
+						<div class="flex flex-wrap gap-1.5">
+							{#each [['unknown', m.completion.noDate], ['today', m.completion.today]] as const as [choice, label] (choice)}
+								<button
+									type="button"
+									aria-pressed={whenChoice === choice}
+									disabled={viewBusy}
+									class="{whenChoice === choice ? 'chip-on' : 'chip'} cursor-pointer max-sm:px-3"
+									onclick={() => setWhen(choice)}>{label}</button
+								>
+							{/each}
+							<button
+								type="button"
+								class="chip cursor-pointer max-sm:px-3"
+								disabled={viewBusy}
+								onclick={() => editCompletion(dateTarget)}>{m.completion.more}</button
+							>
+						</div>
+					</div>
+				{:else if completionLabel || runsLabel || editionLabel}
 					<div
 						class="-mt-2 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:text-sm"
 					>

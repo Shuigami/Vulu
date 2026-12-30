@@ -267,6 +267,8 @@ export default {
 		unknown: "I don't remember",
 		set: 'Set',
 		other: 'Or another date',
+		noDate: 'No date',
+		more: 'Other…',
 		precision: 'Precision',
 		precisions: { day: 'Day', month: 'Month', year: 'Year' },
 		unknownDate: 'date unknown',

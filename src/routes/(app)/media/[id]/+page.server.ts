@@ -39,7 +39,8 @@ import {
 	rewindJournal,
 	rewindable,
 	updateEntry,
-	type EntryPatch
+	type EntryPatch,
+	seenLongAgo
 } from '#lib/server/library.ts';
 import {
 	addToList,
@@ -335,6 +336,15 @@ export const actions: Actions = {
 		// Added straight as "in progress" or "completed": the usual rules fill in dates and progress
 		if (isEntryStatus(status) && status !== 'planned') {
 			const patch: EntryPatch = { status, seenBefore: form.has('before') };
+			// "Already seen" on the page, where the date shows and can be changed at once
+			if (status === 'completed' && form.has('guessWhen')) {
+				const [work] = await db
+					.select({ release: media.startDate })
+					.from(media)
+					.where(eq(media.id, parseId(params.id, locals.locale)));
+				if (seenLongAgo(work.release, new Date().toISOString().slice(0, 10)))
+					patch.seenBefore = true;
+			}
 			// Quick add sets where the user is; the rules cap it at the total
 			if (status === 'in_progress' && Number.isInteger(progress) && progress > 0)
 				patch.progress = Math.min(progress, 1_000_000);

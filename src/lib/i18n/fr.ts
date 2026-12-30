@@ -247,6 +247,8 @@ const fr: Messages = {
 		unknown: 'Je ne sais plus',
 		set: 'Valider',
 		other: 'Ou une autre date',
+		noDate: 'Sans date',
+		more: 'Autre…',
 		precision: 'Précision',
 		precisions: { day: 'Jour', month: 'Mois', year: 'Année' },
 		unknownDate: 'date inconnue',

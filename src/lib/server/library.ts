@@ -186,6 +186,13 @@ export function completionDate(
 	return null;
 }
 
+/**
+ * A work added as already seen was most likely seen long ago when it has been out for more than a
+ * year: its completion is then undated instead of today's.
+ */
+export const seenLongAgo = (release: string | null, today: string) =>
+	release !== null && release < `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+
 /** The journal timestamp of a completion: midday UTC (the same day in Paris), or now when today. */
 function completionMoment(e: CompletionDate, today: string): Dated {
 	if (e.completedPrecision === 'unknown') return { precision: 'unknown' };

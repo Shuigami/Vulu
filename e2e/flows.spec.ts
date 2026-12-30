@@ -13,6 +13,7 @@ import {
 	seedPoster,
 	seedProgress,
 	seedRankedList,
+	seedRelease,
 	seedStill,
 	signUp,
 	startQueues,
@@ -1598,4 +1599,44 @@ test('an episode picture in the history leaves room for its title and menu', asy
 	const menu = (await row.getByRole('button', { name: 'Options for this row' }).boundingBox())!;
 	expect(menu.x + menu.width).toBeLessThanOrEqual(390);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('a movie added as already seen asks when for a moment, an old one is undated', async ({
+	page
+}) => {
+	await signUp(page);
+	const day = (daysAgo: number) =>
+		new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+	const add = async (release: string) => {
+		const mediaId = await seedMedia('movie', `E2E Movie ${unique()}`, 1, 100);
+		await seedRelease(mediaId, release);
+		await page.goto(`/media/${mediaId}`);
+		await page.getByRole('button', { name: 'Already seen' }).click();
+	};
+	const when = page.getByRole('group', { name: 'When did you watch it?' });
+	const choice = (name: string) => when.getByRole('button', { name, exact: true });
+
+	// Out for years: seen on an unknown day, so nothing counts for today
+	await add('2010-07-21');
+	await expect(choice('No date')).toHaveAttribute('aria-pressed', 'true');
+	// The question leaves on its own; the date stays a tap away
+	await expect(when).toBeHidden({ timeout: 8000 });
+	await expect(page.getByRole('button', { name: 'Watched (date unknown)' })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Watched (date unknown)' })).toBeVisible();
+	await expect(when).toBeHidden();
+
+	// Just out: today, corrected on the spot
+	await add(day(20));
+	await expect(choice('Today')).toHaveAttribute('aria-pressed', 'true');
+	await choice('No date').click();
+	await expect(choice('No date')).toHaveAttribute('aria-pressed', 'true');
+	// Another date: the question waits behind the sheet, then has its answer
+	await choice('Other…').click();
+	const sheet = page.getByRole('dialog', { name: 'When did you watch it?' });
+	await page.waitForTimeout(6500);
+	await expect(when).toBeAttached();
+	await sheet.getByRole('button', { name: 'At release' }).click();
+	await expect(when).toBeHidden();
+	await expect(page.getByRole('button', { name: /^Watched at release/ })).toBeVisible();
 });

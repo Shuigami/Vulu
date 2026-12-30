@@ -56,6 +56,10 @@ export async function seedMedia(
 export const seedPoster = (mediaId: number, posterUrl: string) =>
 	db.update(media).set({ posterUrl }).where(eq(media.id, mediaId));
 
+/** When the work came out (YYYY-MM-DD). */
+export const seedRelease = (mediaId: number, startDate: string) =>
+	db.update(media).set({ startDate }).where(eq(media.id, mediaId));
+
 /** An edition of a book, by an ISBN of its own. */
 export async function seedIsbn(mediaId: number) {
 	const body = `979${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`;
