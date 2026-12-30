@@ -39,7 +39,8 @@ import { latestImport } from '#lib/server/imports/match.ts';
 import { bookChapters } from '#lib/server/books.ts';
 import { feed, feedView } from '#lib/server/social.ts';
 import { popularLists } from '#lib/server/lists.ts';
-import { becauseYouLiked, continueSaga, plannedShelf } from '#lib/server/suggestions.ts';
+import { firstChoice, TONIGHT_SHOWN } from '#lib/tonight.ts';
+import { becauseYouLiked, continueSaga, plannedShelf, SHELF_MIN } from '#lib/server/suggestions.ts';
 import {
 	daysToRelease,
 	RECAP_BANNER_END,
@@ -157,6 +158,17 @@ async function tonightPicks(userId: string) {
 	return sides.watch || sides.read ? sides : null;
 }
 
+/** The planned shelf without the works "Tonight" opens on, just above. */
+function restOfPlanned<T extends { mediaId: number }>(
+	planned: T[],
+	tonight: Awaited<ReturnType<typeof tonightPicks>>
+) {
+	const picks = tonight?.watch ?? tonight?.read;
+	const shown = new Set(picks?.[firstChoice(picks)].slice(0, TONIGHT_SHOWN).map((p) => p.mediaId));
+	const rest = planned.filter((p) => !shown.has(p.mediaId));
+	return rest.length >= SHELF_MIN ? rest : [];
+}
+
 export const load: PageServerLoad = async ({ locals }) => {
 	// Signed-out visitors only get the discovery shelves
 	const userId = locals.user?.id;
@@ -241,7 +253,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			? quiet(boss.then((b) => becauseYouLiked(db, b, userId)))
 			: Promise.resolve(null),
 		saga: userId ? continueSaga(db, boss, userId).map(quiet) : [],
-		planned,
+		planned: restOfPlanned(planned, tonight),
 		// #166: signed out, the providers' popular upcoming works only
 		comingSoon: comingSoon(db, boss, userId ?? null, locals.locale).map(quiet),
 

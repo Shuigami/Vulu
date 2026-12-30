@@ -383,13 +383,11 @@ const fr: Messages = {
 		movie: 'Film',
 		duration: (min: number) =>
 			min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ''}`,
-		plusOne: '+1',
-		plusOneLabel: (title: string) => `+1 épisode pour ${title}`,
 		start: 'Commencer',
 		startLabel: (title: string) => `Commencer ${title}`,
 		seen: 'Vu',
 		seenLabel: (title: string) => `Marquer ${title} comme vu`,
-		nothing: 'Rien dans ta bibliothèque ne tient dans ce temps-là.',
+		nothing: 'Rien dans ta liste ne tient dans ce temps-là.',
 		failed: "Impossible d'enregistrer, réessaie"
 	},
 	celebrate: {

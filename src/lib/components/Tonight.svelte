@@ -3,34 +3,34 @@
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import Poster from './Poster.svelte';
 	import { workmenu, workOf } from '#lib/work-menu.svelte.ts';
-	import { undoable, undoLast } from '#lib/undo.svelte.ts';
+	import { firstChoice, TONIGHT_SHOWN } from '#lib/tonight.ts';
 	import type { TonightPick } from '#lib/server/tonight.ts';
 
 	type Side = 'watch' | 'read';
-	/** "Tonight" (#134): what fits the time available, from the member's library. */
+	/** "Tonight" (#134): what fits the time available, among the member's planned works. */
 	let {
 		picks,
 		pending,
-		onplus,
 		onstatus
 	}: {
 		picks: Record<Side, Record<number, TonightPick[]> | null>;
 		pending: number | null;
-		onplus: (p: TonightPick) => void;
 		onstatus: (p: TonightPick, status: 'in_progress' | 'completed') => void;
 	} = $props();
 	const m = $derived(i18n.m);
-	const SHOWN = 3;
 	let asked = $state<Side>('watch');
 	const side = $derived<Side>(picks[asked] ? asked : asked === 'watch' ? 'read' : 'watch');
 	const both = $derived(!!picks.watch && !!picks.read);
 	const choices = $derived(Object.keys(picks[side] ?? {}).map(Number));
-	let minutes = $state(60);
+	let picked = $state<number | null>(null);
+	const minutes = $derived(picked ?? firstChoice(picks[side] ?? {}));
 	const all = $derived(picks[side]?.[minutes] ?? []);
 	// "Something else": the next three, back to the best ones after the last
 	let turn = $state(0);
-	const turns = $derived(Math.max(1, Math.ceil(all.length / SHOWN)));
-	const shown = $derived(all.slice((turn % turns) * SHOWN, (turn % turns) * SHOWN + SHOWN));
+	const turns = $derived(Math.max(1, Math.ceil(all.length / TONIGHT_SHOWN)));
+	const shown = $derived(
+		all.slice((turn % turns) * TONIGHT_SHOWN, (turn % turns) * TONIGHT_SHOWN + TONIGHT_SHOWN)
+	);
 	const amount = (p: TonightPick) =>
 		p.type === 'movie'
 			? m.tonight.movie
@@ -79,7 +79,7 @@
 							? 'bg-surface text-ink shadow-sm'
 							: 'bg-transparent text-muted hover:text-ink'}"
 						onclick={() => {
-							minutes = n;
+							picked = n;
 							turn = 0;
 						}}>{m.tonight.minutes(n)}</button
 					>
@@ -106,37 +106,7 @@
 							{amount(p)} · {m.tonight.duration(p.minutes)}
 						</span>
 					</div>
-					{#if undoable(p.entryId)}
-						<button
-							type="button"
-							class="relative z-10 btn-ghost"
-							aria-label={m.home.undoLabel(p.title)}
-							onclick={() => undoLast()}>{m.common.undo}</button
-						>
-					{/if}
-					{#if p.unit === 'page' && p.status === 'in_progress'}
-						<!-- The page is typed on the book's own card -->
-					{:else if p.type !== 'movie' && p.status === 'in_progress'}
-						<button
-							type="button"
-							class="relative z-10 btn-accent min-w-14"
-							disabled={pending === p.entryId}
-							aria-busy={pending === p.entryId}
-							aria-label={p.unit
-								? m.home.plusOne(m.unitOne.manga ?? '', p.title)
-								: m.tonight.plusOneLabel(p.title)}
-							onclick={() => onplus(p)}>{m.tonight.plusOne}</button
-						>
-					{:else if p.status === 'planned'}
-						<button
-							type="button"
-							class="relative z-10 btn-ghost"
-							disabled={pending === p.entryId}
-							aria-busy={pending === p.entryId}
-							aria-label={m.tonight.startLabel(p.title)}
-							onclick={() => onstatus(p, 'in_progress')}>{m.tonight.start}</button
-						>
-					{:else}
+					{#if p.type === 'movie'}
 						<button
 							type="button"
 							class="relative z-10 btn-ghost"
@@ -144,6 +114,15 @@
 							aria-busy={pending === p.entryId}
 							aria-label={m.tonight.seenLabel(p.title)}
 							onclick={() => onstatus(p, 'completed')}>{m.tonight.seen}</button
+						>
+					{:else}
+						<button
+							type="button"
+							class="relative z-10 btn-ghost"
+							disabled={pending === p.entryId}
+							aria-busy={pending === p.entryId}
+							aria-label={m.tonight.startLabel(p.title)}
+							onclick={() => onstatus(p, 'in_progress')}>{m.tonight.start}</button
 						>
 					{/if}
 				</li>
