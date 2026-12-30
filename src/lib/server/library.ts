@@ -835,6 +835,8 @@ export type LibraryLength = keyof typeof LIBRARY_LENGTHS;
 /** Library filters on the work itself. */
 export type WorkFilters = {
 	type?: MediaType;
+	/** Several types (the stats page); none: all. */
+	types?: MediaType[];
 	genre?: string;
 	length?: LibraryLength;
 	/** First year of a decade: 1990 for the 90s. */
@@ -843,10 +845,11 @@ export type WorkFilters = {
 const releaseYear = sql<number>`extract(year from ${media.startDate})::int`;
 const decadeOf = sql<number>`(${releaseYear} / 10 * 10)`;
 
-function ofWork({ type, genre, length, decade }: WorkFilters) {
+function ofWork({ type, types, genre, length, decade }: WorkFilters) {
 	const [min, max] = length ? LIBRARY_LENGTHS[length] : [null, null];
 	return and(
 		type ? eq(media.type, type) : undefined,
+		types?.length ? inArray(media.type, types) : undefined,
 		genre ? sql`${media.extra} -> 'genres' ? ${genre}` : undefined,
 		min !== null ? gte(media.runtimeMinutes, min) : undefined,
 		max !== null ? lt(media.runtimeMinutes, max) : undefined,
@@ -903,6 +906,31 @@ export async function countByStatus(
 /** Finished without a score: what "Rate one by one" goes through. */
 const unratedEntry = and(eq(libraryEntries.status, 'completed'), isNull(libraryEntries.score));
 
+/** Finished without a known date: out of the stats of a period. */
+const undatedEntry = and(
+	eq(libraryEntries.status, 'completed'),
+	sql`(${libraryEntries.completedOn} is null or ${libraryEntries.completedPrecision} = 'unknown')`
+);
+
+/** How many of the user's finished works have no date, and how many are finished in all. */
+export async function countUndated(db: Db, userId: string, types?: MediaType[]) {
+	const [row] = await db
+		.select({
+			undated: sql<number>`(count(*) filter (where ${undatedEntry}))::int`,
+			finished: sql<number>`count(*)::int`
+		})
+		.from(libraryEntries)
+		.innerJoin(media, eq(media.id, libraryEntries.mediaId))
+		.where(
+			and(
+				eq(libraryEntries.userId, userId),
+				eq(libraryEntries.status, 'completed'),
+				ofWork({ types })
+			)
+		);
+	return row;
+}
+
 export async function countUnrated(db: Db, userId: string, type?: MediaType) {
 	const [row] = await db
 		.select({ count: sql<number>`count(*)::int` })
@@ -956,6 +984,8 @@ export function listEntries(
 		favorite?: boolean;
 		/** Finished without a score. */
 		unrated?: boolean;
+		/** Finished without a known date. */
+		undated?: boolean;
 		/** true: only works muted as "not interested" (#140); false: leaves them out. */
 		notInterested?: boolean;
 		q?: string;
@@ -987,6 +1017,7 @@ export function listEntries(
 			pages: sql<number | null>`case when ${media.type} = 'book' then coalesce(
 				(${libraryEntries.edition} ->> 'pages')::int, ${media.totalUnits}) end`,
 			year: sql<number | null>`extract(year from ${media.startDate})::int`,
+			startDate: media.startDate,
 			total: sql<number>`(count(*) over ())::int`
 		})
 		.from(libraryEntries)
@@ -998,6 +1029,7 @@ export function listEntries(
 				filters.status ? eq(libraryEntries.status, filters.status) : undefined,
 				filters.favorite ? eq(libraryEntries.isFavorite, true) : undefined,
 				filters.unrated ? unratedEntry : undefined,
+				filters.undated ? undatedEntry : undefined,
 				filters.notInterested !== undefined
 					? eq(libraryEntries.notInterested, filters.notInterested)
 					: undefined,
