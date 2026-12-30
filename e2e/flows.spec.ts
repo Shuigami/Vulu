@@ -13,6 +13,7 @@ import {
 	seedPoster,
 	seedProgress,
 	seedRankedList,
+	seedStill,
 	signUp,
 	startQueues,
 	unique
@@ -1579,4 +1580,22 @@ test('a placeholder the page has overtaken does not stay on screen', async ({ pa
 	await expect(heading).toBeVisible();
 	await page.goBack();
 	await expect(page.locator(`main a[href="/media/${mediaId}"]`).first()).toBeVisible();
+});
+
+test('an episode picture in the history leaves room for its title and menu', async ({ page }) => {
+	const user = await signUp(page);
+	const title = `E2E Show ${unique()}`;
+	const mediaId = await seedMedia('tv', title, 3);
+	const [first] = await seedEpisodes(mediaId, 3);
+	await seedStill(first, '/icons/icon-512.png');
+	await seedProgress(user.id, await seedInProgress(user.id, mediaId), 1);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/history');
+	const row = page.getByRole('listitem').filter({ hasText: title });
+	expect((await row.locator('img').boundingBox())!.width).toBe(96);
+	const label = (await row.getByText('S1E1 · Episode 1').boundingBox())!;
+	expect(label.width).toBeGreaterThan(150);
+	const menu = (await row.getByRole('button', { name: 'Options for this row' }).boundingBox())!;
+	expect(menu.x + menu.width).toBeLessThanOrEqual(390);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

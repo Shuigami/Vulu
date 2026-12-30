@@ -110,6 +110,10 @@ export async function seedEpisodes(mediaId: number, count: number, daysAgo = 30)
 	return rows.map((r) => r.id);
 }
 
+/** An episode's picture. */
+export const seedStill = (episodeId: number, stillUrl: string) =>
+	db.update(episodes).set({ stillUrl }).where(eq(episodes.id, episodeId));
+
 /** Someone's page as the worker stores it: `count` works not out yet. */
 const person = (provider: 'tmdb' | 'openlibrary', title: string, count: number) => ({
 	name: title,
