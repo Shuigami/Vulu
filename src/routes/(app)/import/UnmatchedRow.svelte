@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import Poster from '#lib/components/Poster.svelte';
 	import { edgefade } from '#lib/edgefade.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { toScale, type EntryStatus, type MediaType } from '#lib/labels.ts';
 	import { done, postAction, toastError } from '#lib/toast.svelte.ts';
@@ -88,9 +89,9 @@
 		<p class="min-w-0">
 			<span class="font-semibold text-ink">{row.label}</span>
 			<span class="block text-[13px] text-muted">
-				{m.type[row.type]}{row.status ? ` · ${m.status[row.status]}` : ''}{row.score !== null
-					? ` · ★ ${toScale(row.score, scale)}/${scale}`
-					: ''}
+				{m.type[row.type]}{row.status
+					? ` · ${statusName(m, row.status, row.type)}`
+					: ''}{row.score !== null ? ` · ★ ${toScale(row.score, scale)}/${scale}` : ''}
 			</span>
 		</p>
 		<button

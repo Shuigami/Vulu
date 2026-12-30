@@ -3,6 +3,7 @@
 	import { deserialize } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { flushSync } from 'svelte';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { askSeenWhen } from '#lib/seen-when.svelte.ts';
 	import { askRating } from '#lib/rating.svelte.ts';
@@ -83,7 +84,7 @@
 			{
 				key: `done-${e.id}`,
 				group: m.palette.actions,
-				label: m.palette.complete(e.title),
+				label: m.palette.complete(e.title, statusName(m, 'completed', e.type)),
 				run: () => act(e, 'status', { status: 'completed' })
 			}
 		]),

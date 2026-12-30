@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptedLocale } from './index';
+import { acceptedLocale, messages, statusName } from './index';
 
 describe('language of a first visit', () => {
 	it('takes the browser’s preferred language among those of the interface', () => {
@@ -17,5 +17,19 @@ describe('language of a first visit', () => {
 		expect(acceptedLocale(null)).toBe('en');
 		expect(acceptedLocale('*')).toBe('en');
 		expect(acceptedLocale('ja, frr;q=0.9')).toBe('en');
+	});
+});
+
+describe('one name per status, by type', () => {
+	it('says seen for what is watched, read for what is read', () => {
+		const fr = messages('fr');
+		expect(statusName(fr, 'planned', 'movie')).toBe('À voir');
+		expect(statusName(fr, 'planned', 'book')).toBe('À lire');
+		expect(statusName(fr, 'completed', 'tv')).toBe('Vu');
+		expect(statusName(fr, 'completed', 'manga')).toBe('Lu');
+		expect(statusName(fr, 'in_progress', 'book')).toBe('En cours');
+		// Types mixed: the names of what is watched
+		expect(statusName(fr, 'completed')).toBe('Vu');
+		expect(statusName(messages('en'), 'completed', 'book')).toBe('Read');
 	});
 });

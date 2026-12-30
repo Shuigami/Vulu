@@ -39,9 +39,9 @@ export const intlLocale: Record<Locale, string> = { en: 'en-GB', fr: 'fr-FR' };
 export const localeName: Record<Locale, string> = { en: 'English', fr: 'Français' };
 
 /**
- * A status's name for a work of one media type: "Plan to read" for manga and books.
- * Without a type (lists mixing every type) the neutral name of `m.status`.
+ * A status's name, the only one shown for it: "To read" and "Read" for manga and books. Without
+ * a type (lists mixing every type) the names of what is watched.
  */
 export const statusName = (m: Messages, status: string, type?: string | null): string =>
-	(status === 'planned' && type && m.statusPlanned[type]) ||
+	((type === 'manga' || type === 'book') && m.statusRead[status]) ||
 	m.status[status as keyof Messages['status']];

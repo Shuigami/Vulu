@@ -8,6 +8,7 @@
 	import { haptic } from '#lib/haptics.ts';
 	import { motion } from '#lib/motion.ts';
 	import { isMediaType } from '#lib/labels.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import type { QuickCard } from '#lib/server/quickstart.ts';
 	import { bottombar } from '#lib/bottombar.ts';
@@ -200,7 +201,7 @@
 	{#if !rate}<p class="-mt-2 text-[13px] text-muted">{m.quickStart.intro}</p>{/if}
 
 	{#if card}
-		{@const seenLabel = read(card) ? m.quickStart.read : m.quickStart.seen}
+		{@const seenLabel = statusName(m, 'completed', card.type)}
 		{#key card.key}
 			<article
 				aria-label={card.title}
@@ -236,9 +237,9 @@
 						>{hint === 'seen'
 							? seenLabel
 							: hint === 'want'
-								? m.quickStart.want
+								? statusName(m, 'planned', card.type)
 								: hint === 'current'
-									? m.quickStart.current
+									? m.status.in_progress
 									: m.quickStart.notSeen}</span
 					>
 				{/if}
@@ -287,11 +288,11 @@
 						>{m.quickStart.notSeen}</button
 					>
 					<button type="button" class="btn-ghost min-h-12" onclick={() => choose('want')}
-						>{m.quickStart.want}</button
+						>{statusName(m, 'planned', card.type)}</button
 					>
 					{#if card.type !== 'movie'}
 						<button type="button" class="btn-ghost min-h-12" onclick={() => choose('current')}
-							>{m.quickStart.current}</button
+							>{m.status.in_progress}</button
 						>
 					{/if}
 					<button type="button" class="btn-accent min-h-12" onclick={() => choose('seen')}

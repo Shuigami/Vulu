@@ -63,7 +63,13 @@ describe('viewing history (#175)', () => {
 			ev(film.id, 'completed', '2026-12-10T20:00:00Z'),
 			ev(film.id, 'rated', '2026-12-10T20:05:00Z', { amount: 80 }),
 			ev(film.id, 'completed', '2026-12-16T20:00:00Z'),
-			ev(film.id, 'completed', '2026-11-01T12:00:00Z', { precision: 'unknown', source: 'import' })
+			ev(film.id, 'completed', '2026-11-01T12:00:00Z', {
+				precision: 'unknown',
+				source: 'import',
+				dedupKey: `import:letterboxd:${film.id}:completed`
+			}),
+			// The quick start logs as an import too (feeds leave it out), but nothing was imported
+			ev(other.id, 'completed', '2026-10-01T12:00:00Z', { precision: 'unknown', source: 'import' })
 		]);
 
 		const { rows, next } = await history(db, user.id, all, null, NOW);
@@ -76,10 +82,13 @@ describe('viewing history (#175)', () => {
 			['Show', 'episode', '2026-12-17', 2, null, null],
 			['Film', 'completed', '2026-12-16', null, 3, null],
 			['Film', 'completed', '2026-12-10', null, 2, 80],
-			['Film', 'completed', null, null, 1, null]
+			['Film', 'completed', null, null, 1, null],
+			['Other', 'completed', null, null, 1, null]
 		]);
 		expect(rows[0].toEpisode).toMatchObject({ number: 3, title: 'Ep 3' });
 		expect([rows[2].fromEpisode?.number, rows[2].toEpisode?.number]).toEqual([1, 2]);
+
+		expect(rows.filter((r) => r.imported).map((r) => r.title.split(' ')[0])).toEqual(['Film']);
 
 		// Filters: type, a day from the stats calendar, a title, imports left out
 		const only = (q: string) =>
@@ -87,16 +96,17 @@ describe('viewing history (#175)', () => {
 				h.rows.map((r) => r.title.split(' ')[0])
 			);
 		expect(await only('type=movie&imports=0')).toEqual(['Film', 'Film']);
+		expect(await only('type=tv&imports=0&q=other')).toEqual(['Other', 'Other']);
 		expect(await only('jour=2026-12-10')).toEqual(['Film']);
-		expect(await only(`q=other ${run}`)).toEqual(['Other']);
+		expect(await only(`q=other ${run}`)).toEqual(['Other', 'Other']);
 		expect(await only('period=4w')).toEqual(['Show', 'Other', 'Show', 'Film', 'Film']);
 
 		// Keyset pages: the cursor goes on from the last event read
 		const first = await history(db, user.id, all, null, NOW);
 		const cursor = parseCursor('0.2026-12-16T20:00:00.000Z.' + Number.MAX_SAFE_INTEGER);
-		expect(first.rows.length).toBe(6);
+		expect(first.rows.length).toBe(7);
 		const after = await history(db, user.id, all, cursor, NOW);
-		expect(after.rows.map((r) => r.group)).toEqual(['2026-12-16', '2026-12-10', null]);
+		expect(after.rows.map((r) => r.group)).toEqual(['2026-12-16', '2026-12-10', null, null]);
 		expect(parseCursor('nonsense')).toBeNull();
 	});
 });

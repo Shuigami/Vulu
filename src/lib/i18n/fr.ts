@@ -8,20 +8,14 @@ const fr: Messages = {
 	type: { movie: 'Film', tv: 'Série', anime: 'Anime', manga: 'Manga', book: 'Livre' },
 	typePlural: { movie: 'Films', tv: 'Séries', anime: 'Anime', manga: 'Mangas', book: 'Livres' },
 	status: {
-		planned: 'Prévu',
+		planned: 'À voir',
 		in_progress: 'En cours',
-		completed: 'Terminé',
+		completed: 'Vu',
 		paused: 'En pause',
 		dropped: 'Abandonné'
 	},
-	/** Status names for one media type ("Plan to read" for manga and books); `status` when the type is unknown or mixed. */
-	statusPlanned: {
-		movie: 'À voir',
-		tv: 'À voir',
-		anime: 'À voir',
-		manga: 'À lire',
-		book: 'À lire'
-	} as Record<string, string>,
+	/** The names that differ for manga and books (`statusName`). */
+	statusRead: { planned: 'À lire', completed: 'Lu' } as Record<string, string>,
 	releaseStatus: {
 		announced: 'Annoncé',
 		releasing: 'En cours de sortie',
@@ -212,8 +206,8 @@ const fr: Messages = {
 			`${{ book: 'page', manga: 'chapitre' }[type] ?? 'épisode'} ${n}`,
 		add: (type: string, n: number) =>
 			`+${n} ${{ book: 'pages', manga: 'chapitres' }[type] ?? 'épisodes'}`,
-		finished: (read: boolean) => (read ? 'Lecture terminée' : 'Terminé'),
-		confirmFinished: 'Oui, terminé',
+		finished: (read: boolean) => (read ? 'Tout lu' : 'Tout vu'),
+		confirmFinished: 'Oui, tout',
 		openLabel: (title: string) => `Saisir la progression de ${title}`
 	},
 	rate: {
@@ -323,12 +317,8 @@ const fr: Messages = {
 		next: 'Suivant',
 		undo: 'Annuler',
 		back: 'Retour',
-		intro: 'Ou glisse : → vu, ← pas pour moi, ↑ envie, ↓ en cours.',
-		seen: 'Vu',
-		read: 'Lu',
+		intro: 'Ou glisse : → vu, ← pas pour moi, ↑ à voir, ↓ en cours.',
 		notSeen: 'Pas pour moi',
-		want: 'Envie',
-		current: 'En cours',
 		added: (n) => `${n} ${n > 1 ? 'ajoutées' : 'ajoutée'}`,
 		done: 'Finir',
 		importInstead: 'Importer plutôt',
@@ -403,7 +393,7 @@ const fr: Messages = {
 		pages: 'Pages',
 		searchPage: 'Recherche',
 		plusOne: (title: string) => `+1 ${title}`,
-		complete: (title: string) => `Marquer ${title} comme terminé`,
+		complete: (title: string, status: string) => `Marquer ${title} comme ${status.toLowerCase()}`,
 		searchFor: (q: string) => `Chercher « ${q} »`,
 		empty: 'Rien trouvé',
 		failed: "L'action n'a pas abouti, réessaie"
@@ -427,9 +417,8 @@ const fr: Messages = {
 		newList: 'Nouvelle liste',
 		createList: 'Créer',
 		label: (title) => `Statut de ${title}`,
-		confirm: 'Marquer comme terminé ?',
+		confirm: (status) => `Marquer comme ${status.toLowerCase()} ?`,
 		back: 'Retour',
-		complete: 'Terminer',
 		open: 'Ouvrir la fiche',
 		notInterested: 'Ne plus m’intéresser',
 		interested: 'M’intéresse à nouveau',
@@ -628,7 +617,7 @@ const fr: Messages = {
 		progressFailed: 'La progression n’a pas pu être enregistrée.',
 		plusOne: (unit, title) => `+1 ${unit.toLowerCase()} pour ${title}`,
 		nothing: 'Rien en cours pour l’instant',
-		seePlanned: 'Choisir une œuvre prévue',
+		seePlanned: 'Choisir dans ta liste',
 		trending: 'Tendances de la semaine',
 		trendingType: 'Type de tendances',
 		trendingLoading: 'Chargement des tendances',
@@ -640,7 +629,7 @@ const fr: Messages = {
 		continueSaga: 'Continuer la saga',
 		sagaLoading: 'Chargement de la suite',
 		planned: 'Ta liste à voir',
-		plannedSince: (date) => `Prévu depuis ${date}`,
+		plannedSince: (date) => `Dans ta liste depuis ${date}`,
 		comingSoon: 'Bientôt',
 		comingSoonLoading: 'Chargement des sorties à venir',
 		announced: 'Annoncé',
@@ -860,8 +849,6 @@ const fr: Messages = {
 		addWork: (title) => `Ajouter ${title}`,
 		notInCatalogue: 'Rien dans le catalogue Vulu pour l’instant.',
 		searchProviders: 'Chercher chez TMDB, AniList et Open Library',
-		starters: 'Depuis ta bibliothèque',
-		startersFailed: 'La liste n’a pas pu être enregistrée, réessaie',
 		thenAdd: ', puis ajoute l’œuvre depuis sa fiche.',
 		sort: 'Trier',
 		sorts: {
@@ -873,6 +860,8 @@ const fr: Messages = {
 		},
 		remove: 'Retirer',
 		removeWork: (title) => `Retirer ${title} de la liste`,
+		starters: 'Depuis ta bibliothèque',
+		startersFailed: 'La liste n’a pas pu être enregistrée, réessaie',
 		emptyOwner:
 			'Liste vide. Cherche une œuvre ci-dessus, ou ajoute-la depuis sa fiche (« Mes listes »).',
 		empty: 'Cette liste est vide.'
@@ -1534,14 +1523,13 @@ const fr: Messages = {
 		genres: 'Genres',
 		nextRelease: 'Prochaine sortie :',
 		upNext: 'À voir ensuite',
-		upNextShort: 'À voir',
+		upNextShort: 'Ensuite',
 		seriesVolumes: 'Tomes de la série',
 		volume: (n) => `Tome ${n}`,
 		spoiler: 'Spoiler : touche pour voir',
 		hiddenTitle: (n) => `Épisode ${n}, titre masqué`,
 		markAll: 'Marquer toute la série comme vue',
 		freeAccount: 'Crée un compte gratuit pour suivre cette œuvre.',
-		already: (read) => (read ? 'Déjà lu' : 'Déjà vu'),
 		hide: 'Masquer de mon profil',
 		notInterested: 'Ne plus m’intéresser',
 		mutedNote:
@@ -1633,10 +1621,10 @@ const fr: Messages = {
 					: `à ${name ?? `l’épisode ${n}`}`,
 		journalRewind: (to) => `Supprimer et revenir ${to}`,
 		journalRewindStart: 'Supprimer et revenir au début',
-		journalRewindPlanned: 'Supprimer et revenir à Prévu',
+		journalRewindPlanned: (status) => `Supprimer et revenir à « ${status} »`,
 		journalRewound: (to) => `Supprimé, retour ${to}`,
 		journalRewoundStart: 'Supprimé, retour au début',
-		journalRewoundPlanned: 'Supprimé, retour à Prévu',
+		journalRewoundPlanned: (status) => `Supprimé, retour à « ${status} »`,
 		journalFailed: 'Le journal n’a pas pu être modifié, réessaie',
 		providerRatings: 'Notes sur d’autres sites',
 		providerName: {

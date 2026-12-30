@@ -35,7 +35,7 @@
 	const signIn = $derived(
 		`${resolve('login')}?redirectTo=${encodeURIComponent(page.url.pathname + page.url.search)}`
 	);
-	// "Terminé" fills the progress: asked first when that counts many units as seen
+	// "Seen" fills the progress: asked first when that counts many units as seen
 	const completeJump = (o: OpenMenu) => {
 		const e = o.entry;
 		if (!e || e.type === 'movie' || !e.totalUnits || e.progress >= e.totalUnits) return null;

@@ -4,6 +4,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import MediaShelf from '#lib/components/MediaShelf.svelte';
 	import Meta from '#lib/components/Meta.svelte';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import { toScale } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
@@ -18,7 +19,7 @@
 		[
 			w.year,
 			w.character,
-			w.status && m.status[w.status as keyof typeof m.status],
+			w.status && statusName(m, w.status, w.type),
 			w.score !== null && `★ ${toScale(w.score, scale)}/${scale}`
 		]
 			.filter(Boolean)

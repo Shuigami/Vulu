@@ -151,7 +151,7 @@
 		[
 			r.position ? m.media.part(r.position) : m.media.relation[r.relation],
 			r.type !== work.type && m.type[r.type],
-			r.status && m.status[r.status as keyof typeof m.status],
+			r.status && statusName(m, r.status, r.type),
 			r.score !== null && `★ ${toScale(r.score, scale)}/${scale}`
 		]
 			.filter(Boolean)
@@ -295,7 +295,7 @@
 			return `+${n} ${n > 1 ? unit : singular(unit)}`;
 		if (e.kind === 'volume') return m.media.volumes(n);
 		if (e.kind === 'started') return m.media.started;
-		if (e.kind === 'completed') return m.status.completed;
+		if (e.kind === 'completed') return statusName(m, 'completed', work.type);
 		if (e.kind === 'rated') return m.media.rated(`${toScale(n, scale)}/${scale}`);
 		return m.media.statusChanged;
 	}
@@ -362,8 +362,13 @@
 	const rewindTo = $derived.by(() => {
 		const r = data.rewind;
 		if (!r) return null;
-		if (r.restart)
-			return { ask: m.media.journalRewindPlanned, done: m.media.journalRewoundPlanned };
+		if (r.restart) {
+			const planned = statusName(m, 'planned', work.type);
+			return {
+				ask: m.media.journalRewindPlanned(planned),
+				done: m.media.journalRewoundPlanned(planned)
+			};
+		}
 		if (r.to === 0) return { ask: m.media.journalRewindStart, done: m.media.journalRewoundStart };
 		const ep = byAbsolute.get(r.to);
 		const name =
@@ -1257,7 +1262,7 @@
 						name="status"
 						value="completed"
 						class="btn-ghost whitespace-nowrap max-sm:min-h-10 max-sm:min-w-0 max-sm:flex-auto max-sm:px-2.5 max-sm:text-[13px] max-[22.5rem]:px-1.5 max-[22.5rem]:text-xs"
-						>{m.media.already(work.type === 'manga' || work.type === 'book')}</button
+						>{statusName(m, 'completed', work.type)}</button
 					>
 				</div>
 			</form>

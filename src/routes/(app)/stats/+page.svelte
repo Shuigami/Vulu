@@ -14,6 +14,7 @@
 	import { MEDIA_TYPES, toScale, type MediaType } from '#lib/labels.ts';
 	import type { PageProps } from './$types';
 	import { genreName } from '#lib/genres.ts';
+	import { statusName } from '#lib/i18n/index.ts';
 	import { i18n } from '#lib/i18n/page.svelte.ts';
 	import Bars from './Bars.svelte';
 
@@ -164,7 +165,7 @@
 		if (e.kind === 'pages') return m.stats.pageCount(n);
 		if (e.kind === 'volume') return m.media.volumes(n);
 		if (e.kind === 'started') return m.media.started;
-		if (e.kind === 'completed') return m.status.completed;
+		if (e.kind === 'completed') return statusName(m, 'completed', e.type);
 		if (e.kind === 'rated') return m.media.rated(`${toScale(n, scale)}/${scale}`);
 		return m.media.statusChanged;
 	}

@@ -6,20 +6,14 @@ export default {
 	type: { movie: 'Movie', tv: 'TV show', anime: 'Anime', manga: 'Manga', book: 'Book' },
 	typePlural: { movie: 'Movies', tv: 'TV shows', anime: 'Anime', manga: 'Manga', book: 'Books' },
 	status: {
-		planned: 'Planned',
+		planned: 'To watch',
 		in_progress: 'In progress',
-		completed: 'Completed',
+		completed: 'Seen',
 		paused: 'Paused',
 		dropped: 'Dropped'
 	},
-	/** Status names for one media type ("Plan to read" for manga and books); `status` when the type is unknown or mixed. */
-	statusPlanned: {
-		movie: 'Plan to watch',
-		tv: 'Plan to watch',
-		anime: 'Plan to watch',
-		manga: 'Plan to read',
-		book: 'Plan to read'
-	} as Record<string, string>,
+	/** The names that differ for manga and books (`statusName`). */
+	statusRead: { planned: 'To read', completed: 'Read' } as Record<string, string>,
 	releaseStatus: {
 		announced: 'Announced',
 		releasing: 'Releasing',
@@ -229,8 +223,8 @@ export default {
 			`${{ book: 'page', manga: 'chapter' }[type] ?? 'episode'} ${n}`,
 		add: (type: string, n: number) =>
 			`+${n} ${{ book: 'pages', manga: 'chapters' }[type] ?? 'episodes'}`,
-		finished: (read: boolean): string => (read ? 'Finished reading' : 'Finished'),
-		confirmFinished: 'Yes, finished',
+		finished: (read: boolean): string => (read ? 'All read' : 'All seen'),
+		confirmFinished: 'Yes, all of it',
 		openLabel: (title: string) => `Set the progress of ${title}`
 	},
 	rate: {
@@ -348,12 +342,8 @@ export default {
 		next: 'Next',
 		undo: 'Undo',
 		back: 'Back',
-		intro: 'Or swipe: → seen, ← not for me, ↑ want to, ↓ in progress.',
-		seen: 'Seen',
-		read: 'Read',
+		intro: 'Or swipe: → seen, ← not for me, ↑ to watch, ↓ in progress.',
 		notSeen: 'Not for me',
-		want: 'Want to',
-		current: 'In progress',
 		added: (n: number) => `${n} added`,
 		done: 'Finish',
 		importInstead: 'Import instead',
@@ -428,7 +418,8 @@ export default {
 		pages: 'Pages',
 		searchPage: 'Search',
 		plusOne: (title: string) => `+1 ${title}`,
-		complete: (title: string) => `Mark ${title} completed`,
+		/** `status`: the status name, "Seen" or "Read". */
+		complete: (title: string, status: string) => `Mark ${title} as ${status.toLowerCase()}`,
 		searchFor: (q: string) => `Search “${q}”`,
 		empty: 'Nothing found',
 		failed: 'The action failed, try again'
@@ -452,9 +443,8 @@ export default {
 		newList: 'New list',
 		createList: 'Create',
 		label: (title: string) => `Status of ${title}`,
-		confirm: 'Mark as completed?',
+		confirm: (status: string) => `Mark as ${status.toLowerCase()}?`,
 		back: 'Back',
-		complete: 'Complete',
 		open: 'Open the page',
 		notInterested: 'Not interested any more',
 		interested: 'Interested again',
@@ -660,7 +650,7 @@ export default {
 		progressFailed: 'The progress could not be saved.',
 		plusOne: (unit: string, title: string) => `+1 ${unit.toLowerCase()} for ${title}`,
 		nothing: 'Nothing in progress yet',
-		seePlanned: 'Pick a planned work',
+		seePlanned: 'Pick from your list',
 		trending: 'Trending this week',
 		trendingType: 'Trending type',
 		trendingLoading: 'Loading trends',
@@ -672,8 +662,8 @@ export default {
 			`Because you ${read ? 'read' : 'watched'} ${title}`,
 		continueSaga: 'Continue the saga',
 		sagaLoading: 'Loading what comes next',
-		planned: 'Your planned list',
-		plannedSince: (date: string) => `Planned since ${date}`,
+		planned: 'Your to-watch list',
+		plannedSince: (date: string) => `On your list since ${date}`,
 		comingSoon: 'Coming soon',
 		comingSoonLoading: 'Loading upcoming releases',
 		announced: 'Announced',
@@ -896,8 +886,6 @@ export default {
 		notInCatalogue: 'Nothing in the Vulu catalogue yet.',
 		searchProviders: 'Search TMDB, AniList and Open Library',
 		thenAdd: ', then add the work from its page.',
-		starters: 'From your library',
-		startersFailed: 'The list could not be saved, try again',
 		sort: 'Sort',
 		sorts: {
 			position: 'List order',
@@ -908,6 +896,8 @@ export default {
 		},
 		remove: 'Remove',
 		removeWork: (title: string) => `Remove ${title} from the list`,
+		starters: 'From your library',
+		startersFailed: 'The list could not be saved, try again',
 		emptyOwner: 'Empty list. Search for a work above, or add it from its page (“My lists”).',
 		empty: 'This list is empty.'
 	},
@@ -1191,7 +1181,7 @@ export default {
 		quoted: (q: string) => `“${q}”`,
 		members: 'Members',
 		works: 'Works',
-		/** The two buttons of a result: `status` is the status name ("Plan to watch", "Completed"). */
+		/** The two buttons of a result: `status` is the status name ("To watch", "Seen"). */
 		addAs: (title: string, status: string) => `Add ${title} as “${status}”`,
 		providers: 'Searching the providers…',
 		failed: 'Some providers did not answer: results may be missing.',
@@ -1258,7 +1248,7 @@ export default {
 		badBookUnit: 'Unknown book unit.',
 		notifications: 'Release notifications',
 		notificationsHelp:
-			'Episodes and movies coming out among the works you follow (planned, in progress or paused).',
+			'Episodes and movies coming out among the works you follow (to watch, in progress or paused).',
 		byEmail: 'By e-mail',
 		emailHelp: (email: string) => `An e-mail to ${email} on days when something comes out.`,
 		device: 'On this device',
@@ -1574,7 +1564,6 @@ export default {
 		hiddenTitle: (n: number) => `Episode ${n}, title hidden`,
 		markAll: 'Mark the whole show as seen',
 		freeAccount: 'Create a free account to track this work.',
-		already: (read: boolean): string => (read ? 'Already read' : 'Already seen'),
 		hide: 'Hide from my profile',
 		notInterested: 'Not interested any more',
 		mutedNote:
@@ -1667,10 +1656,10 @@ export default {
 					: (name ?? `episode ${n}`),
 		journalRewind: (to: string) => `Delete and go back to ${to}`,
 		journalRewindStart: 'Delete and go back to the start',
-		journalRewindPlanned: 'Delete and go back to Planned',
+		journalRewindPlanned: (status: string) => `Delete and go back to “${status}”`,
 		journalRewound: (to: string) => `Deleted, back to ${to}`,
 		journalRewoundStart: 'Deleted, back to the start',
-		journalRewoundPlanned: 'Deleted, back to Planned',
+		journalRewoundPlanned: (status: string) => `Deleted, back to “${status}”`,
 		journalFailed: 'The journal could not be changed, try again',
 		providerRatings: 'Ratings on other sites',
 		providerName: {
